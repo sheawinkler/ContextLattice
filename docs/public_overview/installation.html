@@ -42,7 +42,7 @@
         <div class="kicker">Quick Path</div>
         <h3>Fastest clean install route</h3>
         <ol class="step-list">
-          <li>Clone <code>https://github.com/sheawinkler/ContextLattice.git</code> or use a signed release installer.</li>
+          <li>For this source/CLI quickstart, clone <code>https://github.com/sheawinkler/ContextLattice.git</code>. For a platform package, see <a href="#install-download">Downloads</a>.</li>
           <li>Run <code>cp .env.example .env</code>, then <code>gmake quickstart</code>.</li>
           <li>Validate <code>/health</code> and <code>contextlattice doctor --pretty</code>.</li>
           <li>Integrate only the agent harnesses already installed with <code>contextlattice_adopt integrate</code>.</li>
@@ -98,11 +98,12 @@ contextlattice doctor --pretty</code></pre>
         <div class="kicker">Distribution</div>
         <h3>Download options by user type</h3>
         <div class="priority-row"><span class="priority-chip recommended">Recommended</span></div>
+        <p>The <a href="https://github.com/sheawinkler/ContextLattice/releases/tag/v5.2.0">v5.2.0 public release</a> is an unsigned technical preview. Its installer artifacts are not signed or notarized. Check the release notes and published checksums before installing.</p>
         <ul class="spec-list">
-          <li><strong>macOS technical preview:</strong> <a href="https://github.com/sheawinkler/ContextLattice/releases/latest/download/ContextLattice-macOS-universal.dmg" target="_blank" rel="noreferrer">Download unsigned macOS DMG</a>. Until Developer ID notarization is configured, expect Gatekeeper warnings and prefer the source/CLI path.</li>
+          <li><strong>macOS technical preview:</strong> <a href="https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-macOS-universal.dmg" target="_blank" rel="noreferrer">Download unsigned macOS DMG</a>. Expect Gatekeeper warnings for this release; the source/CLI route is recommended.</li>
           <li><strong>Homebrew macOS users:</strong> <code>brew tap sheawinkler/contextlattice</code> then <code>brew install --cask contextlattice</code></li>
-          <li><strong>Less technical Windows users:</strong> <a href="https://github.com/sheawinkler/ContextLattice/releases/latest/download/ContextLattice-windows-x64.msi" target="_blank" rel="noreferrer">Download Windows MSI</a></li>
-          <li><strong>Less technical Linux users:</strong> <a href="https://github.com/sheawinkler/ContextLattice/releases/latest/download/ContextLattice-linux-bootstrap.tar.gz" target="_blank" rel="noreferrer">Download Linux Bundle (tar.gz)</a></li>
+          <li><strong>Less technical Windows users:</strong> <a href="https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-windows-x64.msi" target="_blank" rel="noreferrer">Download Windows MSI</a></li>
+          <li><strong>Less technical Linux users:</strong> <a href="https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-linux-bootstrap.tar.gz" target="_blank" rel="noreferrer">Download Linux Bundle (tar.gz)</a></li>
           <li><strong>Technical/dev users (default):</strong> clone repo or download <a href="https://github.com/sheawinkler/ContextLattice/archive/refs/heads/main.zip" target="_blank" rel="noreferrer">main ZIP</a></li>
           <li><strong>Primary CLI path:</strong> <code>gmake quickstart</code> remains the prescribed path for technical operators and terminal-capable agents.</li>
           <li><strong>DMG helper:</strong> writes <code>$HOME/ContextLattice/setup/agent_contextlattice_instructions.md</code> (copied to clipboard) and <code>$HOME/ContextLattice/setup/agent_smoke_write_read.md</code> for immediate write/read validation.</li>
