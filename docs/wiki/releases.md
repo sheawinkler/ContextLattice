@@ -11,7 +11,7 @@ The current public release baseline is `v5.2.0`. Release identity comes from the
 
 ## Before upgrading
 
-- Read the [release notes](https://github.com/sheawinkler/ContextLattice/releases/latest).
+- Read the [v5.2.0 release notes and checksums](https://github.com/sheawinkler/ContextLattice/releases/tag/v5.2.0) before following the pinned install instructions below.
 - Record the current source SHA, runtime profile, and storage locations.
 - Preserve a bounded backup or snapshot appropriate to the active backends.
 - Run a representative context query and save its evidence.
@@ -72,7 +72,7 @@ The public website is release-bound. Source changes to `docs/public_overview` an
 
 ## macOS posture
 
-macOS release automation supports optional Developer ID signing and notarization when the credentials are configured. Unsigned technical-preview artifacts must continue to say so; successful local builds do not imply notarization.
+The [v5.2.0 release notes](https://github.com/sheawinkler/ContextLattice/releases/tag/v5.2.0) identify its public installers as unsigned and not notarized. The macOS DMG is a technical preview; prefer the source/CLI route if your setup requires notarized packages. The release workflow supports optional Developer ID signing and notarization, but a successful build does not establish either.
 
 ## Hosted CI posture
 
