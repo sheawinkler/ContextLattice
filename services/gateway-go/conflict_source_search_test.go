@@ -311,19 +311,28 @@ mp.MemoryProvider=MemoryProvider; mp.spawn_context_thread=lambda target,**kw: th
 sys.modules["agent"]=agent; sys.modules["agent.memory_provider"]=mp
 spec=importlib.util.spec_from_file_location("cl_hermes_plugin_e2e",os.environ["CL_PLUGIN_PATH"])
 mod=importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
-p=mod.ContextLatticeProvider(); p._cfg=dict(mod._DEFAULTS,url=os.environ["CL_GATEWAY_URL"],project="hermes-agent",timeout=5.0)
-p._key="local-test-key"
+constants=types.ModuleType("hermes_constants")
+constants.hermes_home_key=lambda home=None: home or os.environ["HOME"]
+scope=types.ModuleType("agent.secret_scope")
+scope.current_secret_scope_home=lambda: os.environ["HOME"]
+scope.get_secret=lambda key: "local-test-key" if key==mod._KEY_NAME else None
+sys.modules["hermes_constants"]=constants; sys.modules["agent.secret_scope"]=scope
+p=mod.ContextLatticeProvider(); p.initialize("fixture",agent_context="child")
+p._cfg.update(project="hermes-agent",timeout=5.0)
 prefetch=p.prefetch("review proposal status")
 tool=json.loads(p.handle_tool_call("cl_search",{"query":"review proposal status","project":"hermes-agent","topic_path":"memory"}))
 baseline=p.prefetch("baseline")
 withheld=json.loads(p.handle_tool_call("cl_search",{"query":"withheld","project":"hermes-agent","topic_path":"memory"}))
 revoked=json.loads(p.handle_tool_call("cl_search",{"query":"revoked","project":"hermes-agent","topic_path":"memory"}))
 other=json.loads(p.handle_tool_call("cl_search",{"query":"review proposal status","project":"other-project","topic_path":"memory"}))
+scope.current_secret_scope_home=lambda: os.environ["HOME"]+"/different"
+assert not p.prefetch("review proposal status")
+assert json.loads(p.handle_tool_call("cl_search",{"query":"review proposal status"})).get("error")=="PermissionError"
 print(json.dumps({"prefetch":prefetch,"tool":tool,"baseline":baseline,"withheld":withheld,"revoked":revoked,"other":other},sort_keys=True)); p.shutdown()`
-	cmd := exec.CommandContext(ctx, "python3", "-B", "-c", script)
+	cmd := exec.CommandContext(ctx, "python3", "-I", "-B", "-c", script)
 	cmd.Dir = dir
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir, "CL_PLUGIN_PATH=" + pluginPath,
-		"TMPDIR=" + os.TempDir(), "CL_GATEWAY_URL=" + gateway.URL}
+		"TMPDIR=" + os.TempDir(), "CONTEXTLATTICE_ORCHESTRATOR_URL=" + gateway.URL}
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("Hermes localhost integration failed: %v: %s", err, output)
