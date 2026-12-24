@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>App Companion | Context Lattice</title>
-  <meta name="description" content="The ContextLattice app is the account and visibility companion to the primary CLI experience." />
+  <title>Project memory and account access | ContextLattice</title>
+  <meta name="description" content="Check a project decision against its sources, explore related topics and manage your ContextLattice account." />
   <link rel="canonical" href="https://contextlattice.io/app.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
   <link rel="stylesheet" href="styles-gray.css?v=20260724c" />
@@ -26,12 +26,41 @@
     </header>
 
     <section class="hero">
-      <span class="badge">Account + visibility companion</span>
-      <h1>The CLI runs the work. The app makes access visible.</h1>
+      <span class="badge">Project memory</span>
+      <h1>Where did we leave off?</h1>
       <p class="sub">
-        ContextLattice is CLI-first. The app is the companion surface for account access,
-        billing, entitlement activation, downloads, runtime keys, and product telemetry.
+        Start with one decision. Open Console, choose your project and ask what changed
+        since the last handoff. Follow the citations before you act.
       </p>
+      <div class="cta-row">
+        <a class="cta primary" href="https://app.contextlattice.io/console">Open Console</a>
+        <a class="cta secondary" href="cli.html">Continue in the CLI</a>
+      </div>
+    </section>
+
+    <section class="section" aria-label="How to check a decision">
+      <div class="grid">
+        <article class="card">
+          <div class="kicker">Console</div>
+          <h2>Ask a specific question</h2>
+          <p>Try “What stopped the last release, and what would let us proceed?” Check the project, the source and its date. If the records disagree, open both before deciding.</p>
+        </article>
+        <article class="card">
+          <div class="kicker">Topics</div>
+          <h2>Follow the evidence</h2>
+          <p>Choose the same project in Topics. Look for the original decision and later corrections. An empty result can mean you need a different scope or fresh access.</p>
+        </article>
+        <article class="card">
+          <div class="kicker">Next action</div>
+          <h2>Leave a better handoff</h2>
+          <p>Review any suggested command before running it. Record what you verified, what remains open and the next check in your handoff.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Account and plan access</h2>
+      <p>Manage downloads, billing and runtime keys for your plan. Available tools depend on your edition and permissions.</p>
       <div class="cta-row">
         <a class="cta primary" href="premium.html">View plans</a>
         <a class="cta secondary" href="https://app.contextlattice.io/auth/register" target="_blank" rel="noreferrer">Create account</a>
@@ -46,14 +75,14 @@
           <h3>From signup to active runtime</h3>
           <ol class="step-list">
             <li>Create account or sign in.</li>
-            <li>Complete payment for selected plan.</li>
+            <li>If you choose a paid plan, complete checkout.</li>
             <li>Download your package from the downloads surface.</li>
-            <li>Issue a runtime key and launch premium lanes.</li>
+            <li>Issue a runtime key for features included in your plan.</li>
           </ol>
         </article>
         <article class="card">
           <div class="kicker">User surfaces</div>
-          <h3>What the companion keeps visible</h3>
+          <h3>Manage your account</h3>
           <ul class="spec-list">
             <li>Billing and subscription management</li>
             <li>Premium artifact downloads</li>
@@ -64,21 +93,10 @@
       </div>
     </section>
 
-    <section class="section">
-      <article class="card">
-        <div class="kicker">Security posture</div>
-        <h3>Public docs stay high-level by design</h3>
-        <p>
-          Operational callback routes, DNS wiring, and deployment controls are intentionally
-          left out of public docs. Public documentation focuses on customer outcomes, install
-          paths, and usage guidance.
-        </p>
-      </article>
-    </section>
-
     <footer class="footer">
-      <span>Need setup details? Use Installation + CLI pages.</span>
-      <span>Need paid access? Start with Premium and the app account flow.</span>
+      <a href="installation.html">Installation guide</a>
+      <a href="troubleshooting.html">Troubleshooting</a>
+      <a href="docs/">Documentation</a>
     </footer>
   </main>
 </body>
