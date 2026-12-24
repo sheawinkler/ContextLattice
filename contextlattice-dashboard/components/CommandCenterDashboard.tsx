@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import { topicDestination } from "@/lib/topicSelection";
 import { useDashboardSnapshot } from "@/lib/useDashboardSnapshot";
 import {
   ageLabel,
@@ -136,6 +137,7 @@ function optionalCount(value: unknown): number | null {
 }
 
 export function CommandCenterDashboard({ initialState = EMPTY_STATE }: { initialState?: DashboardState } = {}) {
+  const [resultProject, setResultProject] = useState("");
   const snapshot = useDashboardSnapshot(initialState, SNAPSHOT_PATHS);
   const { data: state, errors, refreshing } = snapshot;
   const loading = snapshot.attemptedAt === null || (refreshing && snapshot.succeededAt === null);
@@ -305,7 +307,7 @@ export function CommandCenterDashboard({ initialState = EMPTY_STATE }: { initial
         />
       </section>
 
-      <AgentPacketWorkbench />
+      <AgentPacketWorkbench onResultProject={setResultProject} />
 
       <div className="cl-dashboard-grid">
         <section className="cl-panel cl-panel--wide">
@@ -455,7 +457,11 @@ export function CommandCenterDashboard({ initialState = EMPTY_STATE }: { initial
               <p className="cl-kicker">topic heat</p>
               <h3>Most loaded branches</h3>
             </div>
-            <a className="cl-text-link" href="/mindmap">Open Topics</a>
+            <a className="cl-text-link" href="/mindmap" onClick={(event) => {
+              if (!resultProject || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              window.location.assign(topicDestination(resultProject));
+            }}>Open Topics</a>
           </div>
           <div className="cl-topic-list">
             {topPaths.length ? topPaths.map((topic) => {

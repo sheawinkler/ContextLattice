@@ -15,7 +15,8 @@ test("agent packet workbench renders gate, evidence, and copy-only actions", () 
     evidence: [{ text: "Release test passed.", citation: "release-proof.json", relevance: 0.92 }],
     next_actions: [{ label: "Inspect proof", command: "cat release-proof.json", reason: "Verify locally." }],
   }} />);
-  assert.match(html, /Ask the lattice/);
+  assert.match(html, /Project memory/);
+  assert.match(html, /What does the evidence show\?/);
   assert.match(html, /verify/);
   assert.match(html, /Release test passed/);
   assert.match(html, /Copy, never auto-run/);

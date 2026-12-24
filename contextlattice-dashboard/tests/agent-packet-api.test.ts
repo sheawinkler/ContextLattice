@@ -10,7 +10,7 @@ test("agent packet API forces the bounded compact synthesis contract", async () 
   globalThis.fetch = async (input, init) => {
     requestedUrl = String(input);
     requestBody = JSON.parse(String(init?.body));
-    return new Response(JSON.stringify({ ok: true, schema_id: "agent_packet.v1", evidence: [] }), {
+    return new Response(JSON.stringify({ ok: true, schema_id: "agent_packet.v1", project: "demo", query: "release truth", evidence: [] }), {
       status: 200,
       headers: { "content-type": "application/json" },
     });
@@ -46,4 +46,41 @@ test("agent packet API rejects non-object JSON", async () => {
   }));
   assert.equal(response.status, 400);
   assert.equal((await response.json()).error, "json_object_required");
+});
+
+test("agent packet API rejects stale, incomplete and mismatched replies", async () => {
+  const original = globalThis.fetch;
+  try {
+    const request = { query: "handoff", project: "second" };
+    for (const override of [{ project: "first" }, { query: "last" }, { project: undefined }, { ok: false }]) {
+      globalThis.fetch = async () => Response.json({
+        schema_id: "agent_packet.v1", ...request, ...override, evidence: [{ text: "excluded" }],
+      });
+      const res = await POST(new Request("http://localhost/api/memory/agent-packet", {
+        method: "POST", body: JSON.stringify(request),
+      }));
+      assert.equal(res.status, 502);
+      assert.doesNotMatch(await res.text(), /excluded/);
+    }
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("agent packet rejects missing, ambiguous and truncated scopes before retrieval", async () => {
+  const original = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error("unexpected retrieval"); };
+  try {
+    for (const override of [{ project: undefined }, { project: " " }, { project: " ALL " },
+      { project: "__All__" }, { project: "界".repeat(41) }, { query: "界".repeat(534) }]) {
+      const response = await POST(new Request("http://localhost/api/memory/agent-packet", {
+        method: "POST", body: JSON.stringify({ query: "status", project: "second", ...override }),
+      }));
+      assert.equal(response.status, 400);
+    }
+    assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = original;
+  }
 });

@@ -33,11 +33,18 @@ export async function POST(request: Request) {
   if (!query) {
     return NextResponse.json({ ok: false, error: "query_required" }, { status: 400 });
   }
+  const project = typeof incoming.project === "string" ? incoming.project.trim() : "";
+  if (!project || /^(all|__all__)$/i.test(project)) {
+    return NextResponse.json({ ok: false, error: "single_project_required" }, { status: 400 });
+  }
+  if (Buffer.byteLength(project) > 120 || Buffer.byteLength(String(incoming.query).trim()) > 1600) {
+    return NextResponse.json({ ok: false, error: "project_or_query_too_long" }, { status: 400 });
+  }
   const target = boundedInt(incoming.target_context_pack_tokens, 2000, 512, 4000);
   const hard = boundedInt(incoming.hard_limit_tokens, 4000, target, 4000);
   const payload = {
     query,
-    project: boundedText(incoming.project, 120) || "contextlattice",
+    project,
     topic_path: boundedText(incoming.topic_path, 240),
     retrieval_mode: ["fast", "balanced", "deep"].includes(boundedText(incoming.retrieval_mode, 16))
       ? boundedText(incoming.retrieval_mode, 16)
@@ -51,7 +58,7 @@ export async function POST(request: Request) {
     const response = await fetchOrchestrator("/memory/synthesis-pack/v2", {
       method: "POST",
       body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]),
     });
     if (!response.ok) {
       const detail = (await response.text()).slice(0, 280);
@@ -61,7 +68,8 @@ export async function POST(request: Request) {
       );
     }
     const packet = await response.json();
-    if (packet?.schema_id !== "agent_packet.v1") {
+    if (packet?.schema_id !== "agent_packet.v1" || packet.ok === false ||
+        packet.project !== payload.project || packet.query !== payload.query) {
       return NextResponse.json({ ok: false, error: "invalid_agent_packet_contract" }, { status: 502 });
     }
     return NextResponse.json(packet);

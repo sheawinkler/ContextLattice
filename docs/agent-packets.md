@@ -6,6 +6,16 @@ The CLI is the primary interface:
 contextlattice synthesis-pack-v2 --project example "verify the current deployment constraints"
 ```
 
+## Follow a question in the dashboard
+
+In a build with the project check, open **Console**, enter a task and a single project, then select **Check evidence**. Check the project and question above the answer before copying an action. The Console never runs the suggested command. Editing either field, leaving the tab or submitting again clears the result. If a request fails, check the selection and choose **Retry**. A mismatch or an access denial requires a new check.
+
+Use **Open Topics** in the same tab after a successful check. The hierarchy, paths and graph use one project snapshot. A new tab starts with a chooser. Use **All projects** there only when you intend to explore the workspace. A missing selection never selects the first project. A tab can restore its most recent selection for 30 minutes if session storage is available. Reopen Topics and choose the project again if the link expired.
+
+The dashboard endpoint `POST /api/memory/agent-packet` requires `project` and `query`. The UTF-8 limits are 120 and 1,600 bytes respectively. Workspace aliases `all` and `__all__` are reserved. Update callers that previously omitted the project. This applies to the dashboard endpoint only.
+
+## Read the evidence
+
 The default compact projection preserves bounded proof-claim statements, supporting
 and opposing references, temporal roles and validity, missing-proof caveats, and
 the synthesis decision gate. Current contestation is reserved ahead of history-only

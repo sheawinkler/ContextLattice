@@ -1,10 +1,11 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { asArray, asRecord, formatCompact, toNumber, toText } from "@/lib/dashboardMetrics";
 
 type AgentPacketWorkbenchProps = {
   initialPacket?: any;
+  onResultProject?: (project: string) => void;
 };
 
 function gateTone(decision: string): string {
@@ -99,31 +100,72 @@ export function AgentPacketView({ packet }: { packet: any }) {
   );
 }
 
-export function AgentPacketWorkbench({ initialPacket = null }: AgentPacketWorkbenchProps) {
+export function AgentPacketWorkbench({ initialPacket = null, onResultProject }: AgentPacketWorkbenchProps) {
   const [query, setQuery] = useState("");
   const [project, setProject] = useState("contextlattice");
   const [packet, setPacket] = useState<any>(initialPacket);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const active = useRef<AbortController | null>(null);
+
+  function invalidate() {
+    active.current?.abort();
+    active.current = null;
+    setPacket(null);
+    onResultProject?.("");
+    setLoading(false);
+    setError("");
+  }
+
+  useEffect(() => {
+    // A restored tab must obtain a new response under the current session.
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) invalidate();
+    };
+    const hide = () => {
+      if (document.hidden) invalidate();
+    };
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pageshow", restore);
+      active.current?.abort();
+    };
+  }, [onResultProject]);
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!query.trim()) return;
+    const request = { query: query.trim(), project: project.trim() };
+    invalidate();
+    if (!request.query || !request.project || /^(all|__all__)$/i.test(request.project)) return;
+    const controller = new AbortController();
+    active.current = controller;
     setLoading(true);
-    setError("");
     try {
       const response = await fetch("/api/memory/agent-packet", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ query: query.trim(), project: project.trim() || "contextlattice" }),
+        body: JSON.stringify(request),
+        signal: controller.signal,
       });
       const body = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(toText(body?.detail) || toText(body?.error) || `HTTP ${response.status}`);
+      if (controller.signal.aborted) return;
+      if (!response.ok) throw new Error(toText(body?.error) || `HTTP ${response.status}`);
+      if (body?.schema_id !== "agent_packet.v1" || body.ok === false ||
+          body.project !== request.project || body.query !== request.query) {
+        throw new Error("The response could not be matched to this project and question.");
+      }
       setPacket(body);
+      onResultProject?.(request.project);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
-      setLoading(false);
+      if (active.current === controller) {
+        active.current = null;
+        setLoading(false);
+      }
     }
   };
 
@@ -131,24 +173,36 @@ export function AgentPacketWorkbench({ initialPacket = null }: AgentPacketWorkbe
     <section className="cl-panel cl-agent-workbench">
       <div className="cl-section-head">
         <div>
-          <p className="cl-kicker">truth / action</p>
-          <h3>Ask the lattice. See its proof.</h3>
+          <p className="cl-kicker">Project memory</p>
+          <h3>What does the evidence show?</h3>
         </div>
         <span className="cl-badge">agent_packet.v1</span>
       </div>
       <form className="cl-packet-form" onSubmit={submit}>
         <label>
           <span>Task or decision</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} maxLength={1600} placeholder="What can the evidence prove about this task?" />
+          <input value={query} onChange={(event) => { invalidate(); setQuery(event.target.value); }} maxLength={1600} placeholder="What can the evidence prove about this task?" />
         </label>
         <label>
           <span>Project</span>
-          <input value={project} onChange={(event) => setProject(event.target.value)} maxLength={120} />
+          <input value={project} onChange={(event) => { invalidate(); setProject(event.target.value); }} maxLength={120} />
         </label>
-        <button className="cl-button" type="submit" disabled={loading || !query.trim()}>{loading ? "Retrieving" : "Build proof"}</button>
+        <button className="cl-button" type="submit" disabled={loading || !query.trim() || !project.trim() || /^(all|__all__)$/i.test(project.trim())}>
+          {loading ? "Retrieving" : error ? "Retry" : "Check evidence"}
+        </button>
       </form>
-      {error ? <div className="cl-alert-strip"><strong>Packet unavailable.</strong><span>{error}</span></div> : null}
-      {packet ? <AgentPacketView packet={packet} /> : <p className="cl-panel-note">Compact by default. Evidence is deduplicated, provenance stays visible, and weak support produces verify or abstain instead of fake certainty.</p>}
+      {/^(all|__all__)$/i.test(project.trim()) && <p className="cl-panel-note" role="status">Choose a single project for this question.</p>}
+      {error ? <div className="cl-alert-strip" role="alert"><strong>Evidence unavailable.</strong><span>{error}</span></div> : null}
+      {packet ? (
+        <>
+          <p className="cl-panel-note" role="status">
+            Evidence for <strong>{packet.project || project}</strong> · {packet.query || query}
+          </p>
+          <AgentPacketView packet={packet} />
+        </>
+      ) : <p className="cl-panel-note" role="status">
+        {loading ? "Checking the selected project…" : "Choose a project and ask a question to see the evidence."}
+      </p>}
     </section>
   );
 }
