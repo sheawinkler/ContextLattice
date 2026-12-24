@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { asArray, asRecord, flattenMemoryTopics, formatCompact, formatTimestamp, toInt, toText } from "@/lib/dashboardMetrics";
+import { asArray, asRecord, formatCompact, formatTimestamp, toInt, toText } from "@/lib/dashboardMetrics";
+import { TopicBranches } from "@/components/TopicBranches";
+import { readTopicSelection, topicDestination } from "@/lib/topicSelection";
 
 type TopicTree = {
   id: string;
@@ -13,15 +15,6 @@ type TopicTree = {
   uniqueSessions: number;
   children: TopicTree[];
 };
-
-async function getJson(path: string): Promise<any | null> {
-  try {
-    const response = await fetch(path, { cache: "no-store" });
-    return await response.json();
-  } catch {
-    return null;
-  }
-}
 
 function buildProjectTree(nodes: any[], project: string): TopicTree[] {
   const map = new Map<string, TopicTree>();
@@ -85,35 +78,77 @@ function TreeBranch({ node, depth = 1 }: { node: TopicTree; depth?: number }) {
 }
 
 export function TopicHierarchyConsole() {
+  const [directory, setDirectory] = useState<any | null>(null);
   const [mindmap, setMindmap] = useState<any | null>(null);
-  const [topics, setTopics] = useState<any | null>(null);
-  const [selectedProject, setSelectedProject] = useState<string>("");
+  const [visit, setVisit] = useState(0);
+  const [selection, setSelection] = useState<string | null>("");
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    let mounted = true;
-    Promise.all([
-      getJson("/api/telemetry/mindmap?project=__all__&depth=5&limit=1200"),
-      getJson("/api/memory/topics?depth=5"),
-    ]).then(([mindmapData, topicsData]) => {
-      if (!mounted) return;
-      setMindmap(mindmapData);
-      setTopics(topicsData);
-    });
+    const restore = () => {
+      setMindmap(null);
+      setSelection(readTopicSelection());
+    };
+    const visibility = () => {
+      setVisit((previous) => document.hidden ? 0 : previous + 1);
+      setDirectory(null);
+      restore();
+    };
+    visibility();
+    window.addEventListener("hashchange", restore);
+    const show = (event: PageTransitionEvent) => { if (event.persisted) visibility(); };
+    window.addEventListener("pageshow", show);
+    document.addEventListener("visibilitychange", visibility);
     return () => {
-      mounted = false;
+      window.removeEventListener("hashchange", restore);
+      window.removeEventListener("pageshow", show);
+      document.removeEventListener("visibilitychange", visibility);
     };
   }, []);
 
-  const projects = asArray(asRecord(mindmap).projects).map(asRecord);
-  const activeProject = selectedProject || toText(projects[0]?.project) || "";
-  const tree = useMemo(() => buildProjectTree(asArray(asRecord(mindmap).nodes), activeProject), [mindmap, activeProject]);
-  const simpleTopics = useMemo(() => flattenMemoryTopics(topics).slice(0, 18), [topics]);
-  const summary = asRecord(asRecord(mindmap).summary);
-  const topPaths = asArray(asRecord(mindmap).topPaths).slice(0, 8).map(asRecord);
-  const stalePaths = asArray(asRecord(mindmap).stalePaths).slice(0, 6).map(asRecord);
+  useEffect(() => {
+    if (!visit) return;
+    const controller = new AbortController();
+    setFailed(false);
+    fetch("/api/telemetry/mindmap?project=__all__&depth=5&limit=1200", {
+      cache: "no-store", signal: controller.signal,
+    }).then(async (response) => {
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok || data?.error || data?.project !== "__all__" || !Array.isArray(data.projects)) {
+        setFailed(true);
+        return;
+      }
+      setDirectory(data.projects.filter((row: { project?: unknown } | null) =>
+        typeof row?.project === "string" && row.project.trim() && !/^(all|__all__)$/i.test(row.project.trim())));
+    }).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    return () => controller.abort();
+  }, [visit]);
+
+  function choose(project: string) {
+    if (project === selection) return;
+    setMindmap(null);
+    setSelection(project);
+    window.history.replaceState(window.history.state, "", topicDestination(project));
+  }
+
+  const ready = visit > 0 && !failed && directory !== null;
+  const available = ready && selection && mindmap?.project === selection ? mindmap : null;
+  const projects = ready ? asArray(directory).map(asRecord) : [];
+  const workspace = ready && selection === "__all__";
+  const activeProject = !workspace && selection && projects.some((row) => row.project === selection) ? selection : "";
+  const unavailable = ready && !workspace && selection !== "" && !activeProject;
+  const tree = useMemo(() => activeProject
+    ? buildProjectTree(asArray(asRecord(available).nodes), activeProject) : [], [available, activeProject]);
+  const summary = asRecord(asRecord(available).summary);
+  const belongs = (row: Record<string, unknown>) => workspace || (activeProject && row.project === activeProject);
+  const topPaths = asArray(asRecord(available).topPaths).map(asRecord).filter(belongs).slice(0, 8);
+  const stalePaths = asArray(asRecord(available).stalePaths).map(asRecord).filter(belongs).slice(0, 6);
 
   return (
-    <div className="cl-page cl-topic-page">
+    <div className="cl-page cl-topic-visual-page cl-topic-page">
       <section className="cl-hero cl-hero--compact">
         <div className="cl-hero-copy">
           <p className="cl-kicker">Topics // memory shape</p>
@@ -126,7 +161,7 @@ export function TopicHierarchyConsole() {
         <div className="cl-overview-stamp">
           <span>rollup nodes</span>
           <strong>{formatCompact(toInt(summary.totalNodes))}</strong>
-          <small>{formatTimestamp(asRecord(mindmap).capturedAt)}</small>
+          <small>{formatTimestamp(asRecord(available).capturedAt)}</small>
         </div>
       </section>
 
@@ -134,6 +169,10 @@ export function TopicHierarchyConsole() {
         <aside className="cl-panel cl-project-rail">
           <p className="cl-kicker">projects</p>
           <div className="cl-project-list">
+            {projects.length > 0 && (
+              <button type="button" className="cl-project-button" aria-pressed={workspace}
+                onClick={() => choose("__all__")}>All projects</button>
+            )}
             {projects.map((project, index) => {
               const name = toText(project.project);
               return (
@@ -141,14 +180,15 @@ export function TopicHierarchyConsole() {
                   key={`${name || "workspace"}:${index}`}
                   className={`cl-project-button ${name === activeProject ? "cl-project-button--active" : ""}`}
                   type="button"
-                  onClick={() => setSelectedProject(name)}
+                  aria-pressed={name === activeProject}
+                  onClick={() => choose(name)}
                 >
                   <span>{name || "workspace"}</span>
                   <strong>{formatCompact(toInt(project.events))}</strong>
                 </button>
               );
             })}
-            {!projects.length ? <p className="cl-empty">No project rollups found.</p> : null}
+            {ready && !projects.length ? <p className="cl-empty">No project rollups found.</p> : null}
           </div>
         </aside>
 
@@ -156,20 +196,19 @@ export function TopicHierarchyConsole() {
           <div className="cl-section-head">
             <div>
               <p className="cl-kicker">selected hierarchy</p>
-              <h3>{activeProject || "workspace"}</h3>
+              <h3>{workspace ? "All projects" : activeProject || "Choose a project"}</h3>
             </div>
             <span className="cl-badge">{tree.length} roots</span>
           </div>
           <div className="cl-tree">
             {tree.length ? tree.map((node) => <TreeBranch key={node.id} node={node} />) : (
-              <div className="cl-fallback-topics">
-                {simpleTopics.length ? simpleTopics.map((topic, index) => (
-                  <div key={`${topic.path}:${index}`} className="cl-topic-row">
-                    <span>{topic.path}</span>
-                    <strong>{formatCompact(topic.count)}</strong>
-                  </div>
-                )) : <p className="cl-empty">Topic tree is still warming.</p>}
-              </div>
+              failed || unavailable ? (
+                <p className="cl-empty" role="alert">This project is unavailable. Check your access or <a href="/mindmap">reopen Topics</a>.</p>
+              ) : (
+                <p className="cl-empty">{!ready ? "Loading projects…" : activeProject && !available ? "Loading topics…" : workspace
+                  ? "Explore the graph below or choose a project to see its hierarchy."
+                  : activeProject ? "No topics returned for this project." : "Select a project to view its topics."}</p>
+              )
             )}
           </div>
         </section>
@@ -184,7 +223,7 @@ export function TopicHierarchyConsole() {
           <div className="cl-topic-list">
             {topPaths.map((row, index) => (
               <div className="cl-topic-row" key={`${toText(row.project)}:${toText(row.path)}:${index}`}>
-                <span>{toText(row.path) || "root"}</span>
+                <span>{workspace ? toText(row.project) + " / " : ""}{toText(row.path) || "root"}</span>
                 <strong>{formatCompact(toInt(row.eventCount))}</strong>
               </div>
             ))}
@@ -194,7 +233,7 @@ export function TopicHierarchyConsole() {
           <div className="cl-topic-list">
             {stalePaths.map((row, index) => (
               <div className="cl-topic-row" key={`${toText(row.project)}:${toText(row.path)}:stale:${index}`}>
-                <span>{toText(row.path) || "root"}</span>
+                <span>{workspace ? toText(row.project) + " / " : ""}{toText(row.path) || "root"}</span>
                 <strong>{formatTimestamp(row.latestTimestamp)}</strong>
               </div>
             ))}
@@ -202,6 +241,21 @@ export function TopicHierarchyConsole() {
           </div>
         </aside>
       </section>
+      {ready && selection && (activeProject || workspace) && (
+        <section className="cl-panel cl-visual-mindmap-panel">
+          <div className="cl-section-head">
+            <div>
+              <p className="cl-kicker">visual graph</p>
+              <h3>Explore a branch</h3>
+            </div>
+            <span className="cl-badge">interactive</span>
+          </div>
+          <p className="cl-panel-note">
+            Choose a branch to see its children and activity. Use the hierarchy above for the full list.
+          </p>
+          <TopicBranches key={selection} selectedProject={selection} setSelectedProject={choose} onUnavailable={setFailed} onSnapshot={setMindmap} />
+        </section>
+      )}
     </div>
   );
 }
