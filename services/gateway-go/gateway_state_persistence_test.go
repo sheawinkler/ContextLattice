@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/contextlattice/gateway-go/internal/gatewaystate"
@@ -11,6 +12,7 @@ func TestPublicGatewayStateInventoryExcludesCommercialOnlyOwners(t *testing.T) {
 	entries := gatewayStateInventoryEntries()
 	expected := map[string]bool{
 		"feedback_history": true, "correction_feedback_index": true, "task_db": true, "agent_sessions": true,
+		"agent_sessions_correction_receipts": true, "temporal_claims_correction_receipts": true,
 		"continuity_ledger": true, "continuation_outbox": true, "agent_memory_profiles": true,
 		"telemetry_spool": true, "recall_eval_cases": true, "recall_monitor": true,
 		"temporal_claims": true, "context_policy": true, "context_passports": true,
@@ -25,15 +27,12 @@ func TestPublicGatewayStateInventoryExcludesCommercialOnlyOwners(t *testing.T) {
 	}
 	commercialOnly := map[string]bool{
 		"agent_tasks": true, "cognition_activation": true, "continuity_snapshots": true,
-		"frontier_t1_governance": true, "frontier_t2_packet_retention": true,
-		"frontier_t2_shared_proof": true, "frontier_t4_retrieval_governance": true,
-		"frontier_t5_policy_governance": true, "frontier_t6_agent_fit_governance": true,
-		"frontier_t7_portable_governance": true, "frontier_t8_skill_evolution_governance": true,
-		"frontier_t9_continuity_zero_governance": true, "frontier_t10_aggregate_governance": true,
+		"frontier_t2_packet_retention": true, "frontier_t2_shared_proof": true,
 		"machine_binding": true,
 	}
 	for _, entry := range entries {
-		if commercialOnly[entry.ID] {
+		// Governance is excluded for every tier, including new owners.
+		if commercialOnly[entry.ID] || strings.HasSuffix(entry.ID, "_governance") {
 			t.Fatalf("public inventory leaked commercial-only state owner %q", entry.ID)
 		}
 		if !expected[entry.ID] {
