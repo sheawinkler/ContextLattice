@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
+	"container/heap"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -728,6 +731,42 @@ func (s *temporalClaimStore) compactLocked() error {
 	return nil
 }
 
+// Rank only the fields needed for selection. The same read lock protects
+// the scan and the final lookup, so a replacement cannot change the winners.
+type temporalRank struct {
+	id, updatedAt, status string
+	score                 int
+	confidence            float64
+}
+
+// Best first. The heap reverses this order so its root is the cutoff.
+func compareTemporalRank(a, b temporalRank) int {
+	if a.score != b.score {
+		return cmp.Compare(b.score, a.score)
+	}
+	if a.confidence != b.confidence {
+		return cmp.Compare(b.confidence, a.confidence)
+	}
+	if a.updatedAt != b.updatedAt {
+		return cmp.Compare(b.updatedAt, a.updatedAt)
+	}
+	return cmp.Compare(a.id, b.id)
+}
+
+type temporalRankHeap []temporalRank
+
+func (h temporalRankHeap) Len() int           { return len(h) }
+func (h temporalRankHeap) Less(i, j int) bool { return compareTemporalRank(h[i], h[j]) > 0 }
+func (h temporalRankHeap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *temporalRankHeap) Push(x any)        { *h = append(*h, x.(temporalRank)) }
+func (h *temporalRankHeap) Pop() any {
+	last := len(*h) - 1
+	x := (*h)[last]
+	(*h)[last] = temporalRank{}
+	*h = (*h)[:last]
+	return x
+}
+
 func (s *temporalClaimStore) query(q temporalClaimQuery) []temporalClaim {
 	if s == nil || !s.enabled {
 		return []temporalClaim{}
@@ -740,22 +779,22 @@ func (s *temporalClaimStore) query(q temporalClaimQuery) []temporalClaim {
 	}
 	terms := synthesisPackQueryTokens(q.Query)
 	limit := clampInt(q.Limit, 1, 200)
-	type scoredClaim struct {
-		claim temporalClaim
-		score int
+	if len(s.claims) == 0 {
+		return []temporalClaim{}
 	}
-	rows := make([]scoredClaim, 0, limit)
+	rows := make(temporalRankHeap, 0, min(limit, len(s.claims)))
+	subject, predicate := strings.ToLower(q.Subject), strings.ToLower(q.Predicate)
 	for _, claim := range s.claims {
-		status := temporalClaimStatusAt(claim, asOf)
 		if q.Project != "" && !strings.EqualFold(claim.Project, q.Project) {
 			continue
 		}
-		if q.Subject != "" && !strings.Contains(strings.ToLower(claim.Subject), strings.ToLower(q.Subject)) {
+		if subject != "" && !strings.Contains(strings.ToLower(claim.Subject), subject) {
 			continue
 		}
-		if q.Predicate != "" && claim.Predicate != strings.ToLower(q.Predicate) {
+		if predicate != "" && claim.Predicate != predicate {
 			continue
 		}
+		status := temporalClaimStatusAt(claim, asOf)
 		if q.Status != "" && status != q.Status {
 			continue
 		}
@@ -772,46 +811,28 @@ func (s *temporalClaimStore) query(q temporalClaimQuery) []temporalClaim {
 		if len(terms) > 0 && score == 0 {
 			continue
 		}
-		copy := claim
-		if !q.KeepStoredStatus {
-			copy.Status = status
-		}
-		candidate := scoredClaim{claim: copy, score: score}
+		candidate := temporalRank{id: claim.ClaimID, updatedAt: claim.UpdatedAt, status: status, score: score, confidence: claim.Confidence}
 		if len(rows) < limit {
 			rows = append(rows, candidate)
+			if len(rows) == limit && len(s.claims) > limit {
+				heap.Init(&rows)
+			}
 			continue
 		}
-		worst := 0
-		for idx := 1; idx < len(rows); idx++ {
-			if temporalScoredClaimBetter(rows[worst].claim, rows[worst].score, rows[idx].claim, rows[idx].score) {
-				worst = idx
-			}
-		}
-		if temporalScoredClaimBetter(candidate.claim, candidate.score, rows[worst].claim, rows[worst].score) {
-			rows[worst] = candidate
+		if compareTemporalRank(candidate, rows[0]) < 0 {
+			rows[0] = candidate
+			heap.Fix(&rows, 0)
 		}
 	}
-	sort.SliceStable(rows, func(i, j int) bool {
-		return temporalScoredClaimBetter(rows[i].claim, rows[i].score, rows[j].claim, rows[j].score)
-	})
-	out := make([]temporalClaim, 0, len(rows))
-	for _, row := range rows {
-		out = append(out, row.claim)
+	slices.SortFunc(rows, compareTemporalRank)
+	out := make([]temporalClaim, len(rows))
+	for i, row := range rows {
+		out[i] = s.claims[row.id]
+		if !q.KeepStoredStatus {
+			out[i].Status = row.status
+		}
 	}
 	return out
-}
-
-func temporalScoredClaimBetter(left temporalClaim, leftScore int, right temporalClaim, rightScore int) bool {
-	if leftScore != rightScore {
-		return leftScore > rightScore
-	}
-	if left.Confidence != right.Confidence {
-		return left.Confidence > right.Confidence
-	}
-	if left.UpdatedAt != right.UpdatedAt {
-		return left.UpdatedAt > right.UpdatedAt
-	}
-	return left.ClaimID < right.ClaimID
 }
 
 func temporalClaimStatusAt(claim temporalClaim, asOf time.Time) string {
