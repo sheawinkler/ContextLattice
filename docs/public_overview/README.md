@@ -15,7 +15,7 @@ This folder is the source for the public ContextLattice overview web pages.
 - `cli.html` - copy-ready CLI quickstart and validation commands
 - `integration.html` - client integration playbook
 - `premium.html` - paid tiers and free-vs-paid capability matrix
-- `app.html` - high-level premium app surface for account/billing/download/key lifecycle
+- `app.html` - Console questions, topic navigation, handoff guidance and account access
 - `troubleshooting.html` - install/runtime recovery guide
 - `contact.html` - contact page
 - `llms.txt` - crawler/assistant guidance for safe public-site usage
