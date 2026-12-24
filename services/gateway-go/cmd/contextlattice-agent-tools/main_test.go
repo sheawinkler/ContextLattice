@@ -2898,7 +2898,7 @@ func TestAdapterStatusUsesBoundedUniversalV2Envelope(t *testing.T) {
 	c.baseURL = gateway.URL
 	if err := c.run([]string{
 		"contextlattice_agent_adapter", "status", "--session-id", "session-status-safe",
-		"--agent-id", "agent-safe", "--project", "alpha", "--raw",
+		"--agent", "codex", "--agent-id", "agent-safe", "--project", "alpha", "--raw",
 	}); err != nil {
 		t.Fatalf("status command failed: %v output=%s", err, stdout.String())
 	}
@@ -2931,7 +2931,7 @@ func TestAdapterStatusOmitsNonpublicSessionIdentityEverywhere(t *testing.T) {
 	c.baseURL = gateway.URL
 	if err := c.run([]string{
 		"contextlattice_agent_adapter", "status", "--session-id", privateSessionID,
-		"--agent-id", "agent-safe", "--project", "alpha", "--raw",
+		"--agent", "codex", "--agent-id", "agent-safe", "--project", "alpha", "--raw",
 	}); err != nil {
 		t.Fatalf("status command failed: %v output=%s", err, stdout.String())
 	}
