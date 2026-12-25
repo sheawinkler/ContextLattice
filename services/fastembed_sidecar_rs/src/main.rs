@@ -12,7 +12,7 @@ use axum::{Json, Router};
 use fastembed::{EmbeddingModel, InitOptions, TextEmbedding};
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
-use tokio::sync::OnceCell;
+use tokio::sync::{watch, Mutex as AsyncMutex};
 
 #[cfg(not(target_env = "msvc"))]
 #[global_allocator]
@@ -41,13 +41,18 @@ impl Config {
     }
 }
 
-type SharedModel = Arc<Mutex<TextEmbedding>>;
-type ModelSlot = Arc<OnceCell<SharedModel>>;
+type SharedModel = Arc<AsyncMutex<TextEmbedding>>;
+type ModelReceiver = watch::Receiver<Option<Result<SharedModel, String>>>;
+
+struct ModelSlot {
+    label: String,
+    loaded: ModelReceiver,
+}
 
 #[derive(Clone)]
 struct AppState {
     cfg: Config,
-    models: Arc<Mutex<HashMap<String, ModelSlot>>>,
+    models: Arc<Mutex<HashMap<EmbeddingModel, ModelSlot>>>,
 }
 
 #[derive(Deserialize)]
@@ -127,8 +132,15 @@ async fn health(State(state): State<AppState>) -> impl IntoResponse {
     let loaded_models = {
         let models = state.models.lock().expect("models lock");
         let mut keys: Vec<String> = models
-            .iter()
-            .filter_map(|(name, slot)| slot.get().map(|_| name.clone()))
+            .values()
+            .filter_map(|slot| {
+                slot.loaded
+                    .borrow()
+                    .as_ref()?
+                    .as_ref()
+                    .ok()
+                    .map(|_| slot.label.clone())
+            })
             .collect();
         keys.sort();
         keys
@@ -162,60 +174,99 @@ async fn embed_impl(state: AppState, req: EmbedRequest) -> Result<EmbedResponse>
     let inputs = normalize_inputs(req.input, state.cfg.max_batch)?;
 
     let shared = get_or_load_model(&state, &model_name).await?;
-    let docs = inputs.clone();
-    let vectors = tokio::task::spawn_blocking(move || {
-        let mut guard = shared.lock().expect("model lock");
-        guard
-            .embed(docs, None)
+    let count = inputs.len();
+    let mut vectors = with_model(shared, move |model| {
+        model
+            .embed(inputs, None)
             .map_err(|err| anyhow!(err.to_string()))
     })
-    .await
-    .context("join embedding worker")??;
+    .await?;
 
-    if vectors.len() < inputs.len() {
+    if vectors.len() < count {
         return Err(anyhow!(
             "embedding returned {} vectors for {} inputs",
             vectors.len(),
-            inputs.len()
+            count
         ));
     }
-
-    let mut out: Vec<Vec<f32>> = Vec::with_capacity(inputs.len());
-    for row in vectors.into_iter().take(inputs.len()) {
-        out.push(row.into_iter().map(|v| v as f32).collect());
-    }
+    vectors.truncate(count);
 
     Ok(EmbedResponse {
-        vectors: out,
+        vectors,
         model: model_name,
     })
 }
 
-async fn get_or_load_model(state: &AppState, model_name: &str) -> Result<SharedModel> {
-    let slot = {
-        let mut models = state.models.lock().expect("models lock");
-        models
-            .entry(model_name.to_string())
-            .or_insert_with(|| Arc::new(OnceCell::new()))
-            .clone()
-    };
-    let model_name_owned = model_name.to_string();
-    let cache_dir = state.cfg.cache_dir.clone();
-    let shared = slot
-        .get_or_try_init(|| async move {
-            let loaded =
-                tokio::task::spawn_blocking(move || load_model(&model_name_owned, cache_dir))
-                    .await
-                    .context("join model loader")??;
-            Ok::<SharedModel, anyhow::Error>(Arc::new(Mutex::new(loaded)))
-        })
-        .await?;
-    Ok(shared.clone())
+// Keep the wait in the async scheduler. The worker owns the lock until
+// inference exits, even if the caller disconnects after submission.
+async fn with_model<T, R>(
+    model: Arc<AsyncMutex<T>>,
+    run: impl FnOnce(&mut T) -> Result<R> + Send + 'static,
+) -> Result<R>
+where
+    T: Send + 'static,
+    R: Send + 'static,
+{
+    let mut guard = model.lock_owned().await;
+    tokio::task::spawn_blocking(move || run(&mut guard))
+        .await
+        .context("join embedding worker")?
 }
 
-fn load_model(model_name: &str, cache_dir: PathBuf) -> Result<TextEmbedding> {
-    let model = parse_embedding_model(model_name)
-        .ok_or_else(|| anyhow!("unsupported model {model_name} for fastembed-sidecar-rs"))?;
+// Only the first caller schedules a load. Every waiter sees that same
+// result, even if the first request disconnects. A failed load releases
+// the slot for a new request, never for an abandoned waiter.
+fn subscribe_model(
+    state: &AppState,
+    name: &str,
+    load: impl FnOnce(EmbeddingModel, PathBuf) -> Result<TextEmbedding> + Send + 'static,
+) -> Result<ModelReceiver> {
+    let model = parse_embedding_model(name)
+        .ok_or_else(|| anyhow!("unsupported model {name} for fastembed-sidecar-rs"))?;
+    let registry = state.models.clone();
+    let mut models = state.models.lock().expect("models lock");
+    if let Some(slot) = models.get(&model) {
+        return Ok(slot.loaded.clone());
+    }
+    let (tx, rx) = watch::channel(None);
+    models.insert(
+        model.clone(),
+        ModelSlot {
+            label: name.to_owned(),
+            loaded: rx.clone(),
+        },
+    );
+    let cache_dir = state.cfg.cache_dir.clone();
+    let key = model.clone();
+    tokio::spawn(async move {
+        let result = tokio::task::spawn_blocking(move || load(model, cache_dir))
+            .await
+            .context("join model loader")
+            .and_then(|r| r)
+            .map(|loaded| Arc::new(AsyncMutex::new(loaded)))
+            .map_err(|err| err.to_string());
+        if result.is_err() {
+            registry.lock().expect("models lock").remove(&key);
+        }
+        tx.send_replace(Some(result));
+    });
+    Ok(rx)
+}
+
+async fn get_or_load_model(state: &AppState, model_name: &str) -> Result<SharedModel> {
+    let mut rx = subscribe_model(state, model_name, load_model)?;
+    let ready = rx
+        .wait_for(Option::is_some)
+        .await
+        .context("model load cancelled")?;
+    ready
+        .as_ref()
+        .expect("load result")
+        .clone()
+        .map_err(anyhow::Error::msg)
+}
+
+fn load_model(model: EmbeddingModel, cache_dir: PathBuf) -> Result<TextEmbedding> {
     let opts = InitOptions::new(model)
         .with_cache_dir(cache_dir)
         .with_show_download_progress(false);
@@ -293,4 +344,101 @@ fn env_usize(name: &str, default: usize) -> usize {
         .ok()
         .and_then(|raw| raw.trim().parse::<usize>().ok())
         .unwrap_or(default)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn state() -> AppState {
+        AppState {
+            cfg: Config {
+                port: 0,
+                default_model: "BAAI/bge-small-en-v1.5".into(),
+                cache_dir: PathBuf::new(),
+                max_batch: 16,
+            },
+            models: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    #[tokio::test]
+    async fn cache_is_bounded_by_supported_identities() {
+        let state = state();
+        let fail = |_, _| Err(anyhow!("fixture needs no weights"));
+        for (long, short) in [
+            ("BAAI/bge-small-en-v1.5", "BGE-small-en-v1.5"),
+            ("BAAI/bge-base-en-v1.5", "bge-base-en-v1.5"),
+            ("BAAI/bge-large-en-v1.5", "bge-large-en-v1.5"),
+            ("sentence-transformers/all-MiniLM-L6-v2", "all-minilm-l6-v2"),
+            ("nomic-ai/nomic-embed-text-v1", "nomic-embed-text-v1"),
+            ("nomic-ai/nomic-embed-text-v1.5", "nomic-embed-text-v1.5"),
+        ] {
+            let a = subscribe_model(&state, long, fail).unwrap();
+            let b = subscribe_model(&state, short, fail).unwrap();
+            assert!(a.same_channel(&b));
+        }
+        for i in 0..1000 {
+            assert!(subscribe_model(&state, &format!("unknown-{i}"), fail).is_err());
+        }
+        // The single-thread runtime has not yielded to the loaders yet.
+        assert_eq!(state.models.lock().unwrap().len(), 6);
+    }
+
+    #[tokio::test]
+    async fn abandoned_waiters_cannot_restart_a_failed_load() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let state = state();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let open = || {
+            let count = calls.clone();
+            subscribe_model(&state, "bge-small-en-v1.5", move |_, _| {
+                count.fetch_add(1, Ordering::SeqCst);
+                Err(anyhow!("offline"))
+            })
+            .unwrap()
+        };
+        let mut first = open();
+        let mut second = open();
+        for _ in 0..64 {
+            drop(open());
+        }
+        for rx in [&mut first, &mut second] {
+            let got = rx.wait_for(Option::is_some).await.unwrap();
+            assert!(matches!(got.as_ref(),Some(Err(message)) if message=="offline"));
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert!(state.models.lock().unwrap().is_empty());
+        let mut retry = open();
+        drop(retry.wait_for(Option::is_some).await.unwrap());
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn cancelled_waiter_neither_takes_a_worker_nor_runs_inference() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .enable_time()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            let busy = Arc::new(AsyncMutex::new(0u32));
+            let lock = busy.lock().await;
+            let waiting = tokio::spawn(with_model(busy.clone(), |n| {
+                *n += 1;
+                Ok(())
+            }));
+            tokio::task::yield_now().await;
+            let other = Arc::new(AsyncMutex::new(41u32));
+            let answer =
+                tokio::time::timeout(Duration::from_secs(3), with_model(other, |n| Ok(*n + 1)))
+                    .await;
+            waiting.abort();
+            assert!(waiting.await.unwrap_err().is_cancelled());
+            drop(lock);
+            assert_eq!(answer.unwrap().unwrap(), 42);
+            assert_eq!(with_model(busy, |n| Ok(*n)).await.unwrap(), 0);
+        });
+    }
 }
