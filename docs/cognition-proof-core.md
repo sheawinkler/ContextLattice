@@ -156,6 +156,29 @@ matching can link structured claims to retrieved evidence, but it does not
 claim semantic equivalence. Unverified claims cannot silently increase
 confidence, and contradictions are never auto-resolved in the public core.
 
+### What can change the decision
+
+Suppose two low-confidence records disagree about a rollout. Two hundred
+newer notes about other work must not hide the disagreement. Synthesis ranks
+the query and the returned findings across the project's retained claims
+before selecting at most 32. A supplied topic includes that path and its
+descendants. `ops/ship` includes `ops/ship/linux` and excludes `ops/shipping`.
+A query without usable terms can still use a finding's words. With no
+usable terms on either side, the temporal section stays empty.
+
+A current contradiction can be declared by either side. The selector
+reserves room for a relevant current pair even when the other side uses
+different words. It can follow one explicit link to a cause, predecessor
+or opposing claim. The result is bounded and can omit other disputes.
+Link IDs outside the selection stay out of the projected link lists.
+An unresolved opponent can still require verification. An expired,
+retracted, superseded or pending record cannot supply current support.
+
+Use a distinctive phrase and the narrowest relevant topic. If a claim
+is disputed, check its authorized original before acting. A validity date
+describes when a retained assertion applies. Reconstructing what an agent
+knew at the time also requires the recorded revision and delivery history.
+
 ## Compatibility
 
 The existing `contextlattice_pack`, `contextlattice_synthesis_pack`,
