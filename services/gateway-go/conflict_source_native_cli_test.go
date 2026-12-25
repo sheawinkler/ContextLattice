@@ -52,6 +52,8 @@ func TestConflictSourceNativeCLIOriginalAndSession(t *testing.T) {
 		case "/v1/memory/get":
 			originals.Add(1)
 			s.memoryV1Get(w, r)
+		case "/v1/agents/sessions/" + session:
+			s.agentsSessionsRoute(w, r)
 		case "/v1/agents/sessions/event":
 			posts.Add(1)
 			s.agentsSessionsEvent(w, r, "")

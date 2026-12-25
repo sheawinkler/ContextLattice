@@ -190,7 +190,11 @@ func TestCognitionProofSelectorKeepsStaleClaimsOutOfInfluence(t *testing.T) {
 	findings := []any{
 		map[string]any{"kind": "decision", "text": "The release is ready.", "file": "notes/release.md"},
 	}
-	selected := relevantTemporalClaims("release ready", findings, []temporalClaim{expired, retracted, current, superseded}, 32)
+	store := &temporalClaimStore{enabled: true}
+	for _, c := range []temporalClaim{expired, retracted, current, superseded} {
+		store.setClaimLocked(c)
+	}
+	selected := store.synthesisClaims("alpha", "", "release ready", findings, time.Time{}, 32)
 	if !causalBridgeTestTemporalClaimPresent(selected, "claim_retracted") {
 		t.Fatalf("explicitly linked retracted claim was lost during bounded relevance selection: %#v", selected)
 	}
