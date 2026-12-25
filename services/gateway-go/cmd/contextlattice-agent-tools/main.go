@@ -4219,7 +4219,7 @@ func (c *cli) cmdPackWithRouteMode(args []string, commandName string, route stri
 	if err := c.emitNamedDecision(out, decisionPin, sessionID, true, outputBudget+1, prettyOutput); err != nil {
 		return err
 	}
-	if commandName == "contextlattice" && !responseMode && !fullOutput {
+	if sessionTag == "context" && !responseMode && !fullOutput {
 		c.observeContextConflict(out, project, parsed.string("topic_path", ""), sessionID, taskID, agentID)
 	}
 	c.autoDrainAsyncInbox(sessionID, project, agentID)
