@@ -1,0 +1,253 @@
+package main
+
+import (
+	"slices"
+	"strings"
+	"time"
+)
+
+// Rank the scoped ledger before truncating it. Keep only compact keys until
+// both the evidence and its one-hop neighborhood have been selected.
+func (s *temporalClaimStore) synthesisClaims(project, topic, query string, findings []any, asOf time.Time, limit int) []temporalClaim {
+	if s == nil || !s.enabled || project == "" || limit < 1 {
+		return nil
+	}
+	limit = min(limit, 32)
+	if asOf.IsZero() {
+		asOf = time.Now().UTC()
+	}
+	var sets [][]string
+	maxTerms := 0
+	add := func(text string) {
+		if terms := synthesisPackQueryTokens(text); len(terms) > 0 {
+			sets = append(sets, terms)
+			maxTerms = max(maxTerms, len(terms))
+		}
+	}
+	add(query)
+	for _, f := range findings {
+		add(anyToString(anyMap(f)["text"]))
+	}
+	// A tokenless query must not make every claim in the project relevant.
+	if len(sets) == 0 {
+		return nil
+	}
+	prefix := topic + "/"
+	inScope := func(p, path string) bool {
+		return strings.EqualFold(project, p) && (topic == "" || path == topic || strings.HasPrefix(path, prefix))
+	}
+	scoreText := func(c *temporalClaim) int {
+		text := c.searchText
+		best := 0
+
+		if text == "" {
+			text = temporalClaimSearchText(*c)
+		}
+		for _, terms := range sets {
+			if len(terms) > best {
+				best = max(best, temporalTextScore(text, terms))
+			}
+		}
+		return best
+	}
+	var conflict temporalRank
+	considerConflict := func(c *temporalClaim, score int) {
+		if score == 0 {
+			return
+		}
+		key := temporalRank{id: c.ClaimID, score: score, status: "active", confidence: c.Confidence, updatedAt: c.UpdatedAt}
+		if conflict.id == "" || compareTemporalRank(key, conflict) < 0 {
+			conflict = key
+		}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	direct := make(temporalRankHeap, 0, min(limit, len(s.claims)))
+	// Sparse graphs only need a few IDs for reverse edges. Fall back to
+	// a second scan for dense graphs rather than retaining an unbounded index.
+	var linkedIDs []string
+	for _, c := range s.claims {
+		if !inScope(c.Project, c.TopicPath) {
+			continue
+		}
+		if len(linkedIDs) <= limit && len(c.Contradicts)+len(c.CausedBy)+len(c.Supersedes) > 0 {
+			linkedIDs = append(linkedIDs, c.ClaimID)
+		}
+		best := scoreText(&c)
+		if len(c.Contradicts) > 0 && temporalClaimStatusAt(c, asOf) == "active" {
+			for _, id := range c.Contradicts {
+				target, ok := s.claims[id]
+				if !ok || !inScope(target.Project, target.TopicPath) || temporalClaimStatusAt(target, asOf) != "active" {
+					continue
+				}
+				// Even a weak match with a real current dispute must survive a
+				// dense page of higher-scoring but uncontested direct hits.
+				considerConflict(&c, best)
+				considerConflict(&target, scoreText(&target))
+			}
+		}
+		if best == 0 {
+			continue
+		}
+		c.Status = temporalClaimStatusAt(c, asOf)
+		// Disjoint score ranges preserve active > historical > pending.
+		score := best - temporalClaimInfluenceRank(c)*(maxTerms+1)
+		direct.offer(temporalRank{id: c.ClaimID, updatedAt: c.UpdatedAt, status: c.Status, score: score, confidence: c.Confidence}, limit)
+	}
+	if len(direct) == 0 {
+		return nil
+	}
+	slices.SortFunc(direct, compareTemporalRank)
+	if conflict.id != "" {
+		// Reserve a slot before expansion. The opponent is chosen under
+		// the same lock regardless of which side declared the edge.
+		index := slices.IndexFunc(direct, func(r temporalRank) bool { return r.id == conflict.id })
+		if index < 0 {
+			index = len(direct) - 1
+		}
+		copy(direct[1:index+1], direct[:index])
+		direct[0] = conflict
+	}
+	var neighbors temporalRankHeap
+	var opponents map[string]temporalRank
+	if len(linkedIDs) > 0 {
+		neighbors, opponents = s.synthesisNeighborsLocked(direct, linkedIDs, inScope, asOf, limit)
+	}
+	out := make([]temporalClaim, 0, min(limit, len(direct)+len(neighbors)))
+	seen := map[string]bool{}
+	emit := func(r temporalRank) {
+		if len(out) == limit || seen[r.id] {
+			return
+		}
+		c := s.claims[r.id]
+		c.Status = r.status
+		out = append(out, c)
+		seen[r.id] = true
+	}
+	for _, r := range direct {
+		emit(r)
+		if other, ok := opponents[r.id]; ok {
+			emit(other)
+		}
+	}
+	for _, r := range neighbors {
+		emit(r)
+	}
+	// Missing edges remain unresolved. An omitted target known to be
+	// noncurrent in this scope cannot become a present-day conflict.
+	for i, c := range out {
+		if len(c.Contradicts) == 0 {
+			continue
+		}
+		ids := make([]string, 0, len(c.Contradicts))
+		for _, id := range c.Contradicts {
+			if !seen[id] {
+				if t, ok := s.claims[id]; ok && inScope(t.Project, t.TopicPath) && temporalClaimStatusAt(t, asOf) != "active" {
+					continue
+				}
+			}
+			ids = append(ids, id)
+		}
+		out[i].Contradicts = ids
+	}
+	return out
+}
+
+// One current opponent travels with its anchor, even when many other claims
+// point at that anchor. Keep the remaining neighborhood bounded as well.
+func (s *temporalClaimStore) synthesisNeighborsLocked(direct []temporalRank, linkedIDs []string, inScope func(string, string) bool, asOf time.Time, limit int) (temporalRankHeap, map[string]temporalRank) {
+	anchors := make(map[string]bool, len(direct))
+	forward := map[string]bool{}
+	opponents := map[string]temporalRank{}
+	var neighbors temporalRankHeap
+	pair := func(id string, r temporalRank) {
+		if !anchors[id] || r.status != "active" {
+			return
+		}
+		if prev, ok := opponents[id]; !ok || compareTemporalRank(r, prev) < 0 {
+			opponents[id] = r
+		}
+	}
+	for _, r := range direct {
+		anchors[r.id] = r.status == "active"
+		c := s.claims[r.id]
+		for _, ids := range [][]string{c.Contradicts, c.CausedBy, c.Supersedes} {
+			for _, id := range ids {
+				forward[id] = true
+			}
+		}
+		for _, id := range c.Contradicts {
+			if t, ok := s.claims[id]; ok && inScope(t.Project, t.TopicPath) {
+				pair(r.id, temporalRank{id: id, updatedAt: t.UpdatedAt, status: temporalClaimStatusAt(t, asOf), confidence: t.Confidence})
+			}
+		}
+	}
+	visit := func(c temporalClaim) {
+		linked := forward[c.ClaimID]
+		for _, ids := range [][]string{c.Contradicts, c.CausedBy, c.Supersedes} {
+			for _, id := range ids {
+				if _, ok := anchors[id]; ok {
+					linked = true
+					break
+				}
+			}
+		}
+		if !linked || !inScope(c.Project, c.TopicPath) {
+			return
+		}
+		c.Status = temporalClaimStatusAt(c, asOf)
+		r := temporalRank{id: c.ClaimID, updatedAt: c.UpdatedAt, status: c.Status, confidence: c.Confidence}
+		for _, id := range c.Contradicts {
+			pair(id, r)
+		}
+		if _, already := anchors[c.ClaimID]; !already {
+			r.score = -temporalClaimInfluenceRank(c)
+			neighbors.offer(r, limit)
+		}
+	}
+	if len(linkedIDs) > limit {
+		for _, c := range s.claims {
+			visit(c)
+		}
+	} else {
+		for _, id := range linkedIDs {
+			if !forward[id] {
+				visit(s.claims[id])
+			}
+		}
+		for id := range forward {
+			if c, ok := s.claims[id]; ok {
+				visit(c)
+			}
+		}
+	}
+	slices.SortFunc(neighbors, compareTemporalRank)
+	return neighbors, opponents
+}
+
+// The proof gate must still see missing causes and unresolved opposition.
+// Filter only the serialized links, without mutating the ledger's slices.
+func synthesisClaimMaps(rows []temporalClaim) []any {
+	visible := make(map[string]struct{}, len(rows))
+	for _, c := range rows {
+		visible[c.ClaimID] = struct{}{}
+	}
+	out := temporalClaimMaps(rows)
+	for i, c := range rows {
+		row := anyMap(out[i])
+		row["contradicts"] = synthesisVisibleIDs(c.Contradicts, visible)
+		row["caused_by"] = synthesisVisibleIDs(c.CausedBy, visible)
+		row["supersedes"] = synthesisVisibleIDs(c.Supersedes, visible)
+	}
+	return out
+}
+
+func synthesisVisibleIDs[T any](ids []string, visible map[string]T) []any {
+	out := []any{}
+	for _, id := range ids {
+		if _, ok := visible[id]; ok {
+			out = append(out, id)
+		}
+	}
+	return out
+}

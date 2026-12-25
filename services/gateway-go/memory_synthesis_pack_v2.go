@@ -106,12 +106,9 @@ func (s *server) buildSynthesisPackV2ResponseWithOptions(
 	query := strings.TrimSpace(anyToString(legacy["query"]))
 	topicPath := strings.Trim(strings.TrimSpace(anyToString(legacy["topic_path"])), "/")
 	bridgeAsOf := causalBridgeProjectionAsOf(requestPayload)
-	claimCandidates := s.temporalClaims.query(temporalClaimQuery{
-		Project: project, AsOf: bridgeAsOf, Limit: 200,
-		IncludeExpired: true, IncludeSuperseded: true, IncludeRetracted: true,
-	})
-	claimRows := relevantTemporalClaims(query, contextPackAnyList(legacyPack["high_signal_findings"]), claimCandidates, 32)
-	proofClaims, excluded := proofClaimsFromSynthesis(project, contextPackAnyList(legacyPack["high_signal_findings"]), claimRows)
+	findings := contextPackAnyList(legacyPack["high_signal_findings"])
+	claimRows := s.temporalClaims.synthesisClaims(project, topicPath, query, findings, bridgeAsOf, 32)
+	proofClaims, excluded := proofClaimsFromSynthesis(project, findings, claimRows)
 	contradictions := proofContradictionSummary(claimRows)
 	causalChains := proofCausalChains(claimRows)
 	graphNeighbors := contextPackAnyList(anyMap(legacy["context_pack"])["graph_neighbors"])
@@ -161,7 +158,7 @@ func (s *server) buildSynthesisPackV2ResponseWithOptions(
 		"summary":                     legacyPack["summary"],
 		"proof_claims":                proofClaims,
 		"claim_count":                 len(proofClaims),
-		"temporal_claims":             temporalClaimMaps(claimRows),
+		"temporal_claims":             synthesisClaimMaps(claimRows),
 		"contradictions":              contradictions,
 		"causal_chains":               causalChains,
 		"causal_bridge_explanation":   causalBridgeExplanation,
@@ -239,88 +236,6 @@ func (s *server) buildSynthesisPackV2ResponseWithOptions(
 	return response, status, nil
 }
 
-func relevantTemporalClaims(query string, findings []any, candidates []temporalClaim, limit int) []temporalClaim {
-	termSets := [][]string{synthesisPackQueryTokens(query)}
-	for _, raw := range findings {
-		if text := strings.TrimSpace(anyToString(anyMap(raw)["text"])); text != "" {
-			termSets = append(termSets, synthesisPackQueryTokens(text))
-		}
-	}
-	type scoredClaim struct {
-		claim         temporalClaim
-		score         int
-		influenceRank int
-		explicitLink  bool
-	}
-	scores := map[string]int{}
-	directIDs := map[string]struct{}{}
-	for _, claim := range candidates {
-		best := 0
-		for _, terms := range termSets {
-			best = maxInt(best, temporalClaimTermScore(claim, terms))
-		}
-		if best > 0 {
-			directIDs[claim.ClaimID] = struct{}{}
-		}
-		scores[claim.ClaimID] = best
-	}
-	linkedIDs := map[string]struct{}{}
-	for _, claim := range candidates {
-		if _, direct := directIDs[claim.ClaimID]; direct {
-			for _, targetID := range proofTemporalClaimLinkIDs(claim) {
-				linkedIDs[targetID] = struct{}{}
-			}
-		}
-		for _, targetID := range proofTemporalClaimLinkIDs(claim) {
-			if _, targetDirect := directIDs[targetID]; targetDirect {
-				linkedIDs[claim.ClaimID] = struct{}{}
-			}
-		}
-	}
-	scored := []scoredClaim{}
-	for _, claim := range candidates {
-		_, linked := linkedIDs[claim.ClaimID]
-		if scores[claim.ClaimID] == 0 && !linked {
-			continue
-		}
-		scored = append(scored, scoredClaim{
-			claim: claim, score: scores[claim.ClaimID],
-			influenceRank: temporalClaimInfluenceRank(claim), explicitLink: linked,
-		})
-	}
-	sort.SliceStable(scored, func(i, j int) bool {
-		if scored[i].explicitLink != scored[j].explicitLink {
-			return scored[i].explicitLink
-		}
-		if scored[i].influenceRank != scored[j].influenceRank {
-			return scored[i].influenceRank < scored[j].influenceRank
-		}
-		if scored[i].score == scored[j].score {
-			if scored[i].claim.Confidence == scored[j].claim.Confidence {
-				return scored[i].claim.UpdatedAt > scored[j].claim.UpdatedAt
-			}
-			return scored[i].claim.Confidence > scored[j].claim.Confidence
-		}
-		return scored[i].score > scored[j].score
-	})
-	if len(scored) > limit {
-		scored = scored[:limit]
-	}
-	out := make([]temporalClaim, 0, len(scored))
-	for _, item := range scored {
-		out = append(out, item.claim)
-	}
-	return out
-}
-
-func proofTemporalClaimLinkIDs(claim temporalClaim) []string {
-	out := make([]string, 0, len(claim.Contradicts)+len(claim.CausedBy)+len(claim.Supersedes))
-	out = append(out, claim.Contradicts...)
-	out = append(out, claim.CausedBy...)
-	out = append(out, claim.Supersedes...)
-	return out
-}
-
 func proofClaimsFromSynthesis(project string, findings []any, temporal []temporalClaim) ([]any, int) {
 	out := []any{}
 	excluded := 0
@@ -387,7 +302,7 @@ func proofClaimsFromSynthesis(project string, findings []any, temporal []tempora
 						opposition = appendProofReferenceUnique(opposition, proofNonInfluentialTemporalClaimReference(target))
 					}
 				} else {
-					opposition = appendProofReferenceUnique(opposition, map[string]any{"ref_id": targetID, "kind": "temporal_claim", "status": "not_in_bounded_result"})
+					// Do not disclose IDs outside the bounded result.
 					contested = true
 				}
 			}
@@ -606,6 +521,7 @@ func proofContradictionSummary(claims []temporalClaim) []any {
 		if !temporalClaimCanInfluence(claim) {
 			continue
 		}
+		unresolvedTarget := false
 		currentTargets := []any{}
 		historicalTargets := []any{}
 		for _, targetID := range claim.Contradicts {
@@ -618,10 +534,10 @@ func proofContradictionSummary(claims []temporalClaim) []any {
 			case ok:
 				currentTargets = append(currentTargets, targetID)
 			default:
-				currentTargets = append(currentTargets, targetID)
+				unresolvedTarget = true
 			}
 		}
-		if len(currentTargets) == 0 && len(claim.Opposition) == 0 {
+		if !unresolvedTarget && len(currentTargets) == 0 && len(claim.Opposition) == 0 {
 			continue
 		}
 		out = append(out, map[string]any{
@@ -659,7 +575,7 @@ func proofCausalChains(claims []temporalClaim) []any {
 		}
 		out = append(out, map[string]any{
 			"claim_id": claim.ClaimID, "caused_by": currentCauses,
-			"supersedes": claim.Supersedes, "supersession_role": "historical_lineage_only",
+			"supersedes": synthesisVisibleIDs(claim.Supersedes, byID), "supersession_role": "historical_lineage_only",
 			"branch": claim.Branch, "commit": claim.Commit,
 		})
 		if len(out) >= 12 {

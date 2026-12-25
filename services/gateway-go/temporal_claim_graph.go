@@ -767,6 +767,20 @@ func (h *temporalRankHeap) Pop() any {
 	return x
 }
 
+func (h *temporalRankHeap) offer(candidate temporalRank, limit int) {
+	if len(*h) < limit {
+		*h = append(*h, candidate)
+		if len(*h) == limit {
+			heap.Init(h)
+		}
+		return
+	}
+	if compareTemporalRank(candidate, (*h)[0]) < 0 {
+		(*h)[0] = candidate
+		heap.Fix(h, 0)
+	}
+}
+
 func (s *temporalClaimStore) query(q temporalClaimQuery) []temporalClaim {
 	if s == nil || !s.enabled {
 		return []temporalClaim{}
@@ -812,17 +826,7 @@ func (s *temporalClaimStore) query(q temporalClaimQuery) []temporalClaim {
 			continue
 		}
 		candidate := temporalRank{id: claim.ClaimID, updatedAt: claim.UpdatedAt, status: status, score: score, confidence: claim.Confidence}
-		if len(rows) < limit {
-			rows = append(rows, candidate)
-			if len(rows) == limit && len(s.claims) > limit {
-				heap.Init(&rows)
-			}
-			continue
-		}
-		if compareTemporalRank(candidate, rows[0]) < 0 {
-			rows[0] = candidate
-			heap.Fix(&rows, 0)
-		}
+		rows.offer(candidate, limit)
 	}
 	slices.SortFunc(rows, compareTemporalRank)
 	out := make([]temporalClaim, len(rows))
@@ -883,6 +887,10 @@ func temporalClaimTermScore(claim temporalClaim, terms []string) int {
 	if haystack == "" {
 		haystack = temporalClaimSearchText(claim)
 	}
+	return temporalTextScore(haystack, terms)
+}
+
+func temporalTextScore(haystack string, terms []string) int {
 	score := 0
 	for _, term := range terms {
 		if strings.Contains(haystack, term) {
