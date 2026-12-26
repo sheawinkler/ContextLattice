@@ -691,7 +691,7 @@ func (s *temporalClaimStore) evictClaimLocked(claim temporalClaim) {
 	s.removeVisibleEvidenceClaimLocked(claim)
 	delete(s.claims, claim.ClaimID)
 	if entry := s.synthesis.Load(); entry != nil {
-		if len(s.claims) <= synthesisCandidateLimit {
+		if entry.coveredLimit != 0 || len(s.claims) <= synthesisCandidateLimit {
 			s.synthesis.Store(nil)
 		} else if i := slices.Index(entry.ids, claim.ClaimID); i >= 0 {
 			entry.ids = slices.Delete(entry.ids, i, i+1)

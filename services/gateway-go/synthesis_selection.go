@@ -7,14 +7,15 @@ import (
 	"time"
 )
 
-// Retain one sparse candidate set per store. It contains every text match
-// and every link source, including pending, expired and reverse-only rows.
-// Never retain a result, query text, validity decision or authority check.
+// Retain one set of candidate IDs per store. The sparse case covers
+// every match and link source, even pending, expired and reverse-only rows.
+// Never retain query text, claim contents, decisions or authority checks.
 const synthesisCandidateLimit = 128
 
 type synthesisCandidates struct {
-	key [sha256.Size]byte
-	ids []string
+	key          [sha256.Size]byte
+	ids          []string
+	coveredLimit int // zero for complete sets, positive for a static prefix
 }
 
 func synthesisCandidateKey(project, topic string, sets [][]string) ([sha256.Size]byte, bool) {
@@ -44,7 +45,15 @@ func synthesisCandidateKey(project, topic string, sets [][]string) ([sha256.Size
 // holding RLock, but only the writer can mutate a published slice.
 func (s *temporalClaimStore) noteSynthesisChangeLocked(id string) {
 	entry := s.synthesis.Load()
-	if entry == nil || slices.Contains(entry.ids, id) {
+	if entry == nil {
+		return
+	}
+	// Even a replacement of a winner can promote a previously omitted ID.
+	if entry.coveredLimit != 0 {
+		s.synthesis.Store(nil)
+		return
+	}
+	if slices.Contains(entry.ids, id) {
 		return
 	}
 	// Append even a previously irrelevant write. The next read will check
@@ -122,9 +131,12 @@ func (s *temporalClaimStore) synthesisClaims(project, topic, query string, findi
 		key, eligible = synthesisCandidateKey(project, topic, sets)
 	}
 	prior := s.synthesis.Load()
-	hit := eligible && prior != nil && prior.key == key
+	hit := eligible && prior != nil && prior.key == key &&
+		(prior.coveredLimit == 0 || limit <= prior.coveredLimit)
 	collect := eligible && !hit
-	var matched []string
+	var buffer [synthesisCandidateLimit]string
+	matched := buffer[:0]
+	var timeDependent bool
 	visit := func(c temporalClaim) {
 		if !inScope(c.Project, c.TopicPath) {
 			return
@@ -156,6 +168,7 @@ func (s *temporalClaimStore) synthesisClaims(project, topic, query string, findi
 		if best == 0 {
 			return
 		}
+		timeDependent = timeDependent || c.ValidFrom != "" || c.ValidTo != ""
 		c.Status = temporalClaimStatusAt(c, asOf)
 		// Disjoint score ranges preserve active > historical > pending.
 		score := best - temporalClaimInfluenceRank(c)*(maxTerms+1)
@@ -170,7 +183,17 @@ func (s *temporalClaimStore) synthesisClaims(project, topic, query string, findi
 			visit(c)
 		}
 		if collect {
-			s.synthesis.Store(&synthesisCandidates{key: key, ids: matched})
+			s.synthesis.Store(&synthesisCandidates{key: key, ids: slices.Clone(matched)})
+		} else if eligible && !timeDependent && len(linkedIDs) == 0 && len(direct) == limit {
+			// With no links anywhere in scope and no time boundaries on
+			// matches, rank is fixed until a write. The heap covers every
+			// smaller limit, including ties resolved by claim ID. Keep
+			// just these IDs and rank them again on the next read.
+			ids := make([]string, len(direct))
+			for i, r := range direct {
+				ids[i] = r.id
+			}
+			s.synthesis.Store(&synthesisCandidates{key: key, ids: ids, coveredLimit: limit})
 		}
 	}
 	if len(direct) == 0 {
