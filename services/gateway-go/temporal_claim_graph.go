@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -77,6 +78,7 @@ type temporalClaimStore struct {
 	compactEvery         int
 	fsync                bool
 	claims               map[string]temporalClaim
+	synthesis            atomic.Pointer[synthesisCandidates]
 	proofSessionIndex    map[string][]string
 	visibleEvidenceIndex map[string]map[string]map[string]map[string]struct{}
 	proofRevision        uint64
@@ -298,6 +300,7 @@ func (s *temporalClaimStore) setClaimLocked(claim temporalClaim) {
 		s.removeVisibleEvidenceClaimLocked(previous)
 	}
 	s.claims[claim.ClaimID] = claim
+	s.noteSynthesisChangeLocked(claim.ClaimID)
 	s.addVisibleEvidenceClaimLocked(claim)
 	s.proofRevision = nextProofTimelineRevision(s.proofRevision)
 	if key := temporalClaimProofIndexKey(claim.Project, claim.SessionID); key != "" {
@@ -663,6 +666,7 @@ func (s *temporalClaimStore) trimLocked() {
 		s.removeProofClaimRefLocked(claim)
 		s.removeVisibleEvidenceClaimLocked(claim)
 		delete(s.claims, claim.ClaimID)
+		s.synthesis.Store(nil)
 		s.proofRevision = nextProofTimelineRevision(s.proofRevision)
 	}
 }
