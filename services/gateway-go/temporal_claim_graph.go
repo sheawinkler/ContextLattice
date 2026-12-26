@@ -657,18 +657,47 @@ func (s *temporalClaimStore) trimLocked() {
 	if len(s.claims) <= s.maxClaims {
 		return
 	}
+	// At capacity an ordinary insertion displaces one record. Find the
+	// unique oldest row without copying and sorting the whole ledger.
+	// Preserve the existing bulk path and its handling of equal timestamps.
+	if len(s.claims)-s.maxClaims == 1 {
+		var oldest temporalClaim
+		ties := 0
+		for _, c := range s.claims {
+			switch {
+			case ties == 0 || c.UpdatedAt < oldest.UpdatedAt:
+				oldest, ties = c, 1
+			case c.UpdatedAt == oldest.UpdatedAt:
+				ties++
+			}
+		}
+		if ties == 1 {
+			s.evictClaimLocked(oldest)
+			return
+		}
+	}
 	rows := make([]temporalClaim, 0, len(s.claims))
 	for _, claim := range s.claims {
 		rows = append(rows, claim)
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i].UpdatedAt > rows[j].UpdatedAt })
 	for _, claim := range rows[s.maxClaims:] {
-		s.removeProofClaimRefLocked(claim)
-		s.removeVisibleEvidenceClaimLocked(claim)
-		delete(s.claims, claim.ClaimID)
-		s.synthesis.Store(nil)
-		s.proofRevision = nextProofTimelineRevision(s.proofRevision)
+		s.evictClaimLocked(claim)
 	}
+}
+
+func (s *temporalClaimStore) evictClaimLocked(claim temporalClaim) {
+	s.removeProofClaimRefLocked(claim)
+	s.removeVisibleEvidenceClaimLocked(claim)
+	delete(s.claims, claim.ClaimID)
+	if entry := s.synthesis.Load(); entry != nil {
+		if len(s.claims) <= synthesisCandidateLimit {
+			s.synthesis.Store(nil)
+		} else if i := slices.Index(entry.ids, claim.ClaimID); i >= 0 {
+			entry.ids = slices.Delete(entry.ids, i, i+1)
+		}
+	}
+	s.proofRevision = nextProofTimelineRevision(s.proofRevision)
 }
 
 func (s *temporalClaimStore) compactLocked() error {

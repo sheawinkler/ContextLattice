@@ -174,6 +174,13 @@ Link IDs outside the selection stay out of the projected link lists.
 An unresolved opponent can still require verification. An expired,
 retracted, superseded or pending record cannot supply current support.
 
+Repeated queries can reuse one in-memory set of up to 128 candidate IDs.
+The gateway checks current scope, validity and opposition again on each
+read. It never caches the decision. Dense queries fall back to a full
+scan. At capacity, a single insertion can evict the unique oldest record
+in one pass. Timestamp ties and bulk removal use the existing sort.
+No data migration is needed.
+
 Use a distinctive phrase and the narrowest relevant topic. If a claim
 is disputed, check its authorized original before acting. A validity date
 describes when a retained assertion applies. Reconstructing what an agent
