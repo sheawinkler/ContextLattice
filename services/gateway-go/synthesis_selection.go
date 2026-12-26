@@ -1,10 +1,60 @@
 package main
 
 import (
+	"crypto/sha256"
 	"slices"
 	"strings"
 	"time"
 )
+
+// Retain one sparse candidate set per store. It contains every text match
+// and every link source, including pending, expired and reverse-only rows.
+// Never retain a result, query text, validity decision or authority check.
+const synthesisCandidateLimit = 128
+
+type synthesisCandidates struct {
+	key [sha256.Size]byte
+	ids []string
+}
+
+func synthesisCandidateKey(project, topic string, sets [][]string) ([sha256.Size]byte, bool) {
+	// Tokens contain only ASCII letters and digits. Delimit the individual
+	// findings because matching uses a maximum over sets, not a union.
+	var b strings.Builder
+	if len(project)+len(topic) > 1024 || strings.IndexByte(project, 0) >= 0 || strings.IndexByte(topic, 0) >= 0 {
+		return [sha256.Size]byte{}, false
+	}
+	b.WriteString(project)
+	b.WriteByte(0)
+	b.WriteString(topic)
+	for _, set := range sets {
+		b.WriteByte(0)
+		for _, word := range set {
+			if b.Len()+len(word) > 2048 {
+				return [sha256.Size]byte{}, false
+			}
+			b.WriteString(word)
+			b.WriteByte(' ')
+		}
+	}
+	return sha256.Sum256([]byte(b.String())), true
+}
+
+// All writes hold mu exclusively. Readers may replace the slot while
+// holding RLock, but only the writer can mutate a published slice.
+func (s *temporalClaimStore) noteSynthesisChangeLocked(id string) {
+	entry := s.synthesis.Load()
+	if entry == nil || slices.Contains(entry.ids, id) {
+		return
+	}
+	// Append even a previously irrelevant write. The next read will check
+	// current scope, text and edges. No tokenization on the write path.
+	if len(entry.ids) >= synthesisCandidateLimit {
+		s.synthesis.Store(nil)
+		return
+	}
+	entry.ids = append(entry.ids, id)
+}
 
 // Rank the scoped ledger before truncating it. Keep only compact keys until
 // both the evidence and its one-hop neighborhood have been selected.
@@ -66,14 +116,31 @@ func (s *temporalClaimStore) synthesisClaims(project, topic, query string, findi
 	// Sparse graphs only need a few IDs for reverse edges. Fall back to
 	// a second scan for dense graphs rather than retaining an unbounded index.
 	var linkedIDs []string
-	for _, c := range s.claims {
+	var key [sha256.Size]byte
+	eligible := false
+	if len(s.claims) > synthesisCandidateLimit {
+		key, eligible = synthesisCandidateKey(project, topic, sets)
+	}
+	prior := s.synthesis.Load()
+	hit := eligible && prior != nil && prior.key == key
+	collect := eligible && !hit
+	var matched []string
+	visit := func(c temporalClaim) {
 		if !inScope(c.Project, c.TopicPath) {
-			continue
+			return
 		}
-		if len(linkedIDs) <= limit && len(c.Contradicts)+len(c.CausedBy)+len(c.Supersedes) > 0 {
+		linked := len(c.Contradicts)+len(c.CausedBy)+len(c.Supersedes) > 0
+		if len(linkedIDs) <= synthesisCandidateLimit && linked {
 			linkedIDs = append(linkedIDs, c.ClaimID)
 		}
 		best := scoreText(&c)
+		if collect && (best > 0 || linked) {
+			if len(matched) == synthesisCandidateLimit {
+				collect = false
+			} else {
+				matched = append(matched, c.ClaimID)
+			}
+		}
 		if len(c.Contradicts) > 0 && temporalClaimStatusAt(c, asOf) == "active" {
 			for _, id := range c.Contradicts {
 				target, ok := s.claims[id]
@@ -87,12 +154,24 @@ func (s *temporalClaimStore) synthesisClaims(project, topic, query string, findi
 			}
 		}
 		if best == 0 {
-			continue
+			return
 		}
 		c.Status = temporalClaimStatusAt(c, asOf)
 		// Disjoint score ranges preserve active > historical > pending.
 		score := best - temporalClaimInfluenceRank(c)*(maxTerms+1)
 		direct.offer(temporalRank{id: c.ClaimID, updatedAt: c.UpdatedAt, status: c.Status, score: score, confidence: c.Confidence}, limit)
+	}
+	if hit {
+		for _, id := range prior.ids {
+			visit(s.claims[id])
+		}
+	} else {
+		for _, c := range s.claims {
+			visit(c)
+		}
+		if collect {
+			s.synthesis.Store(&synthesisCandidates{key: key, ids: matched})
+		}
 	}
 	if len(direct) == 0 {
 		return nil
@@ -205,7 +284,7 @@ func (s *temporalClaimStore) synthesisNeighborsLocked(direct []temporalRank, lin
 			neighbors.offer(r, limit)
 		}
 	}
-	if len(linkedIDs) > limit {
+	if len(linkedIDs) > synthesisCandidateLimit {
 		for _, c := range s.claims {
 			visit(c)
 		}
