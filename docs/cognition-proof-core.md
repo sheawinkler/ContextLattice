@@ -176,9 +176,12 @@ retracted, superseded or pending record cannot supply current support.
 
 Repeated queries can reuse one in-memory set of up to 128 candidate IDs.
 The gateway checks current scope, validity and opposition again on each
-read. It never caches the decision. Dense queries fall back to a full
-scan. At capacity, a single insertion can evict the unique oldest record
-in one pass. Timestamp ties and bulk removal use the existing sort.
+read. It never caches the decision. For dense matches, the gateway
+can reuse the top IDs only when the scope has no links and no match has
+a validity boundary. A write or eviction clears that shortcut. A larger
+request scans again. At capacity, a single insertion can evict the unique
+oldest record in one pass. Timestamp ties and bulk removal use the
+existing sort.
 No data migration is needed.
 
 Use a distinctive phrase and the narrowest relevant topic. If a claim
