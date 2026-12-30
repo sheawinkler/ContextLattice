@@ -1,0 +1,37 @@
+name: Ask about a paid plan
+description: Check availability, compare plans or ask about a pilot in a public thread.
+title: "[Plan request] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is a **public GitHub issue**. Anyone can read it and see your GitHub username.
+        Leave out contact details, private project information, memory contents, logs and payment information.
+        A maintainer can respond in this thread. This request creates no order, subscription or payment.
+        You can [try the local edition free](https://contextlattice.io/installation.html).
+  - type: input
+    id: plan
+    attributes:
+      label: Which plan are you considering?
+      description: Enter Starter, Team, Operator, Enterprise or Unsure.
+      placeholder: Team
+    validations:
+      required: true
+  - type: dropdown
+    id: objective
+    attributes:
+      label: What would help you decide?
+      options:
+        - Confirm availability and price
+        - Compare plans
+        - Evaluate a pilot
+        - Understand setup requirements
+    validations:
+      required: true
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Before you submit
+      options:
+        - label: I understand that this request is public and have left out private information.
+          required: true

@@ -30,6 +30,8 @@
   <a href="https://contextlattice.io/updates.html">Updates</a>
 </p>
 
+[**Try it free**](#quickstart) · [**Choose a plan or request a pilot**](#choose-a-plan)
+
 ## Stop replaying the brief
 
 Models can reason. Harnesses can act. Neither reliably retains the mission when a chat, model, tool, account, or computer changes.
@@ -59,6 +61,19 @@ The **CLI is the primary interface**. The dashboard makes behavior and proof vis
 ContextLattice does not replace your agent harness, choose goals from retrieved text, or execute imported context. Local tools remain execution surfaces; memory and remote content remain evidence.
 
 [**Follow the evidence.**](docs/evals/evidence-chain-2026-11.md) Inspect the proof chain, dated results, public reproduction paths, and the claims those results do not establish.
+
+## Choose a plan
+
+Start with the [free local edition](#quickstart). Save a decision, change it, and ask a second agent to resume. Check which decision it cites and whether it notices the change. Keep using the free edition if it covers your workflow.
+
+| What do you need? | Plan | USD per month / year | Ask on GitHub |
+| --- | --- | --- | --- |
+| I run one workspace and need protected downloads. | Starter | $24 / $240 | [Ask about Starter](https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&plan=Starter&title=%5BPlan+request%5D+Starter) |
+| We share agent work across a team of up to five. | Team | $99 / $990 | [Ask about Team](https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&plan=Team&title=%5BPlan+request%5D+Team) |
+| I need advanced runtime controls and analytics. | Operator | $299 / $2,990 | [Ask about Operator](https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&plan=Operator&title=%5BPlan+request%5D+Operator) |
+| We need organization controls and SCIM. | Enterprise | Custom | [Ask about Enterprise](https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&plan=Enterprise&title=%5BPlan+request%5D+Enterprise) |
+
+[Compare features](https://contextlattice.io/premium.html) or ask a maintainer about availability and a pilot. Each link opens a draft **public GitHub issue**. Review it before you submit. Leave out personal details, project data, logs and payment information. A request creates no order or subscription. Confirm availability for your platform before paying.
 
 ## Quickstart
 
