@@ -1432,7 +1432,7 @@ func contextPackRankedEvidenceWithLearning(
 	tokenBudget contextPackTokenBudget,
 	learned contextPackLearnedActivationDecision,
 ) contextPackEvidenceAllocation {
-	return contextPackRankedEvidenceWithLearningAt(query, contextPack, tokenBudget, learned, time.Now().UTC())
+	return contextPackRankedEvidenceWithLearningAt(query, contextPack, tokenBudget, learned, recallResponseNowUTC())
 }
 
 func contextPackRankedEvidenceWithLearningAt(
@@ -1443,7 +1443,7 @@ func contextPackRankedEvidenceWithLearningAt(
 	evaluatedAt time.Time,
 ) contextPackEvidenceAllocation {
 	if evaluatedAt.IsZero() {
-		evaluatedAt = time.Now().UTC()
+		evaluatedAt = recallResponseNowUTC()
 	}
 	out := []contextPackEvidenceItem{}
 	queryTerms := synthesisPackQueryTokens(query)
