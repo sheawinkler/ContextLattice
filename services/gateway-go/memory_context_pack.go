@@ -2611,6 +2611,16 @@ func buildContextPackPayload(
 
 func contextPackSourceCoverage(searchResponse map[string]any) map[string]any {
 	summary := anyMap(searchResponse["source_summary"])
+	// The local queue path is operator state. Including it in evidence
+	// changes token counts and receipt IDs when only the host path changes.
+	durable := summary["continuation_durable"]
+	if queue, ok := durable.(map[string]any); ok {
+		if _, present := queue["dir"]; present {
+			projected := cloneMap(queue)
+			delete(projected, "dir")
+			durable = projected
+		}
+	}
 	debug := anyMap(searchResponse["retrieval_debug"])
 	staged := anyMap(debug["staged_fetch"])
 	sourceCounts := anyMap(debug["source_counts"])
@@ -2676,7 +2686,7 @@ func contextPackSourceCoverage(searchResponse map[string]any) map[string]any {
 		"async_warm_slow_sources":        anyToStringList(staged["async_warm_slow_sources"], 100),
 		"fail_open_continuation_sources": anyToStringList(staged["fail_open_continuation_sources"], 100),
 		"effective_timeout_secs":         anyMap(staged["effective_timeout_secs"]),
-		"continuation_durable":           summary["continuation_durable"],
+		"continuation_durable":           durable,
 		"retrieval_lifecycle":            searchResponse["retrieval_lifecycle"],
 	}
 }
