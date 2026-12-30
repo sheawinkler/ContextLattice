@@ -12,6 +12,7 @@ class PlanLinks(HTMLParser):
     def __init__(self):
         super().__init__()
         self.links = {}
+        self.requests = {}
         self.anchors = {}
         self.plan = None
 
@@ -22,6 +23,10 @@ class PlanLinks(HTMLParser):
             self.anchors[self.plan] = attrs.get("id")
         if tag == "a" and attrs.get("class") == "plan-cta":
             self.links[self.plan] = attrs["href"]
+        if tag == "a" and attrs.get("class") == "plan-request":
+            if self.plan in self.requests:
+                raise ValueError("duplicate plan request link")
+            self.requests[self.plan] = attrs["href"]
 
 
 class PricingPlanLinkTests(unittest.TestCase):
@@ -47,6 +52,37 @@ class PricingPlanLinkTests(unittest.TestCase):
                 self.assertEqual(target.netloc, "app.contextlattice.io")
                 self.assertEqual(target.path, "/billing")
                 self.assertEqual(parse_qs(target.query), {"plan": [plan_id]})
+
+    def test_public_requests_agree_with_readme_and_contract(self):
+        generator = runpy.run_path(str(ROOT / "scripts/generate_commercial_truth.py"))
+        plans = generator["load_contract"](ROOT)["plans"]
+        template = ROOT / ".github/ISSUE_TEMPLATE/plan-request.yml"
+        form = template.read_text()
+        self.assertIn("id: plan", form)
+        self.assertIn("this request is public", form)
+        page = (ROOT / "docs/public_overview/premium.html").read_text()
+        self.assertIn('id="plans"', page)
+        self.assertIn("GitHub requests are public", page)
+        parser = PlanLinks()
+        parser.feed(page)
+        readme = (ROOT / "README.md").read_text()
+        self.assertEqual(set(parser.requests), {p["id"] for p in plans if p["paid"]})
+        for plan in plans:
+            if not plan["paid"]:
+                continue
+            label = plan["buyer_label"]
+            link = parser.requests[plan["id"]]
+            target = urlsplit(link)
+            self.assertEqual((target.scheme, target.netloc, target.path),
+                             ("https", "github.com", "/sheawinkler/ContextLattice/issues/new"))
+            self.assertEqual(parse_qs(target.query, keep_blank_values=True), {
+                "plan": [label], "template": [template.name], "title": ["[Plan request] " + label],
+            })
+            price = plan["pricing"]
+            cost = "Custom" if price["custom"] else "${:,} / ${:,}".format(
+                price["monthly_usd"], price["annual_usd"]
+            )
+            self.assertIn(f"| {label} | {cost} | [Ask about {label}]({link}) |", readme)
 
 
 if __name__ == "__main__":

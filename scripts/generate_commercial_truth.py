@@ -664,6 +664,20 @@ def render_plan_price(plan: dict[str, Any]) -> str:
     )
 
 
+def render_plan_request(plan: dict[str, Any]) -> str:
+    label = plan["buyer_label"]
+    query = urlencode({
+        "template": "plan-request.yml",
+        "plan": label,
+        "title": f"[Plan request] {label}",
+    })
+    url = "https://github.com/sheawinkler/ContextLattice/issues/new?" + query
+    return (
+        f'    <a class="plan-request" href="{html.escape(url, quote=True)}" '
+        f'target="_blank" rel="noreferrer">Ask about {html.escape(label)} on GitHub (public)</a>'
+    )
+
+
 def render_plan_rows(contract: dict[str, Any]) -> str:
     labels = feature_labels(contract)
     free_plan = next(plan for plan in contract["plans"] if plan["id"] == "free")
@@ -694,7 +708,7 @@ def render_plan_rows(contract: dict[str, Any]) -> str:
                 if plan["pricing"]["custom"]
                 else "https://app.contextlattice.io/billing?" + urlencode({"plan": plan["id"]})
             )
-            action_label = "Discuss Enterprise" if plan["pricing"]["custom"] else f"Choose {plan['buyer_label']}"
+            action_label = "Discuss Enterprise" if plan["pricing"]["custom"] else f"{plan['buyer_label']} billing"
             action_attrs = ' target="_blank" rel="noreferrer"'
             highlight_label = "Paid lane highlights"
         else:
@@ -720,6 +734,7 @@ def render_plan_rows(contract: dict[str, Any]) -> str:
                 "  </div>",
                 '  <div class="plan-cell plan-action">',
                 f'    <p class="plan-count"><strong>{len(feature_ids):02d}</strong> capabilities</p>',
+                *([render_plan_request(plan)] if plan["paid"] else []),
                 f'    <a class="plan-cta" href="{action_href}"{action_attrs}>{html.escape(action_label)}</a>',
                 "  </div>",
                 '  <details class="plan-entitlements">',
