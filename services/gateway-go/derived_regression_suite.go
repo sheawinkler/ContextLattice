@@ -419,8 +419,11 @@ func derivedRegressionStabilityVerified(row map[string]any) bool {
 }
 
 func derivedRegressionOutcomePolarity(row map[string]any) string {
-	firstPassRaw, firstPassPresent := contextPackOutcomeFirstPresent(row, "first_pass_success", "succeeded_first_pass", "success_first_pass")
-	repairRaw, repairPresent := contextPackOutcomeFirstPresent(row, "repair_required", "needed_repair", "repair")
+	firstPassRaw, firstPassPresent, firstPassConsistent := contextPackOutcomeBoolClaim(row, "first_pass_success", "succeeded_first_pass", "success_first_pass")
+	repairRaw, repairPresent, repairConsistent := contextPackOutcomeBoolClaim(row, "repair_required", "needed_repair", "repair")
+	if !firstPassConsistent || !repairConsistent {
+		return ""
+	}
 	firstPass := firstPassPresent && anyToBool(firstPassRaw)
 	repair := repairPresent && anyToBool(repairRaw)
 	class := strings.ToLower(strings.TrimSpace(anyToString(row["outcome_class"])))

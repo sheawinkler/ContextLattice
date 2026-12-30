@@ -158,3 +158,15 @@ func TestDerivedRegressionLedgerFieldsRedactsExplicitFixture(t *testing.T) {
 		t.Fatalf("quality outcome leaked raw regression fixture: %s", raw)
 	}
 }
+
+func TestDerivedRegressionConflictingOutcomeAliasesAreUnclassified(t *testing.T) {
+	for _, row := range []map[string]any{
+		{"first_pass_success": true, "success_first_pass": false},
+		{"first_pass_success": true, "repair_required": false, "repair": true},
+		{"first_pass_success": false, "needed_repair": true, "repair": "yes"},
+	} {
+		if got := derivedRegressionOutcomePolarity(row); got != "" {
+			t.Fatalf("contradictory evidence classified as %s", got)
+		}
+	}
+}
