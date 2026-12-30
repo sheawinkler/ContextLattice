@@ -29,7 +29,7 @@ The integration command writes bounded managed blocks to the instruction files e
 2. Inspect provenance and degraded sources before acting.
 3. Persist concise, verified checkpoints during long work.
 4. Correct wrong, stale, useful, or superseded context explicitly.
-5. Finish with the verified result and matching outcome.
+5. Close the session. Use `--success` only when the first attempt passed. Use `--repair` after a fix or `--failure` if the task failed. When the result is unknown, use `--no-outcome`.
 
 The reusable public templates live in `docs/public_overview/templates/agents/`.
 

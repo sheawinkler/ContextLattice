@@ -60,7 +60,7 @@ contextlattice resume --project contextlattice --pretty
 - During long tasks, write concise checkpoints via `POST /memory/write`.
 - Prefer `contextlattice_checkpoint` when you need write verification; otherwise keep checkpoints concise and avoid unnecessary readback context.
 - Preserve `format_contract`, `format_contracts`, and `policy_context_package` fields returned by ContextLattice in downstream handoffs; do not invent or strip contract metadata.
-- When a task outcome is known, run `contextlattice finish "<verified result>" --success`; it binds the latest pending retrieval outcome automatically.
+- Close the session with `contextlattice finish "<result>"` and the matching flag. Use `--success` only when the first attempt passed. Use `--repair` after a fix or `--failure` if the task failed. When the result is unknown, use `--no-outcome`.
 - Use `contextlattice correct "<note>" --category useful|wrong|stale|superseded` for feedback. Factual mutation additionally requires `--factual` and explicit claim fields.
 - Before final output, run a recency retrieval pass (`/memory/search` or `/memory/context-pack`) when the task was long-running, high-risk, or likely affected by recent memory.
 - Before any context-compaction handoff, persist objective state through the adapter:

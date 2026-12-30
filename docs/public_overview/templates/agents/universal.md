@@ -18,7 +18,7 @@ Operating rules:
 8) Before handoff or compaction, run `contextlattice_agent_adapter handoff --session-id <session_id> --summary "<objective state>"`.
 9) When resuming or handing work to another model, run `contextlattice resume --project <project>`; use `--full` only for debugging.
 10) When you need to explain what shaped the run, use `contextlattice_agent_trace --session-id <session_id> --tree` or GET /v1/agents/sessions/{session_id}/trace; the trace includes objective lineage, context, skills, sources, graph touches, handoffs, checkpoints, lifecycle state, and ownership.
-11) On normal completion, run `contextlattice finish "<result>" --success`. Use `--repair` or `--failure` honestly; the latest pending retrieval outcome is reported automatically without inventing provider token counters.
+11) Close the session with `contextlattice finish "<result>"` and the matching flag. Use `--success` only when the first attempt passed. Use `--repair` after a fix or `--failure` if the task failed. When the result is unknown, use `--no-outcome`.
 12) Preserve `objective_runtime_state.v1`, `policy_context_package.v1`, `context_pack_response.v1`, `agent_session_rollup.v1`, `agent_prompt_context_package.v1`, `agent_run_trace.v1`, `contextlattice_agent_lifecycle_state.v1`, and `universal_agent_adapter_response.v1` contract metadata, including `objective_hierarchy` and `objective_lineage`, in downstream handoffs.
 13) If direct search is needed, call POST /memory/search with include_grounding=true and scoped project/topic when known.
 14) If relevant capabilities are unclear, run `contextlattice_skills_index search "<task or tool need>" --pretty` instead of loading every skill.
@@ -40,7 +40,7 @@ Universal adapter helper for CLI agents:
 contextlattice context "<task>" --project contextlattice --pretty
 contextlattice resume --project contextlattice --pretty
 contextlattice remember "checkpoint summary" --project contextlattice --pretty
-contextlattice finish "verified result" --success --project contextlattice --pretty
+contextlattice finish "tests passed on the first attempt" --success --project contextlattice --pretty
 
 # list supported profiles
 contextlattice_adopt status --pretty

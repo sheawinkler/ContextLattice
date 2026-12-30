@@ -29,7 +29,7 @@ Operator workflow:
 CONTEXTLATTICE_AGENT_ID=droid_agent contextlattice context "current task" --project contextlattice --pretty
 contextlattice resume --project contextlattice --pretty
 contextlattice remember "checkpoint summary" --project contextlattice --pretty
-contextlattice finish "verified result" --success --project contextlattice --pretty
+contextlattice finish "tests passed on the first attempt" --success --project contextlattice --pretty
 ```
 
 Optional runner execution:

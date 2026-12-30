@@ -170,9 +170,10 @@ contextlattice correct \
   --project contextlattice \
   --pretty
 
-# Close the loop with the verified outcome.
+# Use --success only for first-pass success. Choose --repair after a fix,
+# --failure for a failed task, or --no-outcome when the result is unknown.
 contextlattice finish \
-  "Regression fixed and verified." \
+  "Tests passed on the first attempt." \
   --success \
   --project contextlattice \
   --pretty
