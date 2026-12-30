@@ -844,6 +844,7 @@ class PublicProductTruthTests(unittest.TestCase):
             ('data-plan="free"', 'data-plan="starter"'),
             ('class="plan-card"', 'class="not-plan-card"'),
             ('class="plan-cta"', 'class="missing-cta"'),
+            ('class="plan-request"', 'class="missing-request"'),
             ('class="plan-entitlements"', 'class="missing-entitlements"'),
         ):
             with self.subTest(invalid_replacement=replacement):
@@ -857,11 +858,12 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertEqual([attrs.get("data-plan") for attrs, _ in cards], [plan["id"] for plan in contract["plans"]])
         self.assertNotIn('class="lane-table"', premium)
         self.assertIn('href="styles-editorial.css?v=20260724c"', premium)
-        self.assertIn('href="styles-pricing.css?v=20260724a"', premium)
+        self.assertIn('href="styles-pricing.css?v=20261230a"', premium)
 
         for plan, (attrs, card) in zip(contract["plans"], cards, strict=True):
             self.assertEqual(attrs.get("id"), f"plan-{plan['id']}")
             self.assertEqual(card.count('class="plan-cta"'), 1)
+            self.assertEqual(card.count('class="plan-request"'), 0 if plan["id"] == "free" else 1)
             self.assertEqual(card.count('class="plan-entitlements"'), 1)
             details = re.search(
                 r'<details class="plan-entitlements">.*?<ul>(.*?)</ul>.*?</details>',
@@ -881,7 +883,10 @@ class PublicProductTruthTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         sync = SYNC.read_text(encoding="utf-8")
 
-        self.assertIn('grid-template-columns: minmax(110px, 0.52fr)', css)
+        self.assertIn('grid-template-columns: minmax(166px, 0.63fr)', css)
+        self.assertIn("container-type: inline-size", css)
+        self.assertIn("clamp(1.1rem, 17cqi, 2.65rem)", css)
+        self.assertIn("@media (max-width: 1050px)", css)
         self.assertIn("@media (max-width: 760px)", css)
         self.assertIn(".plan-card", css)
         self.assertIn(".capability-register", css)
