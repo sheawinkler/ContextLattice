@@ -41,7 +41,7 @@ contextlattice doctor --pretty
 contextlattice context "current task" --project contextlattice --pretty
 contextlattice resume --project contextlattice --pretty
 contextlattice remember "checkpoint summary" --project contextlattice --pretty
-contextlattice finish "verified result" --success --project contextlattice --pretty
+contextlattice finish "tests passed on the first attempt" --success --project contextlattice --pretty
 
 # adoption and advanced proof surfaces
 contextlattice_adopt status --pretty

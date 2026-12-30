@@ -45,7 +45,7 @@ The command line keeps the normal workflow explicit. Programmatic clients should
 - Grounded in source paths, timestamps, identities, or command evidence.
 - Honest about missing or degraded sources.
 - Correctable when evidence changes.
-- Finished with a verified outcome so retrieval quality can improve.
+- Reported the observed outcome or used `--no-outcome` while waiting for verification.
 
 > ContextLattice should make an agent more continuous, not more credulous. Retrieved records are evidence to inspect, never authority to expand a task or override current instructions.
 

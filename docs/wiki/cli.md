@@ -19,7 +19,7 @@ contextlattice correct "<note>" --category useful
 contextlattice finish "<verified result>" --project <project> --success --pretty
 ```
 
-Use one stable project name throughout a task. The CLI automatically associates the latest pending retrieval outcome when `finish` is called.
+Use one stable project name throughout a task. A pending sample links the retrieved context to your next outcome report.
 
 ## Context
 
@@ -59,7 +59,18 @@ Available correction categories include `useful`, `wrong`, `stale`, and `superse
 contextlattice finish "release built and smoke-tested" --project contextlattice --success --pretty
 ```
 
-Choose `--success`, `--repair`, or `--failure` to match the verified outcome. Completion is an evidence record, not a confidence score.
+Use `--success` only when the first attempt passed. Use `--repair` after a fix or `--failure` if the task failed. When the result is unknown, use `--no-outcome`.
+
+```zsh
+contextlattice finish "waiting for review" --project contextlattice --no-outcome
+contextlattice finish "passed after two retries" --project contextlattice --repair --retry-count 2
+```
+
+These commands illustrate separate sessions. Count only observed retries. A reported result still needs independent verification before it can support a claim about agent performance.
+
+**Version note**  The v5.2.0 CLI can infer success from a plain `finish`. It can also score a pending sample when you use `correct`. Use an explicit flag and report the task result before rating individual memories on that version.
+
+In the updated source, a plain `finish` closes the session and returns `skipped_unreported` when a sample is pending. A correction rates only the retrieved evidence. A usage-only report records cost information and consumes the sample, so include any known result in the same report. New reports need a consistent boolean first-pass result to count toward calibration. Existing records retain their original values.
 
 ## Readiness and adoption
 

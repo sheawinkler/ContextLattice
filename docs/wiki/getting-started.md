@@ -70,7 +70,7 @@ contextlattice resume --project my-project --pretty
 contextlattice finish "inspection completed" --project my-project --success --pretty
 ```
 
-The first command retrieves a compact proof-carrying packet. `remember` persists a high-signal checkpoint, `resume` reconstructs bounded task state, and `finish` records the verified outcome.
+The first command retrieves a compact proof-carrying packet. `remember` persists a high-signal checkpoint, `resume` reconstructs bounded task state, and `finish` closes the session. Use `--success` only when the first attempt passed. Use `--repair` after a fix or `--failure` if the task failed. When the result is unknown, use `--no-outcome`.
 
 ## Alternative distribution paths
 

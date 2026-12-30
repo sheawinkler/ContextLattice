@@ -62,7 +62,7 @@ High-value records carry enough context to be checked later: source identity, pr
 
 ## Outcomes and corrections
 
-`contextlattice finish` reports whether the task succeeded, required repair, or failed. `contextlattice correct` labels retrieved context as useful, wrong, stale, or superseded. These signals close the loop without pretending that model confidence is ground truth.
+`contextlattice finish` closes a session. Use `--success` only when the first attempt passed. Use `--repair` after a fix or `--failure` if the task failed. When the result is unknown, use `--no-outcome`. `contextlattice correct` labels retrieved context as useful, wrong, stale, or superseded. These signals close the loop without pretending that model confidence is ground truth.
 
 ## Local-first storage posture
 

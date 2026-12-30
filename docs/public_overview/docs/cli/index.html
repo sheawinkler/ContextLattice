@@ -76,7 +76,7 @@ contextlattice resume --project &lt;project&gt; --pretty
 contextlattice remember &quot;&lt;checkpoint&gt;&quot; --project &lt;project&gt; --pretty
 contextlattice correct &quot;&lt;note&gt;&quot; --category useful
 contextlattice finish &quot;&lt;verified result&gt;&quot; --project &lt;project&gt; --success --pretty</code></pre></div>
-<p>Use one stable project name throughout a task. The CLI automatically associates the latest pending retrieval outcome when <code>finish</code> is called.</p>
+<p>Use one stable project name throughout a task. A pending sample links the retrieved context to your next outcome report.</p>
 <h2 id="context">Context<a class="heading-anchor" href="#context" aria-label="Link to Context">#</a></h2>
 <div class="code-frame"><div class="code-frame-label"><span>zsh</span></div><pre><code class="language-zsh">contextlattice context &quot;prepare the next release&quot; --project contextlattice --pretty</code></pre></div>
 <p>This is the default pre-planning read. It returns a bounded <code>agent_packet.v1</code> with the objective, ranked evidence, uncertainty, risks, and next action. Use raw or file output only when a programmatic consumer needs it.</p>
@@ -91,7 +91,12 @@ contextlattice finish &quot;&lt;verified result&gt;&quot; --project &lt;project&
 <p>Available correction categories include <code>useful</code>, <code>wrong</code>, <code>stale</code>, and <code>superseded</code>. A correction should explain the evidence mismatch clearly enough that a later retrieval can avoid repeating it.</p>
 <h2 id="finish">Finish<a class="heading-anchor" href="#finish" aria-label="Link to Finish">#</a></h2>
 <div class="code-frame"><div class="code-frame-label"><span>zsh</span></div><pre><code class="language-zsh">contextlattice finish &quot;release built and smoke-tested&quot; --project contextlattice --success --pretty</code></pre></div>
-<p>Choose <code>--success</code>, <code>--repair</code>, or <code>--failure</code> to match the verified outcome. Completion is an evidence record, not a confidence score.</p>
+<p>Use <code>--success</code> only when the first attempt passed. Use <code>--repair</code> after a fix or <code>--failure</code> if the task failed. When the result is unknown, use <code>--no-outcome</code>.</p>
+<div class="code-frame"><div class="code-frame-label"><span>zsh</span></div><pre><code class="language-zsh">contextlattice finish &quot;waiting for review&quot; --project contextlattice --no-outcome
+contextlattice finish &quot;passed after two retries&quot; --project contextlattice --repair --retry-count 2</code></pre></div>
+<p>These commands illustrate separate sessions. Count only observed retries. A reported result still needs independent verification before it can support a claim about agent performance.</p>
+<p><strong>Version note</strong>  The v5.2.0 CLI can infer success from a plain <code>finish</code>. It can also score a pending sample when you use <code>correct</code>. Use an explicit flag and report the task result before rating individual memories on that version.</p>
+<p>In the updated source, a plain <code>finish</code> closes the session and returns <code>skipped_unreported</code> when a sample is pending. A correction rates only the retrieved evidence. A usage-only report records cost information and consumes the sample, so include any known result in the same report. New reports need a consistent boolean first-pass result to count toward calibration. Existing records retain their original values.</p>
 <h2 id="readiness-and-adoption">Readiness and adoption<a class="heading-anchor" href="#readiness-and-adoption" aria-label="Link to Readiness and adoption">#</a></h2>
 <div class="code-frame"><div class="code-frame-label"><span>zsh</span></div><pre><code class="language-zsh">contextlattice doctor --pretty
 contextlattice_adopt status --pretty
