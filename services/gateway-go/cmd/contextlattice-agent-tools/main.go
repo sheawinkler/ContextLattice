@@ -2790,19 +2790,7 @@ func (c *cli) cmdCorrect(args []string) error {
 			event = nil
 		}
 	}
-	outcomeResult := map[string]any{}
-	replayed := asMap(event["event"])["idempotent_replay"] == true || (sessionID == "" && feedback["idempotentReplay"] == true)
-	if sampleID := profile.caller.pendingContextPackSample(parsed, project, sessionID); len(findings) == 0 && sampleID != "" && !replayed {
-		parsed.values["context_pack_quality_sample_id"] = sampleID
-		parsed.values["first_pass_success"] = strconv.FormatBool(positive)
-		parsed.values["repair_required"] = strconv.FormatBool(!positive)
-		if !positive {
-			parsed.values["retry_count"] = "1"
-		}
-		var outcomeFindings []map[string]any
-		outcomeResult, _, outcomeFindings = c.postContextPackOutcome(parsed, project, sessionID, profile, "cli_correction")
-		findings = append(findings, outcomeFindings...)
-	}
+	// Feedback rates the retrieved evidence. Only a task report can retire its sample.
 	if !feedbackSaved {
 		delete(feedback, "feedback")
 	}
@@ -2820,7 +2808,7 @@ func (c *cli) cmdCorrect(args []string) error {
 	if err := c.emit(map[string]any{
 		"ok": ok, "schema_id": "contextlattice_correction.v1", "category": category, "factual": factual, "status": status,
 		"operation_id": operationID, "feedback_saved": feedbackSaved, "claim_persisted": claimPersisted, "event_recorded": eventRecorded,
-		"session_id": sessionID, "feedback": feedback["feedback"], "claim": claimResult["claim"], "outcome": outcomeResult["outcome"], "event": event, "findings": findings,
+		"session_id": sessionID, "feedback": feedback["feedback"], "claim": claimResult["claim"], "outcome": nil, "event": event, "findings": findings,
 	}, parsed.bool("pretty") || !parsed.bool("raw")); err != nil {
 		return err
 	}
@@ -8244,16 +8232,22 @@ func buildContextPackOutcomePayload(parsed parsedArgs, project, sessionID string
 		"policy_id":                      parsed.string("policy_id", ""),
 		"policy_arm":                     parsed.string("policy_arm", ""),
 		"policy_phase":                   parsed.string("policy_phase", ""),
-		"retry_count":                    parsed.int("retry_count", 0),
-		"followup_tokens":                parsed.int("followup_tokens", 0),
-		"provider_prompt_tokens":         parsed.int("provider_prompt_tokens", 0),
-		"provider_completion_tokens":     parsed.int("provider_completion_tokens", 0),
-		"provider_total_tokens":          parsed.int("provider_total_tokens", 0),
 		"provider_usage":                 providerUsage,
 		"utility":                        utility,
 		"economics":                      economics,
 		"pairing":                        pairing,
 	})
+	// A missing count is unknown. Zero is an observation and can conflict
+	// with partial provider usage, so send it only if it was supplied.
+	for _, key := range []string{"retry_count", "followup_tokens", "provider_prompt_tokens", "provider_completion_tokens", "provider_total_tokens"} {
+		if parsed.has(key) {
+			count, err := strconv.Atoi(strings.TrimSpace(parsed.values[key]))
+			if err != nil || count < 0 {
+				return nil, false, fmt.Errorf("--%s must be a nonnegative integer", strings.ReplaceAll(key, "_", "-"))
+			}
+			payload[key] = count
+		}
+	}
 	if firstPassPresent {
 		payload["first_pass_success"] = firstPass
 	}
@@ -8604,13 +8598,57 @@ func (c *cli) adapterOutcomeCommand(args []string, command string) error {
 	return nil
 }
 
+// Validate before selecting a session, which may itself start a new session.
+// Short flags supply only the observations they actually describe.
+func prepareFinishReport(parsed parsedArgs, requested bool) error {
+	success, failure, repair := parsed.bool("success"), parsed.bool("failure"), parsed.bool("repair")
+	if (success && (failure || repair)) || (failure && repair) {
+		return errors.New("choose only one of --success, --failure or --repair")
+	}
+	// --failure can still close a session as failed without scoring retrieval.
+	if parsed.bool("no_outcome") && (requested || success || repair) {
+		return errors.New("--no-outcome conflicts with an outcome report")
+	}
+	first, hasFirst, err := parsed.boolString("first_pass_success")
+	if err != nil {
+		return err
+	}
+	needed, hasNeeded, err := parsed.boolString("repair_required")
+	if err != nil {
+		return err
+	}
+	retries, err := boundedCLIInt(parsed, "retry_count", 0, 0, 50)
+	if err != nil {
+		return err
+	}
+	verified, hasVerification, err := parsed.boolString("verification_passed")
+	if err != nil {
+		return err
+	}
+	if (success && hasFirst && !first) || (repair && hasNeeded && !needed) ||
+		((success || first) && (failure || repair || needed || retries > 0 || (hasVerification && !verified))) {
+		return errors.New("conflicting first-pass, repair, retry or verification observations")
+	}
+	if success || repair || failure {
+		parsed.values["first_pass_success"] = strconv.FormatBool(success)
+	}
+	if success || repair {
+		parsed.values["repair_required"] = strconv.FormatBool(repair)
+	}
+	return nil
+}
+
 func (c *cli) adapterComplete(args []string, compactDefault bool) error {
 	parsed := parseArgs(args, mergeStringFlags(adapterStringFlags(), map[string]string{"model": "model"}), adapterBoolFlags())
 	if parsed.bool("help") {
 		if compactDefault {
-			return c.emitUsage("contextlattice finish '<summary>' [--success|--failure|--repair] [--session-id <id>] [--no-outcome] [--full] [--pretty]")
+			return c.emitUsage("contextlattice finish '<summary>' [--success|--failure|--repair] [--session-id <id>] [--no-outcome] [--full] [--pretty]\nPlain finish closes the session without scoring retrieval. Use --success only for first-pass success. Use --repair after a fix and --failure for a failed task.")
 		}
 		return c.emitUsage("contextlattice_agent_adapter complete --session-id <id> --summary '<result>' [--first-pass-success true|false --repair-required true|false --retry-count n] --pretty")
+	}
+	requested := contextPackOutcomeRequested(parsed)
+	if err := prepareFinishReport(parsed, requested); err != nil {
+		return err
 	}
 	c.applyBaseURL(parsed)
 	project := parsed.string("project", envString("CONTEXTLATTICE_PROJECT", "contextlattice"))
@@ -8626,32 +8664,15 @@ func (c *cli) adapterComplete(args []string, compactDefault bool) error {
 	outcomeResult := map[string]any{}
 	outcomeEvent := map[string]any{}
 	findings := []map[string]any{}
-	outcomeMode := "skipped_no_pending_sample"
-	outcomeRequested := contextPackOutcomeRequested(parsed)
 	pendingSampleID := profile.caller.pendingContextPackSample(parsed, project, sessionID)
-	if !parsed.bool("no_outcome") && !outcomeRequested && pendingSampleID != "" {
-		switch {
-		case parsed.bool("failure"):
-			parsed.values["first_pass_success"] = "false"
-			parsed.values["repair_required"] = "true"
-			parsed.values["retry_count"] = "1"
-			outcomeMode = "automatic_failure"
-		case parsed.bool("repair"):
-			parsed.values["first_pass_success"] = "false"
-			parsed.values["repair_required"] = "true"
-			parsed.values["retry_count"] = "1"
-			outcomeMode = "automatic_repair"
-		default:
-			parsed.values["first_pass_success"] = "true"
-			parsed.values["repair_required"] = "false"
-			parsed.values["retry_count"] = "0"
-			outcomeMode = "automatic_success"
-		}
-		outcomeRequested = true
-	} else if outcomeRequested {
-		outcomeMode = "explicit"
-	} else if parsed.bool("no_outcome") {
+	outcomeMode := "skipped_no_pending_sample"
+	switch {
+	case parsed.bool("no_outcome"):
 		outcomeMode = "explicitly_disabled"
+	case requested || (pendingSampleID != "" && contextPackOutcomeRequested(parsed)):
+		outcomeMode = "explicit"
+	case pendingSampleID != "":
+		outcomeMode = "skipped_unreported"
 	}
 	eventType := "session.completed"
 	eventStatus := "completed"
@@ -8668,11 +8689,11 @@ func (c *cli) adapterComplete(args []string, compactDefault bool) error {
 	if preflightCompletion["ok"] != true || !lifecycleReceiptContractValid(preflightCompletion) {
 		return errors.New("completion lifecycle receipt preflight failed")
 	}
-	if outcomeRequested {
+	if outcomeMode == "explicit" {
 		if err := adapterPreflightResponse(
 			"complete", profile.agent, profile.agentID, project, sessionID,
 			map[string]any{
-				"event":         map[string]any{"id": "completion-event", "type": "session.completed"},
+				"event":         map[string]any{"id": "completion-event", "type": eventType},
 				"outcome":       map[string]any{"schema_id": "contextlattice_context_pack_outcome.v1"},
 				"outcome_event": map[string]any{"id": "outcome-event", "type": "context_pack.outcome_reported"},
 				"outcome_mode":  outcomeMode,
@@ -8715,8 +8736,7 @@ func (c *cli) adapterComplete(args []string, compactDefault bool) error {
 		); err != nil {
 			return err
 		}
-	}
-	if !outcomeRequested {
+	} else {
 		if err := adapterPreflightResponse(
 			"complete", profile.agent, profile.agentID, project, sessionID,
 			map[string]any{
