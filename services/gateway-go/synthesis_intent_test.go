@@ -81,3 +81,22 @@ func TestProofSynthesisCannotLoosenGateAndContradictionsRequireVerification(t *t
 		t.Fatalf("contradiction did not tighten act to verify: %#v", verify)
 	}
 }
+
+func TestContextPackRankingUsesRecallClock(t *testing.T) {
+	old := recallResponseNowUTC
+	t.Cleanup(func() { recallResponseNowUTC = old })
+	epoch := time.Date(2020, 1, 1, 12, 0, 0, 0, time.UTC)
+	pack := map[string]any{"facts": []any{map[string]any{
+		"text": "Hand off the verified release", "source": "qdrant", "timestamp": epoch.Format(time.RFC3339),
+	}}}
+	for _, sample := range []struct {
+		days int
+		want string
+	}{{7, "current"}, {8, "recent"}, {30, "recent"}, {31, "dated"}, {90, "dated"}, {91, "aging"}, {365, "aging"}, {366, "stale"}} {
+		recallResponseNowUTC = func() time.Time { return epoch.AddDate(0, 0, sample.days) }
+		rows := contextPackRankedEvidence("verified release", pack, contextPackTokenBudget{}).RankedEvidence
+		if len(rows) != 1 || anyMap(rows[0])["freshness"] != sample.want {
+			t.Fatalf("at day %d expected %s, got %#v", sample.days, sample.want, rows)
+		}
+	}
+}
