@@ -100,3 +100,25 @@ func TestContextPackRankingUsesRecallClock(t *testing.T) {
 		}
 	}
 }
+
+func TestContextPackCoverageExcludesStorageDirectory(t *testing.T) {
+	previous := nowUTCISOClock
+	t.Cleanup(func() { nowUTCISOClock = previous })
+	nowUTCISOClock = func() time.Time { return time.Date(2026, 12, 31, 0, 0, 0, 0, time.UTC) }
+	var first string
+	for _, dir := range []string{"store", "external/operator/temporary-workspace-1234567890/continuations"} {
+		durable := map[string]any{"dir": dir, "enabled": false, "pending": 3}
+		coverage := contextPackSourceCoverage(map[string]any{"source_summary": map[string]any{"continuation_durable": durable}})
+		projected := anyMap(coverage["continuation_durable"])
+		if _, exists := projected["dir"]; exists || projected["enabled"] != false || projected["pending"] != 3 || durable["dir"] != dir {
+			t.Error("agent coverage must exclude the path, preserve queue counters and leave operator status intact")
+		}
+		impact := buildContextPackTokenImpact("handoff", map[string]any{"source_coverage": coverage}, nil, "handoff")
+		sample := buildContextPackQualitySample(contextPackQualitySampleInput{Query: "handoff", TokenImpact: impact})
+		id := anyToString(sample["sample_id"])
+		if id == "" || (first != "" && id != first) {
+			t.Error("host directory changed quality receipt identity")
+		}
+		first = id
+	}
+}
