@@ -1362,7 +1362,7 @@ func TestPendingContextOutcomeIsSessionScopedAndBounded(t *testing.T) {
 	}
 }
 
-func TestUnifiedContextSeedsAutomaticFinishOutcomeFromAgentPacket(t *testing.T) {
+func TestUnifiedContextSeedsExplicitFinishOutcomeFromAgentPacket(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CONTEXTLATTICE_AGENT_ID", "fixture-packet-actor")
 	t.Setenv("CONTEXTLATTICE_ASYNC_INBOX_ACK_PATH", filepath.Join(t.TempDir(), "seen.json"))
@@ -1429,7 +1429,7 @@ func TestUnifiedContextSeedsAutomaticFinishOutcomeFromAgentPacket(t *testing.T) 
 		t.Fatalf("finish command: %v output=%s", err, stdout.String())
 	}
 	if firstString(outcomePayload["sample_id"]) != "cpq_packet_finish" || !asBool(outcomePayload["first_pass_success"]) || asBool(outcomePayload["repair_required"]) {
-		t.Fatalf("packet outcome did not seed automatic finish: %#v", outcomePayload)
+		t.Fatalf("packet outcome did not seed explicit finish: %#v", outcomePayload)
 	}
 	if len(eventTypes) != 2 || eventTypes[0] != "context_pack.outcome_reported" || eventTypes[1] != "session.completed" {
 		t.Fatalf("packet outcome lifecycle order is wrong: %#v", eventTypes)
@@ -1438,12 +1438,12 @@ func TestUnifiedContextSeedsAutomaticFinishOutcomeFromAgentPacket(t *testing.T) 
 	if err := json.Unmarshal(stdout.Bytes(), &finished); err != nil {
 		t.Fatalf("decode finish output: %v", err)
 	}
-	if firstString(finished["outcome_mode"]) != "automatic_success" {
-		t.Fatalf("expected automatic packet outcome, got %#v", finished)
+	if firstString(finished["outcome_mode"]) != "explicit" {
+		t.Fatalf("expected explicit packet outcome, got %#v", finished)
 	}
 }
 
-func TestUnifiedFinishAutomaticallyReportsPendingContextOutcome(t *testing.T) {
+func TestUnifiedFinishExplicitlyReportsPendingContextOutcome(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CONTEXTLATTICE_ASYNC_INBOX_ACK_PATH", filepath.Join(t.TempDir(), "seen.json"))
 	caller := nativeCaller{agentID: "codex_test"}
@@ -1493,12 +1493,12 @@ func TestUnifiedFinishAutomaticallyReportsPendingContextOutcome(t *testing.T) {
 	c.baseURL = gateway.URL
 	if err := c.run([]string{
 		"contextlattice", "finish", "--session-id", "sess-finish", "--project", "alpha",
-		"--agent", "codex", "--agent-id", "codex_test", "--summary", "verified complete", "--raw",
+		"--agent", "codex", "--agent-id", "codex_test", "--summary", "verified complete", "--success", "--raw",
 	}); err != nil {
 		t.Fatalf("adapter complete: %v output=%s", err, stdout.String())
 	}
 	if !asBool(outcomePayload["first_pass_success"]) || asBool(outcomePayload["repair_required"]) || firstString(outcomePayload["sample_id"]) != "cpq_finish" {
-		t.Fatalf("automatic finish outcome is not a first-pass success: %#v", outcomePayload)
+		t.Fatalf("explicit finish outcome is not a first-pass success: %#v", outcomePayload)
 	}
 	if len(eventTypes) != 2 || eventTypes[0] != "context_pack.outcome_reported" || eventTypes[1] != "session.completed" {
 		t.Fatalf("outcome was not bound before terminal completion: %#v", eventTypes)
@@ -1507,8 +1507,8 @@ func TestUnifiedFinishAutomaticallyReportsPendingContextOutcome(t *testing.T) {
 	if err := json.Unmarshal(stdout.Bytes(), &output); err != nil {
 		t.Fatalf("decode output: %v", err)
 	}
-	if firstString(output["outcome_mode"]) != "automatic_success" {
-		t.Fatalf("expected automatic outcome mode, got %#v", output)
+	if firstString(output["outcome_mode"]) != "explicit" {
+		t.Fatalf("expected explicit outcome mode, got %#v", output)
 	}
 	if bytes.Contains(stdout.Bytes(), []byte(backendNoise)) || !lifecycleReceiptContractValid(output) {
 		t.Fatalf("completion emitted unbounded backend outcome metadata: %s", stdout.String())
@@ -1960,8 +1960,8 @@ func TestUnifiedCorrectSeparatesFeedbackFromFactualClaimMutation(t *testing.T) {
 	if proof := asMap(claimPayload["correction"]); proof["target_claim_id"] != "claim_old" || proof["feedback_id"] != "feedback-correct" || claimPayload["supersedes"] != nil || claimPayload["verification"] != nil {
 		t.Fatalf("wrong factual correction did not create explicit contradiction: %#v", claimPayload)
 	}
-	if outcomePayload["sample_id"] != "cpq_correct" || asBool(outcomePayload["first_pass_success"]) || !asBool(outcomePayload["repair_required"]) {
-		t.Fatalf("negative correction did not train retrieval outcome: %#v", outcomePayload)
+	if outcomePayload != nil {
+		t.Fatalf("a correction scored the whole task: %#v", outcomePayload)
 	}
 }
 
@@ -5336,5 +5336,98 @@ func TestRuntimeAuditCommandsReturnErrorAfterEmittingFailure(t *testing.T) {
 				t.Fatalf("failed runtime audit emitted success: %#v", payload)
 			}
 		})
+	}
+}
+
+func TestFinishRequiresEvidenceForTaskCredit(t *testing.T) {
+	for _, tc := range []struct {
+		name, mode, terminal string
+		flags                []string
+		want                 map[string]any
+	}{
+		{"unreported", "skipped_unreported", "session.completed", nil, nil},
+		{"disabled", "explicitly_disabled", "session.completed", []string{"--no-outcome"}, nil},
+		{"failed without scoring", "explicitly_disabled", "session.failed", []string{"--failure", "--no-outcome"}, nil},
+		{"failure", "explicit", "session.failed", []string{"--failure"}, map[string]any{"first_pass_success": false}},
+		{"repair", "explicit", "session.completed", []string{"--repair"}, map[string]any{"first_pass_success": false, "repair_required": true}},
+		{"observed attempts", "explicit", "session.completed", []string{"--repair", "--retry-count", "3"}, map[string]any{"first_pass_success": false, "repair_required": true, "retry_count": float64(3)}},
+		{"reported with usage", "explicit", "session.completed", []string{"--success", "--provider-total-tokens", "42"}, map[string]any{"first_pass_success": true, "repair_required": false, "provider_total_tokens": float64(42)}},
+		{"usage only", "explicit", "session.completed", []string{"--provider-total-tokens", "42"}, map[string]any{"provider_total_tokens": float64(42)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("CONTEXTLATTICE_ASYNC_INBOX_ACK_PATH", filepath.Join(t.TempDir(), "seen.json"))
+			t.Setenv("CONTEXTLATTICE_CONTEXT_PACK_QUALITY_SAMPLE_ID", "cpq_finish")
+			var posts int
+			var outcome map[string]any
+			var events []string
+			gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/telemetry/context-pack-quality/outcome":
+					posts++
+					_ = json.NewDecoder(r.Body).Decode(&outcome)
+					_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "outcome": map[string]any{"schema_id": "contextlattice_context_pack_outcome.v1", "sample_id": "cpq_finish", "outcome_id": "outcome_finish"}})
+				case "/v1/agents/sessions/event":
+					var body map[string]any
+					_ = json.NewDecoder(r.Body).Decode(&body)
+					events = append(events, firstString(body["type"]))
+					_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "session": map[string]any{"id": "sess-finish"}})
+				case "/v1/agents/sessions/sess-finish":
+					_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "session": map[string]any{"id": "sess-finish", "status": "active", "project": "alpha", "agent_id": "codex_test"}})
+				case "/v1/agents/sessions/sess-finish/rollup":
+					_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "rollup": map[string]any{"agent_inbox": map[string]any{"items": []any{}}}})
+				default:
+					t.Errorf("unexpected path %s", r.URL.Path)
+					http.NotFound(w, r)
+				}
+			}))
+			defer gateway.Close()
+			var stdout bytes.Buffer
+			c := newCLI(&stdout, ioDiscard{})
+			c.baseURL = gateway.URL
+			args := []string{"contextlattice", "finish", "verified complete", "--project", "alpha", "--session-id", "sess-finish", "--agent", "codex", "--agent-id", "codex_test", "--raw"}
+			if err := c.run(append(args, tc.flags...)); err != nil {
+				t.Fatalf("finish: %v %s", err, stdout.String())
+			}
+			var receipt map[string]any
+			if json.Unmarshal(stdout.Bytes(), &receipt) != nil || receipt["outcome_mode"] != tc.mode || !lifecycleReceiptContractValid(receipt) {
+				t.Fatalf("bad receipt: %s", stdout.String())
+			}
+			expected := tc.terminal
+			if tc.want != nil {
+				expected = "context_pack.outcome_reported," + expected
+			}
+			if strings.Join(events, ",") != expected || posts != len(events)-1 {
+				t.Fatalf("events %v, posts %d", events, posts)
+			}
+			for _, key := range []string{"first_pass_success", "repair_required", "retry_count", "provider_total_tokens"} {
+				if outcome[key] != tc.want[key] {
+					t.Errorf("%s: got %v, want %v", key, outcome[key], tc.want[key])
+				}
+			}
+		})
+	}
+}
+
+func TestFinishRejectsConflictsBeforeSessionIO(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("conflicting flags reached %s", r.URL.Path)
+		http.Error(w, "unexpected", 400)
+	}))
+	defer server.Close()
+	for _, args := range [][]string{
+		{"--success", "--failure"}, {"--success", "--repair"}, {"--failure", "--repair"},
+		{"--no-outcome", "--first-pass-success", "true"}, {"--no-outcome", "--success"},
+		{"--success", "--retry-count", "1"}, {"--repair", "--repair-required", "false"},
+		{"--failure", "--first-pass-success", "true"}, {"--success", "--first-pass-success", "false"},
+		{"--first-pass-success", "true", "--repair-required", "true"}, {"--retry-count", "-2"}, {"--retry-count", "oops"},
+	} {
+		c := newCLI(&bytes.Buffer{}, ioDiscard{})
+		c.baseURL = server.URL
+		if err := c.run(append([]string{"contextlattice", "finish", "done", "--project", "alpha", "--agent-id", "codex_test"}, args...)); err == nil {
+			t.Errorf("accepted %v", args)
+		}
 	}
 }
