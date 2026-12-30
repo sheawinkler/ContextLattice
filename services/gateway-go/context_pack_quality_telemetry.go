@@ -2699,8 +2699,8 @@ func contextPackQualityOutcomeFromSampleChecked(sample map[string]any) (map[stri
 	}
 	sampleID := contextPackQualityIdentifier(firstNonEmptyStrings(anyToString(sample["sample_id"]), anyToString(sample["context_pack_quality_sample_id"])), 200)
 	taskID := contextPackQualityIdentifier(firstNonEmptyStrings(anyToString(sample["task_id"]), anyToString(sample["taskId"])), 160)
-	firstPassRaw, firstPassPresent := contextPackOutcomeFirstPresent(sample, "first_pass_success", "succeeded_first_pass", "success_first_pass")
-	repairRaw, repairPresent := contextPackOutcomeFirstPresent(sample, "repair_required", "needed_repair", "repair")
+	firstPassRaw, firstPassPresent, firstPassConsistent := contextPackOutcomeBoolClaim(sample, "first_pass_success", "succeeded_first_pass", "success_first_pass")
+	repairRaw, repairPresent, repairConsistent := contextPackOutcomeBoolClaim(sample, "repair_required", "needed_repair", "repair")
 	retryCount, retryPresent, err := contextPackOutcomeCountClaim(contextPackOutcomeMaxRetryCount, sample["retry_count"], sample["retries"])
 	if err != nil {
 		return nil, err
@@ -2753,14 +2753,13 @@ func contextPackQualityOutcomeFromSampleChecked(sample map[string]any) (map[stri
 			outcomeSource = ref
 		}
 	}
-	calibrationRaw, calibrationPresent := contextPackOutcomeFirstPresent(sample, "calibration_eligible")
+	calibrationRaw, calibrationPresent := sample["calibration_eligible"]
 	// Persist usage and feedback even when the caller never observed the
 	// first attempt. A missing observation must not become a failed attempt
 	// when the fixed-shape ledger below normalizes absent booleans to false.
-	first, observed := firstPassRaw.(bool)
-	repair, repairTyped := repairRaw.(bool)
-	calibrationEligible := observed && (!repairPresent || repairTyped) &&
-		!(first && (repair || retryCount > 0)) &&
+	first := firstPassRaw == true
+	calibrationEligible := firstPassPresent && firstPassConsistent && repairConsistent &&
+		!(first && (repairRaw == true || retryCount > 0)) &&
 		(!calibrationPresent || calibrationRaw == true)
 	// Verification may come from more than one accepted input. Do not let
 	// alias precedence conceal a conflicting or untyped observation.
@@ -3512,6 +3511,20 @@ func (t *contextPackQualityTelemetry) withDurableReceiptPairIndex(use func(map[s
 	defer ledger.receiptPairIndexMu.RUnlock()
 	use(receiptPairs)
 	return nil
+}
+
+// Preserve the reported value for display, but require every supplied
+// spelling to agree before using the claim as evidence.
+func contextPackOutcomeBoolClaim(sample map[string]any, keys ...string) (value any, present, consistent bool) {
+	value, present = contextPackOutcomeFirstPresent(sample, keys...)
+	for _, key := range keys {
+		if raw, ok := sample[key]; ok {
+			if flag, typed := raw.(bool); !typed || value != flag {
+				return value, present, false
+			}
+		}
+	}
+	return value, present, true
 }
 
 func contextPackOutcomeFirstPresent(sample map[string]any, keys ...string) (any, bool) {

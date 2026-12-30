@@ -103,8 +103,14 @@ func TestContextPackOutcomeCalibrationRequiresObservedConsistentFirstPass(t *tes
 	telemetry := newContextPackQualityTelemetry(20)
 	srv := &server{contextPackQuality: telemetry}
 	for i, report := range []map[string]any{
-		{"first_pass_success": true},
-		{"first_pass_success": false, "repair_required": true, "retry_count": 2},
+		{"first_pass_success": true, "success_first_pass": true, "succeeded_first_pass": true, "repair_required": false, "repair": false},
+		{"success_first_pass": false, "needed_repair": true, "retry_count": 2},
+		{"first_pass_success": true, "succeeded_first_pass": false},
+		{"first_pass_success": false, "success_first_pass": true},
+		{"first_pass_success": true, "repair_required": false, "repair": true},
+		{"first_pass_success": false, "repair": false, "needed_repair": true},
+		{"first_pass_success": true, "success_first_pass": "yes"},
+		{"first_pass_success": true, "needed_repair": nil},
 		{"provider_total_tokens": 17, "calibration_eligible": true},
 		{"repair_required": false},
 		{"first_pass_success": true, "retry_count": 1},
@@ -132,7 +138,7 @@ func TestContextPackOutcomeCalibrationRequiresObservedConsistentFirstPass(t *tes
 	}
 	for _, ledger := range []*contextPackQualityTelemetry{telemetry, newContextPackQualityTelemetry(20)} {
 		snapshot := ledger.snapshot()
-		if ledger.outcomeCount != 11 || ledger.calibrationOutcomeCount != 2 || ledger.totalProviderTotalTokens != 17 || ledger.totalRetryCount != 2 ||
+		if ledger.outcomeCount != 17 || ledger.calibrationOutcomeCount != 2 || ledger.totalProviderTotalTokens != 17 || ledger.totalRetryCount != 2 ||
 			anyToFloat(snapshot["observed_first_pass_success_rate"]) != 0.5 ||
 			anyToInt(snapshot["observed_retry_sample_count"], 0) != 1 ||
 			anyToFloat(snapshot["observed_average_retry_count"]) != 2 ||
