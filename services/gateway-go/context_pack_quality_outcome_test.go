@@ -96,3 +96,42 @@ func TestContextPackQualityOutcomeIsIdempotentAndCalibrationAware(t *testing.T) 
 		t.Fatalf("expected two quality samples plus two durable outcomes, got %d rows", got)
 	}
 }
+
+func TestContextPackOutcomeCalibrationRequiresObservedConsistentFirstPass(t *testing.T) {
+	t.Setenv("GO_CONTEXT_PACK_QUALITY_LEDGER_ENABLED", "true")
+	t.Setenv("GO_CONTEXT_PACK_QUALITY_LEDGER_PATH", filepath.Join(t.TempDir(), "quality.ndjson"))
+	telemetry := newContextPackQualityTelemetry(20)
+	srv := &server{contextPackQuality: telemetry}
+	for i, report := range []map[string]any{
+		{"first_pass_success": true},
+		{"first_pass_success": false, "repair_required": true, "retry_count": 2},
+		{"provider_total_tokens": 17, "calibration_eligible": true},
+		{"repair_required": false},
+		{"first_pass_success": true, "retry_count": 1},
+		{"first_pass_success": true, "repair_required": true},
+		{"first_pass_success": "yes"},
+		{"first_pass_success": true, "calibration_eligible": false},
+	} {
+		id := "sample_evidence_" + anyToString(i)
+		telemetry.recordQuality(map[string]any{"sample_id": id, "project": "alpha"})
+		report["sample_id"], report["project"], report["outcome_id"] = id, "alpha", "outcome_"+id
+		data, err := json.Marshal(report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for attempt := 0; attempt < 2; attempt++ {
+			response := httptest.NewRecorder()
+			srv.telemetryContextPackQualityOutcomeRoute(response, httptest.NewRequest(http.MethodPost, "/telemetry/context-pack-quality/outcome", bytes.NewReader(data)))
+			if response.Code != http.StatusOK {
+				t.Fatalf("sample %d: %d %s", i, response.Code, response.Body.String())
+			}
+		}
+	}
+	for _, ledger := range []*contextPackQualityTelemetry{telemetry, newContextPackQualityTelemetry(20)} {
+		snapshot := ledger.snapshot()
+		if ledger.outcomeCount != 8 || ledger.calibrationOutcomeCount != 2 || ledger.totalProviderTotalTokens != 17 || ledger.totalRetryCount != 2 ||
+			anyToFloat(snapshot["observed_first_pass_success_rate"]) != 0.5 {
+			t.Fatalf("usage or inconsistent feedback changed scoring: records=%d eligible=%d tokens=%d retries=%d rate=%v", ledger.outcomeCount, ledger.calibrationOutcomeCount, ledger.totalProviderTotalTokens, ledger.totalRetryCount, snapshot["observed_first_pass_success_rate"])
+		}
+	}
+}

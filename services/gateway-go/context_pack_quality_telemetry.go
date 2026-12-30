@@ -2749,10 +2749,14 @@ func contextPackQualityOutcomeFromSampleChecked(sample map[string]any) (map[stri
 		}
 	}
 	calibrationRaw, calibrationPresent := contextPackOutcomeFirstPresent(sample, "calibration_eligible")
-	calibrationEligible := true
-	if calibrationPresent {
-		calibrationEligible = anyToBool(calibrationRaw)
-	}
+	// Persist usage and feedback even when the caller never observed the
+	// first attempt. A missing observation must not become a failed attempt
+	// when the fixed-shape ledger below normalizes absent booleans to false.
+	first, observed := firstPassRaw.(bool)
+	repair, repairTyped := repairRaw.(bool)
+	calibrationEligible := observed && (!repairPresent || repairTyped) &&
+		!(first && (repair || retryCount > 0)) &&
+		(!calibrationPresent || calibrationRaw == true)
 	outcomeClass := contextPackQualityIdentifier(strings.ToLower(anyToString(sample["outcome_class"])), 80)
 	if outcomeClass == "" {
 		if anyToBool(firstPassRaw) {
