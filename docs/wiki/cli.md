@@ -70,7 +70,7 @@ These commands illustrate separate sessions. Count only observed retries. A repo
 
 **Version note**  The v5.2.0 CLI can infer success from a plain `finish`. It can also score a pending sample when you use `correct`. Use an explicit flag and report the task result before rating individual memories on that version.
 
-In the updated source, a plain `finish` closes the session and returns `skipped_unreported` when a sample is pending. A correction rates only the retrieved evidence. A usage-only report records cost information and consumes the sample, so include any known result in the same report. New reports need a consistent boolean first-pass result to count toward calibration. Existing records retain their original values.
+In the updated source, a plain `finish` closes the session and returns `skipped_unreported` when a sample is pending. A correction rates only the retrieved evidence. A usage-only report records cost information and consumes the sample, so include any known result in the same report. New reports need a consistent boolean first-pass result to count toward calibration. Only reported retry counts contribute to the retry average. The gateway exposes their count as `observed_retry_sample_count`. Existing records retain their original values, including zeros that older clients supplied by default.
 
 ## Readiness and adoption
 

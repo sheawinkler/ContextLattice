@@ -650,6 +650,7 @@ func contextPolicyMetrics(rows []map[string]any) map[string]any {
 		return metrics
 	}
 	firstPass, repair, retries, followup, providerTotal, providerCount := 0, 0, 0, 0, 0, 0
+	retrySamples := 0
 	for _, row := range rows {
 		if anyToBool(row["first_pass_success"]) {
 			firstPass++
@@ -657,7 +658,10 @@ func contextPolicyMetrics(rows []map[string]any) map[string]any {
 		if anyToBool(row["repair_required"]) {
 			repair++
 		}
-		retries += anyToInt(row["retry_count"], 0)
+		if count, ok := contextPackOutcomeBoundedCount(row["retry_count"], contextPackOutcomeMaxRetryCount); ok {
+			retries += int(count)
+			retrySamples++
+		}
 		followup += anyToInt(row["observed_followup_tokens"], 0)
 		if value := anyToInt(row["provider_total_tokens"], 0); value > 0 {
 			providerTotal += value
@@ -666,7 +670,9 @@ func contextPolicyMetrics(rows []map[string]any) map[string]any {
 	}
 	metrics["first_pass_success_rate"] = roundFloat(float64(firstPass)/float64(len(rows)), 4)
 	metrics["repair_rate"] = roundFloat(float64(repair)/float64(len(rows)), 4)
-	metrics["average_retry_count"] = roundFloat(float64(retries)/float64(len(rows)), 4)
+	if retrySamples > 0 {
+		metrics["average_retry_count"] = roundFloat(float64(retries)/float64(retrySamples), 4)
+	}
 	metrics["average_followup_tokens"] = roundFloat(float64(followup)/float64(len(rows)), 3)
 	if providerCount > 0 {
 		metrics["average_provider_total_tokens"] = roundFloat(float64(providerTotal)/float64(providerCount), 3)
