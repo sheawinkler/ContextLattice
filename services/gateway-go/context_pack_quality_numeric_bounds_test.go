@@ -164,7 +164,7 @@ func TestContextPackOutcomeAggregatesSaturateWithoutWrapping(t *testing.T) {
 	})
 	telemetry.recordQuality(qualitySample)
 	entry, err := contextPackQualityOutcomeFromSampleChecked(map[string]any{
-		"outcome_id": "outcome_saturating", "sample_id": qualitySample["sample_id"], "first_pass_success": true,
+		"outcome_id": "outcome_saturating", "sample_id": qualitySample["sample_id"], "first_pass_success": false,
 		"retry_count": 1, "observed_followup_tokens": 1,
 		"provider_usage": map[string]any{"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
 	})
@@ -177,6 +177,21 @@ func TestContextPackOutcomeAggregatesSaturateWithoutWrapping(t *testing.T) {
 	}
 	if !telemetry.recordOutcomeEntry(entry) {
 		t.Fatal("record bounded outcome at aggregate limit")
+	}
+	// Exercise first-pass saturation with a separate, consistent outcome.
+	success := buildContextPackQualitySample(contextPackQualitySampleInput{
+		Project: "contextlattice", TaskID: "task_first", SessionID: "session_first",
+	})
+	telemetry.recordQuality(success)
+	firstPass := contextPackQualityOutcomeFromSample(map[string]any{
+		"outcome_id": "outcome_first", "sample_id": success["sample_id"], "first_pass_success": true,
+	})
+	firstPass, err = bindContextPackQualityOutcomeSample(firstPass, contextPackQualityEntryFromSample(success))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !telemetry.recordOutcomeEntry(firstPass) {
+		t.Fatal("record first-pass outcome at aggregate limit")
 	}
 	for name, got := range map[string]int64{
 		"outcomes":             telemetry.outcomeCount,
