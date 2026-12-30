@@ -55,9 +55,13 @@ func TestCompletedOwnerOnlyReceiptDefersHydrationBeforeListen(t *testing.T) {
 		t.Fatalf("constructor exceeded startup bound: %s", elapsed)
 	}
 	initial := initialized.store.migrationSnapshot()
-	if anyToString(initial["phase"]) != "hydrating" ||
-		!anyToBool(initial["background"]) ||
-		anyToBool(initial["ready"]) {
+	// A FIFO can be rejected before the constructor's caller is scheduled.
+	// TestCompletedOwnerOnlyStoreHydratesFailClosedInBackground holds the
+	// initializer open to test the in-flight state and readiness directly.
+	phase := anyToString(initial["phase"])
+	if (phase != "hydrating" && phase != "blocked") ||
+		!anyToBool(initial["background"]) || anyToBool(initial["ready"]) ||
+		initialized.store.isEnabled() {
 		t.Fatalf("expected fail-closed background hydration, got %#v", initial)
 	}
 
@@ -66,7 +70,9 @@ func TestCompletedOwnerOnlyReceiptDefersHydrationBeforeListen(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	final := initialized.store.migrationSnapshot()
-	if anyToString(final["phase"]) != "blocked" || initialized.store.isEnabled() {
+	if anyToString(final["phase"]) != "blocked" ||
+		!anyToBool(final["background"]) || anyToBool(final["ready"]) ||
+		anyToString(final["last_error_code"]) == "" || initialized.store.isEnabled() {
 		t.Fatalf("non-regular shard was not rejected fail-closed: %#v", final)
 	}
 }
