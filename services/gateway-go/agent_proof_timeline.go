@@ -749,10 +749,14 @@ func proofTimelineQualityCandidate(row map[string]any) proofTimelineCandidate {
 }
 
 func proofTimelineOutcomeCandidate(row map[string]any) proofTimelineCandidate {
+	retries := "unreported"
+	if count, valid := contextPackOutcomeBoundedCount(row["retry_count"], contextPackOutcomeMaxRetryCount); valid {
+		retries = fmt.Sprint(count)
+	}
 	return proofTimelineCandidate{
 		Source: "context_pack_outcome", SourceID: anyToString(row["outcome_id"]), Type: "context.outcome_reported",
 		Stage: "outcome", Status: firstNonEmptyStrings(anyToString(row["outcome_class"]), "recorded"),
-		Summary:    fmt.Sprintf("context outcome %s; retries %d", firstNonEmptyStrings(anyToString(row["outcome_class"]), "reported"), anyToInt(row["retry_count"], 0)),
+		Summary:    fmt.Sprintf("Context outcome %s. Retries %s.", firstNonEmptyStrings(anyToString(row["outcome_class"]), "reported"), retries),
 		OccurredAt: anyToString(row["capturedAt"]), RecordedAt: anyToString(row["capturedAt"]),
 		Links: proofTimelineIdentityFromMaps(row), Evidence: row,
 	}

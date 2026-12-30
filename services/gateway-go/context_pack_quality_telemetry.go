@@ -64,6 +64,7 @@ type contextPackQualityTelemetry struct {
 	firstPassSuccessCount           int64
 	repairRequiredCount             int64
 	totalRetryCount                 int64
+	retrySampleCount                int64
 	totalObservedFollowupTokens     int64
 	providerUsageCount              int64
 	totalProviderPromptTokens       int64
@@ -558,7 +559,9 @@ func (t *contextPackQualityTelemetry) aggregateSignalSufficientStatistics() map[
 	if t.calibrationOutcomeCount > 0 {
 		statistics["first_pass_success_rate"] = roundFloat(float64(t.firstPassSuccessCount)/float64(t.calibrationOutcomeCount), 6)
 		statistics["repair_rate"] = roundFloat(float64(t.repairRequiredCount)/float64(t.calibrationOutcomeCount), 6)
-		statistics["average_retry_count"] = roundFloat(float64(t.totalRetryCount)/float64(t.calibrationOutcomeCount), 6)
+	}
+	if t.retrySampleCount > 0 {
+		statistics["average_retry_count"] = roundFloat(float64(t.totalRetryCount)/float64(t.retrySampleCount), 6)
 	}
 	return statistics
 }
@@ -580,6 +583,7 @@ func defaultContextPackQualityTelemetrySnapshot(ledger *contextPackQualityLedger
 		"observed_first_pass_success_rate":                nil,
 		"observed_repair_rate":                            nil,
 		"observed_average_retry_count":                    nil,
+		"observed_retry_sample_count":                     0,
 		"observed_followup_tokens":                        0,
 		"observed_provider_usage_count":                   0,
 		"observed_provider_prompt_tokens":                 0,
@@ -980,13 +984,14 @@ func contextPackQualityLegacyOutcomeIdentifiersUnsafe(row map[string]any) bool {
 			return true
 		}
 	}
-	retryCount, retryCountOK := contextPackOutcomeBoundedCount(row["retry_count"], contextPackOutcomeMaxRetryCount)
-	followupTokens, followupTokensOK := contextPackOutcomeBoundedCount(row["observed_followup_tokens"], contextPackOutcomeMaxFollowupTokens)
-	if !retryCountOK || !followupTokensOK {
+	if retryCount, present := row["retry_count"]; present {
+		if _, valid := contextPackOutcomeBoundedCount(retryCount, contextPackOutcomeMaxRetryCount); !valid {
+			return true
+		}
+	}
+	if _, valid := contextPackOutcomeBoundedCount(row["observed_followup_tokens"], contextPackOutcomeMaxFollowupTokens); !valid {
 		return true
 	}
-	_ = retryCount
-	_ = followupTokens
 	outcomeSource, outcomeSourceOK := row["outcome_source"].(string)
 	if !outcomeSourceOK || (outcomeSource != "agent_report" && !fullRef(outcomeSource)) {
 		return true
@@ -2696,7 +2701,7 @@ func contextPackQualityOutcomeFromSampleChecked(sample map[string]any) (map[stri
 	taskID := contextPackQualityIdentifier(firstNonEmptyStrings(anyToString(sample["task_id"]), anyToString(sample["taskId"])), 160)
 	firstPassRaw, firstPassPresent := contextPackOutcomeFirstPresent(sample, "first_pass_success", "succeeded_first_pass", "success_first_pass")
 	repairRaw, repairPresent := contextPackOutcomeFirstPresent(sample, "repair_required", "needed_repair", "repair")
-	retryCount, _, err := contextPackOutcomeCountClaim(contextPackOutcomeMaxRetryCount, sample["retry_count"], sample["retries"])
+	retryCount, retryPresent, err := contextPackOutcomeCountClaim(contextPackOutcomeMaxRetryCount, sample["retry_count"], sample["retries"])
 	if err != nil {
 		return nil, err
 	}
@@ -2757,6 +2762,15 @@ func contextPackQualityOutcomeFromSampleChecked(sample map[string]any) (map[stri
 	calibrationEligible := observed && (!repairPresent || repairTyped) &&
 		!(first && (repair || retryCount > 0)) &&
 		(!calibrationPresent || calibrationRaw == true)
+	// Verification may come from more than one accepted input. Do not let
+	// alias precedence conceal a conflicting or untyped observation.
+	if first {
+		for _, source := range []map[string]any{sample, anyMap(sample["utility"]), anyMap(sample["verified_utility"])} {
+			if passed, present := source["verification_passed"]; present && passed != true {
+				calibrationEligible = false
+			}
+		}
+	}
 	outcomeClass := contextPackQualityIdentifier(strings.ToLower(anyToString(sample["outcome_class"])), 80)
 	if outcomeClass == "" {
 		if anyToBool(firstPassRaw) {
@@ -2794,12 +2808,16 @@ func contextPackQualityOutcomeFromSampleChecked(sample map[string]any) (map[stri
 		"retrieval_intent":         contextPackQualityIdentifier(strings.ToLower(anyToString(sample["retrieval_intent"])), 80),
 		"first_pass_success":       anyToBool(firstPassRaw),
 		"repair_required":          anyToBool(repairRaw),
-		"retry_count":              retryCount,
 		"observed_followup_tokens": followupTokens,
 		"outcome_source":           outcomeSource,
 		"outcome_class":            outcomeClass,
 		"context_attribution":      attribution,
 		"calibration_eligible":     calibrationEligible,
+	}
+	// Preserve omission across write, duplicate detection and restart. A
+	// reported zero is a measurement and participates in the retry mean.
+	if retryPresent {
+		entry["retry_count"] = retryCount
 	}
 	if attempts := contextPackCandidateAttributionAttempts(sample); len(attempts) > 0 {
 		entry["candidate_attribution_attempts"] = attempts
@@ -3561,6 +3579,7 @@ func (t *contextPackQualityTelemetry) applyOutcomeEntryLocked(entry map[string]a
 			contextPackOutcomeSaturatingAdd(&t.repairRequiredCount, 1)
 		}
 		if retryCount, valid := contextPackOutcomeBoundedCount(entry["retry_count"], contextPackOutcomeMaxRetryCount); valid {
+			contextPackOutcomeSaturatingAdd(&t.retrySampleCount, 1)
 			contextPackOutcomeSaturatingAdd(&t.totalRetryCount, retryCount)
 		}
 		if followupTokens, valid := contextPackOutcomeBoundedCount(entry["observed_followup_tokens"], contextPackOutcomeMaxFollowupTokens); valid {
@@ -3660,7 +3679,9 @@ func (t *contextPackQualityTelemetry) snapshot() map[string]any {
 	if t.calibrationOutcomeCount > 0 {
 		firstPassRate = roundFloat(float64(t.firstPassSuccessCount)/float64(t.calibrationOutcomeCount), 3)
 		repairRate = roundFloat(float64(t.repairRequiredCount)/float64(t.calibrationOutcomeCount), 3)
-		avgRetries = roundFloat(float64(t.totalRetryCount)/float64(t.calibrationOutcomeCount), 3)
+	}
+	if t.retrySampleCount > 0 {
+		avgRetries = roundFloat(float64(t.totalRetryCount)/float64(t.retrySampleCount), 3)
 	}
 	if t.providerUsageCount > 0 {
 		avgProviderTotal = roundFloat(float64(t.totalProviderTotalTokens)/float64(t.providerUsageCount), 3)
@@ -3686,6 +3707,7 @@ func (t *contextPackQualityTelemetry) snapshot() map[string]any {
 		"observed_first_pass_success_rate":                firstPassRate,
 		"observed_repair_rate":                            repairRate,
 		"observed_average_retry_count":                    avgRetries,
+		"observed_retry_sample_count":                     t.retrySampleCount,
 		"observed_followup_tokens":                        t.totalObservedFollowupTokens,
 		"observed_provider_usage_count":                   t.providerUsageCount,
 		"observed_provider_prompt_tokens":                 t.totalProviderPromptTokens,

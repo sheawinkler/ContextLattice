@@ -111,6 +111,9 @@ func TestContextPackOutcomeCalibrationRequiresObservedConsistentFirstPass(t *tes
 		{"first_pass_success": true, "repair_required": true},
 		{"first_pass_success": "yes"},
 		{"first_pass_success": true, "calibration_eligible": false},
+		{"first_pass_success": true, "utility": map[string]any{"verification_passed": false}},
+		{"first_pass_success": true, "verification_passed": false},
+		{"first_pass_success": true, "verification_passed": false, "utility": map[string]any{"verification_passed": true}},
 	} {
 		id := "sample_evidence_" + anyToString(i)
 		telemetry.recordQuality(map[string]any{"sample_id": id, "project": "alpha"})
@@ -129,9 +132,52 @@ func TestContextPackOutcomeCalibrationRequiresObservedConsistentFirstPass(t *tes
 	}
 	for _, ledger := range []*contextPackQualityTelemetry{telemetry, newContextPackQualityTelemetry(20)} {
 		snapshot := ledger.snapshot()
-		if ledger.outcomeCount != 8 || ledger.calibrationOutcomeCount != 2 || ledger.totalProviderTotalTokens != 17 || ledger.totalRetryCount != 2 ||
-			anyToFloat(snapshot["observed_first_pass_success_rate"]) != 0.5 {
+		if ledger.outcomeCount != 11 || ledger.calibrationOutcomeCount != 2 || ledger.totalProviderTotalTokens != 17 || ledger.totalRetryCount != 2 ||
+			anyToFloat(snapshot["observed_first_pass_success_rate"]) != 0.5 ||
+			anyToInt(snapshot["observed_retry_sample_count"], 0) != 1 ||
+			anyToFloat(snapshot["observed_average_retry_count"]) != 2 ||
+			anyToFloat(ledger.aggregateSignalSufficientStatistics()["average_retry_count"]) != 2 {
 			t.Fatalf("usage or inconsistent feedback changed scoring: records=%d eligible=%d tokens=%d retries=%d rate=%v", ledger.outcomeCount, ledger.calibrationOutcomeCount, ledger.totalProviderTotalTokens, ledger.totalRetryCount, snapshot["observed_first_pass_success_rate"])
+		}
+	}
+}
+
+func TestContextPackOutcomeRetryCoverageDistinguishesMissingAndZero(t *testing.T) {
+	t.Setenv("GO_CONTEXT_PACK_QUALITY_LEDGER_ENABLED", "true")
+	t.Setenv("GO_CONTEXT_PACK_QUALITY_LEDGER_PATH", filepath.Join(t.TempDir(), "quality.ndjson"))
+	ledger := newContextPackQualityTelemetry(20)
+	var rows []map[string]any
+	for n, report := range []map[string]any{{}, {"retries": 0}, {"retry_count": 2}} {
+		id := "retry_case_" + anyToString(n)
+		sample := map[string]any{"sample_id": id, "project": "alpha"}
+		ledger.recordQuality(sample)
+		report["sample_id"], report["outcome_id"], report["project"], report["first_pass_success"] = id, "outcome_"+id, "alpha", false
+		entry := contextPackQualityOutcomeFromSample(report)
+		data, err := json.Marshal(report)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response := httptest.NewRecorder()
+		srv := &server{contextPackQuality: ledger}
+		srv.telemetryContextPackQualityOutcomeRoute(response, httptest.NewRequest(http.MethodPost, "/telemetry/context-pack-quality/outcome", bytes.NewReader(data)))
+		if response.Code != http.StatusOK {
+			t.Fatalf("retry test %d: %d %s", n, response.Code, response.Body.String())
+		}
+		rows = append(rows, entry)
+		metrics := contextPolicyMetrics(rows)
+		loaded := newContextPackQualityTelemetry(20)
+		stats := loaded.snapshot()
+		if n == 0 {
+			if stats["observed_average_retry_count"] != nil || metrics["average_retry_count"] != nil || loaded.aggregateSignalSufficientStatistics()["average_retry_count"] != nil ||
+				!strings.Contains(proofTimelineOutcomeCandidate(entry).Summary, "unreported") {
+				t.Fatal("missing retry count was reported as zero")
+			}
+			continue
+		}
+		want := float64(n - 1)
+		if anyToInt(stats["observed_retry_sample_count"], -1) != n || stats["observed_average_retry_count"] != want ||
+			metrics["average_retry_count"] != want || loaded.aggregateSignalSufficientStatistics()["average_retry_count"] != want {
+			t.Fatalf("observations %d: count=%v mean=%v policy=%v", n, stats["observed_retry_sample_count"], stats["observed_average_retry_count"], metrics["average_retry_count"])
 		}
 	}
 }
