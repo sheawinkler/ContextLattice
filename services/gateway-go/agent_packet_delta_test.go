@@ -453,7 +453,14 @@ func TestAgentPacketDeltaUsesNestedEvidenceOperation(t *testing.T) {
 func TestAgentPacketDeltaAppendsOneNextActionSafely(t *testing.T) {
 	now := time.Date(2026, 7, 15, 18, 30, 0, 0, time.UTC)
 	baseResponse := frontierT2PacketResponse()
+	// The shared fixture names T2 only in the objective. Check that an
+	// ungrounded command stays withheld before exercising a permitted add.
+	assertPacketDecision(t, frontierT2BuildPacket(t, baseResponse, frontierT2PacketRequest(), now), "verify")
+	rows := contextPackAnyList(anyMap(baseResponse["context_pack"])["ranked_evidence"])
+	first := anyMap(rows[0])
+	first["text"] = "T2: " + anyToString(first["text"])
 	base := frontierT2BuildPacket(t, baseResponse, frontierT2PacketRequest(), now)
+	assertPacketDecision(t, base, "act")
 	targetResponse := frontierT2CloneMap(t, baseResponse)
 	advisor := anyMap(targetResponse["run_advisor"])
 	nextActions := contextPackAnyList(advisor["next_actions"])
