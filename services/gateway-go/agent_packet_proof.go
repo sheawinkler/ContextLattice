@@ -44,14 +44,14 @@ func agentPacketProofEvidence(claims []any) []any {
 		seen[id] = true
 	}
 	// Reserve material counterevidence before expendable supported summaries.
+	priority := func(i int) int { return agentPacketProofPriority(anyMap(anyMap(out[i])["_packet_proof"])) }
 	sort.SliceStable(out, func(i, j int) bool {
-		return agentPacketProofPriority(anyMap(out[i])) < agentPacketProofPriority(anyMap(out[j]))
+		return priority(i) < priority(j)
 	})
 	return out
 }
 
-func agentPacketProofPriority(item map[string]any) int {
-	proof := anyMap(item["_packet_proof"])
+func agentPacketProofPriority(proof map[string]any) int {
 	if proof["status"] == "contested" {
 		return 0
 	}
@@ -224,4 +224,116 @@ func omitUnboundedAgentPacketProof(packet map[string]any, hard int) {
 	packet["prompt"] = agentPacketPrompt(packet, 420)
 	packet["next_actions"] = []any{}
 	packet["warnings"] = []any{"Proof references exceeded the token ceiling; no actionable evidence was emitted. Request full synthesis proof."}
+}
+
+// Mark the scope of a local reason when a different subset is displayed.
+// Keep upstream refusals, provider reasons and warnings intact.
+func labelInitialPacketReasons(gate, uncertainty map[string]any) {
+	if uncertainty["status"] == "grounded" {
+		return
+	}
+	local := anyToStringList(uncertainty["reasons"], 8)
+	reasons := contextPackAnyList(gate["reasons"])
+	for i, raw := range reasons {
+		if reason := anyToString(raw); containsString(local, reason) {
+			reasons[i] = clipText("The original selection required review. "+reason, 260)
+		}
+	}
+}
+
+func constrainAgentPacketProof(gate map[string]any, evidence []any) {
+	if gate["decision"] != "act" || len(evidence) == 0 {
+		return
+	}
+	supported := false
+	for _, raw := range evidence {
+		proof := anyMap(anyMap(raw)["proof"])
+		if len(proof) == 0 {
+			return // Legacy surface.
+		}
+		switch agentPacketProofPriority(proof) {
+		case 0:
+			gate["decision"] = "verify"
+			gate["reasons"] = []any{"Check the contested claim or its current opposing reference before acting."}
+			return
+		case 2:
+			supported = supported || proof["status"] == "supported"
+		}
+	}
+	if !supported {
+		gate["decision"] = "verify"
+		gate["reasons"] = []any{"Every visible claim has limits. Check the missing proof before acting."}
+	}
+}
+
+// agentPacketReviewOrder selects from already projected proof. Keep every
+// live dispute first. Use the strongest visible match for review and reserve
+// the next slot for a limitation if the match did not carry one. Among equal
+// matches prefer a new primary reference, then preserve the producer's order.
+func agentPacketReviewOrder(ranked []any, query string) []any {
+	limit := minInt(8, len(ranked))
+	if limit < 2 {
+		return nil
+	}
+	terms := packetObjectiveTerms(query)
+	if len(terms) == 0 {
+		return nil
+	}
+	type choice struct {
+		index int
+		ref   string
+		hit   packetAlignment
+		gap   bool
+	}
+	var rest []choice
+	var selected []any
+	seen := map[string]bool{}
+	for i, raw := range ranked {
+		item := anyMap(raw)
+		ref := anyToString(item["citation"])
+		priority := agentPacketProofPriority(anyMap(item["_packet_proof"]))
+		if priority == 0 {
+			selected = append(selected, raw)
+			if len(selected) == limit {
+				return nil
+			}
+			seen[ref] = true
+			continue
+		}
+		hit := matchPacketTerms(terms, clipText(anyToString(item["text"]), agentPacketEvidenceTextBytes))
+		rest = append(rest, choice{i, ref, hit, priority == 1})
+	}
+	better := func(a, b choice) bool {
+		if a.hit.missingIdentifier != b.hit.missingIdentifier {
+			return !a.hit.missingIdentifier
+		}
+		if a.hit.score != b.hit.score {
+			return a.hit.score > b.hit.score
+		}
+		return !seen[a.ref] && seen[b.ref]
+	}
+	changed, reserveGap := false, false
+	for slot := 0; len(selected) < limit; slot++ {
+		best := 0
+		for i := 1; i < len(rest); i++ {
+			a, b := rest[i], rest[best]
+			if reserveGap && a.gap != b.gap {
+				if a.gap {
+					best = i
+				}
+			} else if better(a, b) {
+				best = i
+			}
+		}
+		pick := rest[best]
+		reserveGap = slot == 0 && !pick.gap
+		changed = changed || pick.index != len(selected)
+		seen[pick.ref] = true
+		selected = append(selected, ranked[pick.index])
+		rest = append(rest[:best], rest[best+1:]...)
+	}
+	if !changed {
+		return nil
+	}
+	return selected
 }
