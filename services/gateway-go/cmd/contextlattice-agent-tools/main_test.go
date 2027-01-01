@@ -1362,8 +1362,21 @@ func TestPendingContextOutcomeIsSessionScopedAndBounded(t *testing.T) {
 	}
 }
 
-func TestUnifiedContextSeedsExplicitFinishOutcomeFromAgentPacket(t *testing.T) {
+// These fixtures exercise the default CLI caller. An agent running the tests
+// may already have a different active session or an explicit identity.
+func useDefaultLifecycleCaller(t *testing.T) {
+	t.Helper()
 	t.Setenv("HOME", t.TempDir())
+	for _, key := range []string{
+		"CONTEXTLATTICE_GLOBAL_HOME", "CONTEXTLATTICE_AGENT", "CONTEXTLATTICE_AGENT_ID",
+		"MEMMCP_AGENT_ID", "CONTEXTLATTICE_SESSION_ID", "CONTEXTLATTICE_NATIVE_SESSION_ID",
+	} {
+		t.Setenv(key, "")
+	}
+}
+
+func TestUnifiedContextSeedsExplicitFinishOutcomeFromAgentPacket(t *testing.T) {
+	useDefaultLifecycleCaller(t)
 	t.Setenv("CONTEXTLATTICE_AGENT_ID", "fixture-packet-actor")
 	t.Setenv("CONTEXTLATTICE_ASYNC_INBOX_ACK_PATH", filepath.Join(t.TempDir(), "seen.json"))
 	var contextPayload, outcomePayload map[string]any
@@ -1594,7 +1607,7 @@ func TestAdapterCheckpointRejectsWriteWithoutCompletionEvent(t *testing.T) {
 }
 
 func TestUnifiedCheckpointAndFinishPreflightTheirExactBoundedReceipts(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	useDefaultLifecycleCaller(t)
 	t.Setenv("CONTEXTLATTICE_ASYNC_INBOX_ACK_PATH", filepath.Join(t.TempDir(), "seen.json"))
 	writeCalls := 0
 	eventCalls := 0
@@ -1740,7 +1753,7 @@ func TestAdapterCompleteRequiresOutcomeEventBeforeTerminalEventAndStateRetiremen
 }
 
 func TestUnifiedLifecycleReceiptsStayCompactAndFullAdapterOutputRemainsAvailable(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	useDefaultLifecycleCaller(t)
 	t.Setenv("CONTEXTLATTICE_ASYNC_INBOX_ACK_PATH", filepath.Join(t.TempDir(), "seen.json"))
 	huge := strings.Repeat("backend-internal-payload-", 3000)
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
