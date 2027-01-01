@@ -607,6 +607,35 @@ func proofCoverageSummary(claims []any, obligations []any) map[string]any {
 	}
 }
 
+// The full proof and compact packet apply the same checks to the claims
+// each actually displays. A limited statement counts toward coverage but
+// cannot by itself justify an action.
+func proofReviewReason(items []any, compact bool) string {
+	supported := false
+	for _, raw := range items {
+		claim := anyMap(raw)
+		status := claim["proof_status"]
+		if compact {
+			claim = anyMap(claim["proof"])
+			if len(claim) == 0 {
+				return ""
+			} // Legacy surface.
+			status = claim["status"]
+		}
+		priority := agentPacketProofPriority(claim)
+		if status == "contested" || priority == 0 {
+			return "Check the contested claim or its current opposing reference before acting."
+		}
+		if status == "supported" && priority == 2 {
+			supported = true
+		}
+	}
+	if !supported && len(items) > 0 {
+		return "Every visible claim has limits. Check the missing proof before acting."
+	}
+	return ""
+}
+
 func proofSynthesisDecisionGate(legacy map[string]any, claims []any, contradictions []any, coverage map[string]any) map[string]any {
 	gate := cloneAnyMap(legacy)
 	decision := strings.ToLower(strings.TrimSpace(anyToString(gate["decision"])))
@@ -616,8 +645,9 @@ func proofSynthesisDecisionGate(legacy map[string]any, claims []any, contradicti
 	reasons := contextPackAnyList(gate["reasons"])
 	supportRate := anyToFloat(coverage["claim_support_rate"])
 	switch {
-	case decision == "abstain":
+	case decision == "abstain" || anyToBool(gate["refusal"]):
 		// The proof layer may tighten a gate, never loosen an epistemic refusal.
+		decision = "abstain"
 	case len(contradictions) > 0:
 		decision = "verify"
 		reasons = append(reasons, "Temporal claim graph contains unresolved contradictions.")
@@ -627,6 +657,12 @@ func proofSynthesisDecisionGate(legacy map[string]any, claims []any, contradicti
 	case supportRate < 0.6:
 		decision = "verify"
 		reasons = append(reasons, "Proof support rate is below the action threshold.")
+	}
+	if decision == "act" {
+		if reason := proofReviewReason(claims, false); reason != "" {
+			decision = "verify"
+			reasons = append([]any{reason}, reasons...)
+		}
 	}
 	gate["decision"] = decision
 	gate["refusal"] = decision == "abstain"
