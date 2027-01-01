@@ -4,7 +4,18 @@
   background: var(--cl-accent);
 }
 
+.pricing-page .site-brand {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pricing-page .site-brand-mark { flex-shrink: 0; }
+.pricing-page .site-brand strong { font-size: min(1.7rem, 11vw); }
+.pricing-page .site-brand small { font-size: min(0.52rem, 4vw); }
+
 .pricing-page main {
+  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 4rem;
 }
@@ -30,18 +41,96 @@
 
 .pricing-hero-copy {
   display: grid;
-  align-content: center;
-  padding: clamp(1rem, 3.2vw, 2.5rem);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  container-type: inline-size;
+  padding: clamp(1rem, 2.6vw, 2.2rem);
 }
 
 .pricing-hero-copy h1 {
-  text-wrap: balance;
-  max-width: 12ch;
-  font-size: clamp(3rem, 7vw, 6.7rem);
+  margin: 1.15rem 0 0;
+  max-width: none;
+  font-size: clamp(2.6rem, 6vw, 5.75rem);
+  line-height: 0.96;
 }
 
 .pricing-hero-copy .sub {
-  max-width: 60ch;
+  max-width: 56ch;
+  margin-top: 0.8rem;
+}
+
+.price-overview {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+  font-size: clamp(0.86rem, 2.7cqi, 1.1rem);
+  font-variant-numeric: tabular-nums;
+}
+
+.price-overview th, .price-overview td {
+  padding: 0.15rem 0;
+  border-bottom: 1px solid var(--cl-line);
+  text-align: right;
+}
+
+.price-overview th:first-child { text-align: left; }
+.price-overview thead th {
+  font-size: 0.78em;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--cl-muted);
+  padding-block: 0.45rem;
+}
+
+.price-overview a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 44px;
+  color: var(--cl-paper);
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+  text-decoration-color: var(--cl-muted);
+}
+
+.price-overview tbody tr:is(:hover, :focus-within) { background: rgba(199, 255, 74, 0.07); }
+.price-overview a:is(:hover, :focus-visible) { color: var(--cl-accent); }
+.price-overview[data-period="monthly"] tr > :nth-child(3),
+.price-overview[data-period="annual"] tr > :nth-child(4) {
+  color: var(--cl-accent);
+  font-weight: 700;
+}
+
+.access-note {
+  margin: 1.05rem 0 0;
+  padding-left: 0.8rem;
+  border-left: 3px solid var(--cl-amber);
+  color: var(--cl-paper);
+  line-height: 1.5;
+  font-size: 0.85rem;
+}
+
+@container (max-width: 22rem) {
+  .price-overview { font-size: 0.8rem; }
+  .price-overview thead th { letter-spacing: 0; }
+}
+
+@container (max-width: 15rem) {
+  .price-overview { font-size: 0.82rem; }
+  .price-overview thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .price-overview thead tr { width: max-content; }
+  .price-overview tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .price-overview td { display: flex; justify-content: space-between; gap: 0.35em; flex-wrap: wrap; }
+  .price-overview td:nth-child(2)::before { content: "Seats"; }
+  .price-overview td:nth-child(3)::before { content: "Monthly"; }
+  .price-overview td:nth-child(4)::before { content: "Annual"; }
+  .price-overview th, .price-overview td { overflow-wrap: anywhere; }
 }
 
 .pricing-release {
@@ -67,7 +156,9 @@
 .pricing-brief {
   display: grid;
   align-content: space-between;
-  padding: 0.85rem;
+  grid-template-columns: minmax(0, 1fr);
+  scroll-margin-top: 8rem;
+  padding: min(0.85rem, 3vw);
 }
 
 .pricing-brief-head,
@@ -95,7 +186,8 @@
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
   gap: 0.6rem;
-  padding: 1.3rem 0.3rem;
+  padding: 1.3rem min(0.3rem, 1vw);
+  container-type: inline-size;
 }
 
 .plan-guide label,
@@ -131,11 +223,42 @@
   line-height: 1.5;
 }
 
+#guide-need {
+  padding-inline: min(0.6rem, 4cqi);
+}
+
+#guide-workload {
+  min-width: 0;
+  border-block: 1px solid var(--cl-line);
+  line-height: 1.5;
+  font-size: 0.82rem;
+}
+
+#guide-workload summary, #clear-workload {
+  padding: 0.75rem 0;
+  color: var(--cl-accent);
+  font-weight: 600;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+#guide-workload p { margin: 0 0 0.85rem; color: var(--cl-muted); }
+#guide-workload label { display: block; margin-bottom: 0.35rem; }
+#guide-workload input[aria-invalid="true"] { border-color: var(--cl-amber); }
+#clear-workload {
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+}
+#guide-capacity:empty { display: none; }
+#guide-capacity { padding-top: 0.45rem; border-top: 1px solid var(--cl-line); }
 .guide-result {
   display: grid;
   gap: 0.45rem;
   margin-block: 0.6rem;
-  padding: 1rem;
+  padding: min(1rem, 5cqi);
   border: 1px solid var(--cl-line);
   border-left: 4px solid var(--cl-accent);
   background: var(--cl-bg);
@@ -143,7 +266,7 @@
 
 .guide-result strong {
   color: var(--cl-accent);
-  font: 700 clamp(1.3rem, 2vw, 2rem)/1.05 var(--cl-mono);
+  font: 700 min(clamp(1.3rem, 2vw, 2rem), 14cqi)/1.05 var(--cl-mono);
   letter-spacing: -0.04em;
 }
 
@@ -163,6 +286,7 @@
 }
 
 .plan-guide a:not(.cta) {
+  min-height: 44px;
   padding-block: 0.6rem;
   text-align: center;
   text-decoration: underline;
@@ -181,7 +305,7 @@
     align-content: start;
   }
 
-  .plan-guide :is(label, input, select, #guide-help) {
+  .plan-guide :is(label, input, select, #guide-help, #need-help, #guide-workload) {
     grid-column: 1;
   }
 
@@ -232,6 +356,14 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+
+.pricing-brief-grid a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.pricing-section { scroll-margin-top: 8rem; }
 
 .pricing-brief-grid strong {
   color: var(--cl-paper);
@@ -310,6 +442,8 @@
 }
 
 .plan-stack {
+  container: plans / inline-size;
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   gap: 0.85rem;
 }
@@ -402,9 +536,8 @@
   color: var(--cl-paper);
   font: 400 clamp(1.1rem, 17cqi, 2.65rem)/1 var(--cl-pixel);
   letter-spacing: 0.045em;
-  overflow-wrap: normal;
+  overflow-wrap: anywhere;
   text-transform: uppercase;
-  word-break: normal;
 }
 
 .plan-card[data-plan="enterprise"] .plan-title {
@@ -436,6 +569,7 @@
   display: grid;
   gap: 0.55rem;
   margin: 1rem 0 0;
+  grid-template-columns: minmax(0, 1fr);
   padding-top: 0.9rem;
   border-top: 1px solid var(--cl-line);
   color: var(--plan-accent);
@@ -483,27 +617,34 @@
 }
 
 .plan-action {
+  grid-template-columns: minmax(0, 1fr);
   display: grid;
   align-content: space-between;
   gap: 1rem;
 }
 
-.plan-count {
-  margin: 0;
-  color: var(--cl-muted);
-  font-size: 0.58rem;
-  letter-spacing: 0.1em;
-  line-height: 1.5;
-  text-transform: uppercase;
+.plan-limits {
+  font-size: 0.82rem;
+  margin: 0.85rem 0;
+  line-height: 1.55;
+  color: var(--cl-paper);
 }
 
-.plan-count strong {
-  display: block;
-  color: var(--plan-accent);
-  font: 400 2.1rem/0.9 var(--cl-pixel);
+.plan-limits div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.15rem 0.6rem;
+  padding-block: 0.35rem;
+  border-top: 1px solid var(--cl-line);
 }
+.plan-limits dt { color: var(--cl-muted); }
+.plan-limits dd { margin: 0; font-weight: 700; }
 
 .plan-card:not([data-plan="free"]) :is(.plan-cta, .plan-request) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   grid-column: 1 / -1;
   color: var(--cl-paper);
   font: 0.88rem/1.4 var(--cl-mono, monospace);
@@ -558,12 +699,14 @@ a.plan-draft::after {
 
 .plan-entitlements summary {
   display: flex;
+  align-items: center;
+  min-height: 44px;
   justify-content: space-between;
   gap: 1rem;
   padding: 0.7rem 1rem;
   color: var(--cl-muted);
   cursor: pointer;
-  font-size: 0.58rem;
+  font-size: 0.75rem;
   font-weight: 800;
   letter-spacing: 0.1em;
   list-style: none;
@@ -778,7 +921,7 @@ a.plan-draft::after {
 
 @media (max-width: 1050px) {
   .pricing-hero {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pricing-brief-grid {
@@ -793,25 +936,6 @@ a.plan-draft::after {
   .pricing-brief-grid div:last-child {
     border-right: 0;
   }
-
-  .plan-card {
-    grid-template-columns: minmax(160px, 0.6fr) minmax(160px, 0.65fr) minmax(0, 1.3fr);
-  }
-
-  .plan-action {
-    grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) minmax(190px, 0.5fr);
-    align-items: center;
-    border-top: 1px solid rgba(216, 207, 184, 0.2);
-  }
-
-  .plan-action.plan-cell {
-    border-right: 0;
-  }
-
-  .plan-entitlements {
-    margin-top: 0;
-  }
 }
 
 @media (max-width: 760px) {
@@ -821,17 +945,16 @@ a.plan-draft::after {
 
   .pricing-hero {
     gap: 0.5rem;
-    padding: 0.5rem;
+    padding: min(0.5rem, 2.5vw);
     box-shadow: 4px 4px 0 var(--cl-black);
   }
 
   .pricing-hero-copy {
-    padding: 1rem;
+    padding: clamp(0.65rem, 3vw, 1rem);
   }
 
   .pricing-hero-copy h1 {
-    max-width: 10ch;
-    font-size: clamp(2.6rem, 14vw, 4.4rem);
+    font-size: min(clamp(2.6rem, 13vw, 4rem), 23cqi);
   }
 
   .pricing-brief-grid {
@@ -848,44 +971,6 @@ a.plan-draft::after {
     grid-template-columns: 1fr;
     gap: 1rem;
   }
-
-  .plan-card {
-    grid-template-columns: 1fr;
-    padding: 0.4rem;
-    box-shadow: 4px 4px 0 var(--cl-black);
-  }
-
-  .plan-cell,
-  .plan-action.plan-cell {
-    grid-column: auto;
-    border-right: 0;
-    border-bottom: 1px solid rgba(216, 207, 184, 0.2);
-    padding: 0.85rem;
-  }
-
-  .plan-action {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-
-  .plan-highlights {
-    grid-template-columns: 1fr;
-  }
-
-  .plan-entitlements {
-    grid-column: auto;
-    margin-top: 0;
-    border-top: 0;
-  }
-
-  .plan-entitlements ul {
-    grid-template-columns: 1fr;
-  }
-
-  .plan-entitlements li {
-    border-right: 0;
-  }
-
   .capability-register > summary {
     grid-template-columns: 1fr;
   }
@@ -906,6 +991,66 @@ a.plan-draft::after {
 
   .payment-frame .cta {
     width: 100%;
+  }
+}
+
+@container plans (max-width: 64rem) {
+  .plan-card {
+    grid-template-columns: minmax(160px, 0.6fr) minmax(160px, 0.65fr) minmax(0, 1.3fr);
+  }
+
+  .plan-action {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(190px, 0.5fr);
+    align-items: center;
+    border-top: 1px solid rgba(216, 207, 184, 0.2);
+  }
+
+  .plan-action.plan-cell {
+    border-right: 0;
+  }
+
+  .plan-entitlements {
+    margin-top: 0;
+  }
+}
+
+@container plans (max-width: 46rem) {
+  .plan-card {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.4rem;
+    box-shadow: 4px 4px 0 var(--cl-black);
+  }
+
+  .plan-cell,
+  .plan-action.plan-cell {
+    grid-column: auto;
+    border-right: 0;
+    border-bottom: 1px solid rgba(216, 207, 184, 0.2);
+    padding: 0.85rem;
+  }
+
+  .plan-action {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plan-highlights {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plan-entitlements {
+    grid-column: auto;
+    margin-top: 0;
+    border-top: 0;
+  }
+
+  .plan-entitlements ul {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plan-entitlements li {
+    border-right: 0;
   }
 }
 
