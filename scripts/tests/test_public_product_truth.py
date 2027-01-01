@@ -921,10 +921,19 @@ class PublicProductTruthTests(unittest.TestCase):
                 self.prices = []
                 self.options = []
                 self.intervals = []
+                self.overview = []
+                self.columns = None
                 self.field = None
 
             def handle_starttag(self, tag, attrs) -> None:
                 attributes = dict(attrs)
+                if tag == "table" and attributes.get("class") == "price-overview":
+                    self.columns = []
+                if self.columns is not None:
+                    if tag == "tr":
+                        self.columns = []
+                    if tag == "a":
+                        self.columns.append(attributes["href"])
                 if tag == "p" and attributes.get("class") == "plan-price":
                     self.prices.append(attributes)
                 if tag == "select":
@@ -933,7 +942,15 @@ class PublicProductTruthTests(unittest.TestCase):
                     field = {"guide-need": self.options, "pilot-term": self.intervals}[self.field]
                     field.append(attributes["value"])
 
+            def handle_data(self, data) -> None:
+                if self.columns is not None and data.strip():
+                    self.columns.append(data.strip())
+
             def handle_endtag(self, tag) -> None:
+                if tag == "tr" and self.columns is not None:
+                    self.overview.append(self.columns)
+                if tag == "table":
+                    self.columns = None
                 if tag == "select":
                     self.field = None
 
@@ -944,7 +961,18 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertEqual(len(parser.prices), len(plans))
         self.assertTrue(parser.options)
         self.assertEqual(parser.intervals, ["monthly", "annual"])
-        for data, plan in zip(parser.prices, plans, strict=True):
+        self.assertEqual(parser.overview[0], ["Plan", "Seats", "Monthly", "Annual"])
+        for data, plan, row in zip(parser.prices, plans, parser.overview[1:], strict=True):
+            fees = [plan["pricing"][key] for key in ("monthly_usd", "annual_usd")]
+            self.assertEqual(row, [
+                "#plan-" + plan["id"], plan["buyer_label"], str(plan["limits"]["included_seats"]),
+                *["Quote" if fee is None else f"${fee:,}" for fee in fees],
+            ])
+            for attribute, key in (
+                ("projects", "max_projects"), ("keys", "max_api_keys"), ("write-bytes", "max_write_bytes"),
+            ):
+                value = plan["limits"][key]
+                self.assertEqual(data[f"data-{attribute}"], "" if value is None else str(value))
             self.assertEqual(data["data-seats"], str(plan["limits"]["included_seats"]))
             self.assertEqual(data["data-features"].split(), plan["feature_ids"])
             for interval in ("monthly", "annual"):
@@ -991,11 +1019,19 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertEqual([attrs.get("data-plan") for attrs, _ in cards], [plan["id"] for plan in contract["plans"]])
         self.assertNotIn('class="lane-table"', premium)
         self.assertIn('href="styles-editorial.css?v=20260724c"', premium)
-        self.assertIn('href="styles-pricing.css?v=20270101c"', premium)
-        self.assertIn('src="assets/plan-guide.js?v=20270101c"', premium)
+        self.assertIn('href="styles-pricing.css?v=20270101d"', premium)
+        self.assertIn('src="assets/plan-guide.js?v=20270101d"', premium)
 
         for plan, (attrs, card) in zip(contract["plans"], cards, strict=True):
             self.assertEqual(attrs.get("id"), f"plan-{plan['id']}")
+            self.assertEqual(card.count('class="plan-limits"'), 1)
+            if plan["paid"]:
+                for label, key in (
+                    ("Projects", "max_projects"), ("Active API keys", "max_api_keys"), ("Bytes per write", "max_write_bytes"),
+                ):
+                    limit = plan["limits"][key]
+                    value = "No plan cap" if limit is None else f"{limit:,}"
+                    self.assertIn(f"<dt>{label}</dt><dd>{value}</dd>", card)
             self.assertEqual(card.count('class="plan-cta"'), 1)
             self.assertEqual(card.count('class="plan-draft"'), 0 if plan["id"] == "free" else 1)
             self.assertEqual(card.count('class="plan-request"'), 0 if plan["id"] == "free" else 1)

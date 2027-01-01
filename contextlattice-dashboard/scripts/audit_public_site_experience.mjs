@@ -381,6 +381,7 @@ async function auditPlanGuide(page, prefix, failures) {
     ["cli_workflows", "1", "free"],
     ["premium_artifact_downloads", "1", "starter"],
     ["shared_workspace_controls", "5", "team"],
+    ["pro_analytics", "1", "team"],
     ["shared_workspace_controls", "6", "enterprise"],
     ["frontier_agent_fit_governance", "1", "operator"],
     ["frontier_agent_fit_governance", "2", "enterprise"],
@@ -403,7 +404,56 @@ async function auditPlanGuide(page, prefix, failures) {
     });
     if (clipped) failures.push(`${prefix}: selected plan option is clipped for ${capability}`);
   }
+  const workload = page.locator("#guide-workload");
   const pilot = page.locator("#pilot");
+  await need.selectOption("cli_workflows");
+  await seats.fill("1");
+  await workload.locator("summary").click();
+  const projects = page.locator("#guide-projects");
+  const keys = page.locator("#guide-keys");
+  const bytes = page.locator("#guide-bytes");
+  for (const [people, projectCount, keyCount, size, expected] of [
+    ["1", "5", "3", "50,000", "starter"],
+    ["1", "6", "3", "", "team"],
+    ["1", "", "4", "", "team"],
+    ["1", "", "", "50,001", "team"],
+    ["1", "25", "10", "200000", "team"],
+    ["1", "26", "", "", "operator"],
+    ["1", "", "11", "", "operator"],
+    ["1", "", "", "200001", "operator"],
+    ["2", "26", "", "", "enterprise"],
+    ["2", "", "101", "", null],
+    ["1", "", "", "1.5", null],
+  ]) {
+    await seats.fill(people);
+    await projects.fill(projectCount);
+    await keys.fill(keyCount);
+    await bytes.fill(size);
+    const href = await page.locator("#guide-view").getAttribute("href");
+    if (href !== (expected ? `#plan-${expected}` : "#plans") ||
+        await page.locator("#guide-pilot").isVisible() !== Boolean(expected)) {
+      failures.push(`${prefix}: workload recommendation mismatch for ${people}, ${projectCount}, ${keyCount}, ${size}`);
+    }
+  }
+  if (await page.locator("#guide-email").getAttribute("href") ||
+      await bytes.getAttribute("aria-invalid") !== "true") {
+    failures.push(`${prefix}: invalid workload left a stale pilot action`);
+  }
+  await bytes.fill("177321");
+  await page.locator("#guide-pilot").click();
+  const brief = await pilot.locator("#pilot-text").inputValue();
+  const links = [page.url(), await page.locator("#guide-email").getAttribute("href"),
+    await pilot.locator("#pilot-inquiry").getAttribute("href")];
+  if (!brief.includes("Team") || !brief.includes("200,000") ||
+      [brief, ...links].some(value => !value || /177,?321/.test(decodeURIComponent(value)))) {
+    failures.push(`${prefix}: pilot should export plan limits and keep estimates local`);
+  }
+  await pilot.locator("#pilot-close").click();
+  await page.locator("#clear-workload").click();
+  if (await page.locator("#guide-view").getAttribute("href") !== "#plan-free") {
+    failures.push(`${prefix}: clearing hosted estimates did not restore local use`);
+  }
+  await workload.locator("summary").click();
   const period = page.locator("#plan-period");
   const toggle = period.locator("button[value=annual]");
   const teamPrice = page.locator("#plan-team .plan-price");
