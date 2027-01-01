@@ -836,10 +836,37 @@ class ContextLatticeOrchestrator:
             f"- topic_path: {topic_path}",
             f"- retrieval_mode: {retrieval_mode}",
         ]
-        for key in ("session_id", "cwd", "branch"):
-            value = str(metadata.get(key) or "").strip()
-            if value:
-                lines.append(f"- {key}: {value}")
+        # The search index may retain just the opening 400 bytes. Keep a
+        # recorded blocker ahead of the proposed action and long path lists.
+        def list_field(key: str) -> str:
+            values = metadata.get(key)
+            if not isinstance(values, list):
+                return ""
+            return ", ".join(str(item) for item in values[:12])
+
+        state = [
+            ("blockers", list_field("blockers")),
+            ("next_action", str(metadata.get("next_action") or "").strip()),
+            ("objective", str(metadata.get("objective") or "").strip()),
+        ]
+        details = [
+            (key, str(metadata.get(key) or "").strip())
+            for key in ("session_id", "cwd", "branch")
+        ]
+        details.extend((key, list_field(key)) for key in ("changed_files", "commands_run"))
+        state_lines = [f"- {key}: {value}" for key, value in state if value]
+        detail_lines = [f"- {key}: {value}" for key, value in details if value]
+        # Retain the traditional metadata-first layout for record-only
+        # handoffs so session and path searches can still find them.
+        has_summary = summary.strip() not in {
+            "", "_no explicit summary provided_",
+            "continue objective-aligned execution after context compaction",
+        }
+        if not state_lines and not has_summary:
+            lines.extend(detail_lines)
+            detail_lines = []
+        if state_lines:
+            lines.extend(["", "## Session State", *state_lines])
         lines.extend(
             [
                 "",
@@ -848,22 +875,8 @@ class ContextLatticeOrchestrator:
                 "",
             ]
         )
-        if metadata:
-            lines.append("## Session State")
-            for key in ("objective", "next_action"):
-                value = str(metadata.get(key) or "").strip()
-                if value:
-                    lines.append(f"- {key}: {value}")
-            for key, label in (
-                ("blockers", "blockers"),
-                ("changed_files", "changed_files"),
-                ("commands_run", "commands_run"),
-            ):
-                values = metadata.get(key) if isinstance(metadata.get(key), list) else []
-                if values:
-                    rendered = ", ".join(str(item) for item in values[:12])
-                    lines.append(f"- {label}: {rendered}")
-            lines.append("")
+        if detail_lines:
+            lines.extend(["## Session Details", *detail_lines, ""])
         lines.extend(
             [
                 "## Mission / Objective / Goal",
