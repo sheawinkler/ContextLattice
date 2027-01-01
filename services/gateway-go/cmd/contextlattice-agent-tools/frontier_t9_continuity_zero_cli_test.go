@@ -158,3 +158,31 @@ func TestFrontierT9ContinuityZeroCLIRejectsUnpassedContract(t *testing.T) {
 		t.Fatal("CLI accepted an unpassed continuity-zero contract")
 	}
 }
+
+func TestFrontierT9ContinuityZeroCLIUsesQualifiedIdentityAlone(t *testing.T) {
+	repo := frontierT9CLITestGit(t)
+	check := func(override, want string) {
+		t.Helper()
+		id, aliases, _, _, err := frontierT9CLIGitIdentity(repo, override, "", "")
+		if err != nil || id != want || len(aliases) != 0 {
+			t.Errorf("selected %q with %d other identities, wanted only %q (err %v)", id, len(aliases), want, err)
+		}
+	}
+	check("", "sheawinkler/ContextLattice")
+	check("other/ContextLattice", "other/ContextLattice")
+	check("harbor", "harbor")
+	// Directory aliases can match an old owner's repo on a gateway
+	// that allows a base name to match any repository suffix.
+	base := filepath.Base(repo)
+	for _, owner := range []string{"initial", "fork"} {
+		origin := "https://example.invalid/" + owner + "/" + base + ".git"
+		if err := exec.Command("git", "-C", repo, "remote", "set-url", "origin", origin).Run(); err != nil {
+			t.Fatal(err)
+		}
+		check("", owner+"/"+base)
+	}
+	if err := exec.Command("git", "-C", repo, "remote", "remove", "origin").Run(); err != nil {
+		t.Fatal(err)
+	}
+	check("", base)
+}
