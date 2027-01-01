@@ -9,9 +9,9 @@
   <meta name="description" content="Search selected Markdown files or compare saved ContextLattice handoffs in your browser. Check the sources and prepare a cited brief." />
   <link rel="canonical" href="https://contextlattice.io/app.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
-  <link rel="stylesheet" href="assets/handoff-review.css?v=20270101d" />
-  <script defer src="assets/note-finder.js?v=20270101d"></script>
-  <script defer src="assets/handoff-review.js?v=20270101d"></script>
+  <link rel="stylesheet" href="assets/handoff-review.css?v=20270101e" />
+  <script defer src="assets/note-finder.js?v=20270101e"></script>
+  <script defer src="assets/handoff-review.js?v=20270101e"></script>
 </head>
 <body>
   <a class="skip" href="#review">Skip to review</a>
@@ -36,21 +36,23 @@
       <div class="heading">
         <div>
           <h1 id="title">Review a handoff</h1>
-          <p>Find a decision in your notes or compare what two agents saw. Your files stay in this tab.</p>
+          <div class="review-intro">
+            <p id="fallback">Search needs JavaScript. Read the example below or <a href="#start">follow the local setup steps</a>.</p>
+            <p id="introduction" aria-hidden="true">Find a decision in your notes or compare what two agents saw. Your files stay in this tab.</p>
+          </div>
         </div>
         <div id="search" class="review-actions">
-          <button type="button" id="find" class="primary" hidden>Search notes</button>
-          <button type="button" id="open" hidden>Open handoff <span aria-hidden="true">↗</span></button>
+          <button type="button" id="find" class="primary" disabled>Search notes</button>
+          <button type="button" id="open" disabled>Open handoff <span aria-hidden="true">↗</span></button>
         </div>
       </div>
-      <p id="fallback">The interactive viewer needs JavaScript. You can also follow the <a href="#start">local setup steps</a> below.</p>
-      <div id="workbench" hidden translate="no">
+      <div id="workbench" translate="no">
         <div class="bar">
           <div class="example" id="sample-controls" role="group" aria-label="Example handoffs">
             <span class="eyebrow">Example</span>
-            <button type="button" aria-pressed="true" data-demo="change">Correction</button>
-            <button type="button" aria-pressed="false" data-demo="conflict">Conflict</button>
-            <button type="button" aria-pressed="false" data-demo="empty">No source</button>
+            <button type="button" aria-pressed="true" data-demo="change" disabled>Correction</button>
+            <button type="button" aria-pressed="false" data-demo="conflict" disabled>Conflict</button>
+            <button type="button" aria-pressed="false" data-demo="empty" disabled>No source</button>
           </div>
           <div class="example" id="file-controls" hidden>
             <span class="eyebrow">Your handoff</span>
@@ -65,22 +67,53 @@
           <div class="record">
             <div class="question">
               <div class="record-top">
-                <div class="eyebrow" id="project"></div>
-                <a id="jump" href="#summary"></a>
+                <div class="eyebrow" id="project">handoff-demo</div>
+                <a id="jump" href="#summary" data-severity="verify">Verify first ↓</a>
               </div>
-              <h2 id="question" translate="no" tabindex="-1"></h2>
-              <p id="delta"></p>
+              <h2 id="question" translate="no" tabindex="-1">What is the archive publication decision?</h2>
+              <p id="delta">1 difference</p>
             </div>
-            <div id="evidence" translate="no"></div>
+            <div id="evidence" translate="no">
+              <article>
+                <div class="item-header">
+                  <h3>notes/archive.md</h3>
+                  <span class="marker">Excerpt changed</span>
+                </div>
+                <div class="stream">
+                  <div class="entry">
+                    <div class="phase">Earlier</div>
+                    <blockquote>Compare the restored files with the originals before publication.</blockquote>
+                    <details class="details">
+                      <summary>Source details</summary>
+                      <p>Support · supported</p>
+                      <p>Time status · current</p>
+                    </details>
+                  </div>
+                  <div class="entry current">
+                    <div class="phase">Current</div>
+                    <blockquote>Pause archive publication pending review.</blockquote>
+                    <details class="details">
+                      <summary>Source details</summary>
+                      <p>Support · supported</p>
+                      <p>Time status · current</p>
+                    </details>
+                  </div>
+                </div>
+              </article>
+            </div>
           </div>
           <aside id="summary" tabindex="-1" aria-label="Review summary">
             <div class="rail">
               <div class="eyebrow">Review</div>
-              <h2 id="verdict"></h2>
-              <ul id="reasons"></ul>
-              <dl id="stats"></dl>
-              <button id="preview" class="secondary" type="button">Preview brief <span aria-hidden="true">→</span></button>
-              <p id="export-note"></p>
+              <h2 id="verdict" data-severity="verify">Verify first</h2>
+              <ul id="reasons"><li>Check the cited source for the latest decision before proceeding.</li></ul>
+              <dl id="stats">
+                <div><dt>Current sources</dt><dd>1</dd></div>
+                <div><dt>Excerpts</dt><dd>1</dd></div>
+                <div><dt>Coverage</dt><dd>Reported complete</dd></div>
+              </dl>
+              <button id="preview" class="secondary" type="button" disabled>Preview brief <span aria-hidden="true">→</span></button>
+              <p id="export-note">Check the current excerpts before saving or copying.</p>
               <!-- online-pilot -->
               <div id="team-next" hidden>
                 <a href="premium.html#plan-team" target="_blank" rel="noopener noreferrer">Plan a team pilot <span aria-hidden="true">↗</span><span class="sr"> (opens a new tab)</span></a>
@@ -106,7 +139,7 @@
       </div>
       <!-- cli-example -->
       <div class="command">
-        <div class="command-top"><span class="eyebrow">Terminal</span><button type="button" id="copy-command" hidden>Copy command</button></div>
+        <div class="command-top"><span class="eyebrow">Terminal</span><button type="button" id="copy-command" disabled>Copy command</button></div>
         <code id="command">contextlattice context "What is the archive publication decision?" --project handoff-demo --no-auto-session</code>
         <p id="command-status" role="status"></p>
       </div>
@@ -116,7 +149,7 @@
     <details class="notes-start" id="notes">
       <summary>Review local Markdown notes</summary>
       <p>Choose <strong>Search notes</strong> to search selected Markdown files in this tab. Use a date, topic or exact reference. Check all excerpts before sharing, especially if two sources disagree.</p>
-      <button type="button" class="primary" id="find-here" hidden>Search notes</button>
+      <button type="button" class="primary" id="find-here" disabled>Search notes</button>
       <p>If your CLI has <code>contextlattice notes --help</code>, choose files in your current directory. Use the <a href="https://github.com/sheawinkler/ContextLattice/blob/main/docs/local-note-review.md">two-note example</a> or replace the paths and question below. Use only notes suitable for the intended reader.</p>
       <!-- note-commands -->
       <code>contextlattice notes plan --project harbor --file Decisions.md --file meetings/Review.md</code>

@@ -23,9 +23,18 @@
   const earlierLabel = "Earlier";
   const currentLabel = "Current";
 
-  // Illustrative records follow the same review path as files.
+  // Read the example once, before any user can replace the visible review.
+  // The static version and subsequent comparisons use the same evidence.
+  const illustration = {
+    project: byId("project").textContent,
+    query: byId("question").textContent,
+    citation: byId("evidence").querySelector("h3").textContent,
+    earlier: byId("evidence").querySelector("blockquote").textContent,
+    current: byId("evidence").querySelector(".current blockquote").textContent,
+  };
+
   function example(kind) {
-    const citation = "notes/archive.md";
+    const citation = illustration.citation;
     const row = (excerpt, status, opposition = [], source = citation) => ({
       citation: source, text: excerpt, proof: {
         temporal_state: "current", status, support: [{ ref_id: source }],
@@ -33,14 +42,14 @@
       },
     });
     const packet = (evidence, decision = "verify") => ({
-      ok: true, schema_id: "agent_packet.v1", project: "handoff-demo",
-      query: "What is the archive publication decision?", evidence,
+      ok: true, schema_id: "agent_packet.v1", project: illustration.project,
+      query: illustration.query, evidence,
       decision_gate: { decision, refusal: decision === "abstain", contradiction_count: 0 },
       token_budget: { within_hard_limit: true },
       uncertainty: { source_complete: true, status: "grounded" },
     });
-    const before = packet([row("Compare the restored files with the originals before publication.", "supported")]);
-    const pause = "Pause archive publication pending review.";
+    const before = packet([row(illustration.earlier, "supported")]);
+    const pause = illustration.current;
     const after = kind === "empty" ? packet([], "abstain") : kind === "conflict" ?
       packet([row(pause, "contested", [{ ref_id: "notes/release.md", status: "active" }]),
         row("The archive is cleared for publication.", "contested", [{ ref_id: citation, status: "active" }], "notes/release.md")]) :
@@ -821,16 +830,25 @@
     byId("feedback").textContent = "";
     render(example("change"), false);
   });
-  render(example("change"), false);
-  byId("workbench").hidden = false;
-  byId("open").hidden = false;
-  byId("find").hidden = byId("find-here").hidden = !reader;
+  // Enhance in place so a reader who has opened a source keeps focus.
+  state = example("change");
+  updatePreview(state.current);
+  document.querySelectorAll("[data-demo]").forEach((button) => { button.disabled = false; });
+  byId("open").disabled = byId("copy-command").disabled = false;
+  byId("find").disabled = byId("find-here").disabled = !reader;
+  if (reader) {
+    const fallback = byId("fallback");
+    const introduce = () => {
+      fallback.setAttribute("aria-hidden", "true");
+      byId("introduction").removeAttribute("aria-hidden");
+    };
+    if (fallback.contains(document.activeElement)) fallback.addEventListener("focusout", introduce, { once: true });
+    else introduce();
+  }
   // Wait until the browser has placed focus for the fragment target.
   if (reader && location.hash === "#search") {
     window.addEventListener("load", () => requestAnimationFrame(() => {
       if (location.hash === "#search" && !document.querySelector("dialog[open]")) openFinder(false);
     }), { once: true });
   }
-  byId("copy-command").hidden = false;
-  byId("fallback").hidden = true;
 })();

@@ -78,6 +78,10 @@ h3 { font-size: 1.22rem; }
 p { color: var(--muted); }
 .heading { margin: clamp(24px, 4vw, 46px) 0 1.6rem; align-items: flex-end; }
 .heading p { margin-top: .55rem; }
+/* Reserve the larger introduction at every width and text size. */
+.review-intro { display: grid; }
+.review-intro p { grid-area: 1 / 1; }
+.review-intro [aria-hidden="true"] { visibility: hidden; }
 .heading button { font-size: 1rem; min-height: 48px; padding-inline: 1.2rem; }
 .bar { gap: .65rem; margin-bottom: .75rem; }
 .example { gap: .25rem; justify-content: flex-start; }
