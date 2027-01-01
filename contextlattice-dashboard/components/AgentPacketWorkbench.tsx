@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { packetFailure, questionIssue } from "@/lib/packetQuestion";
 import { asArray, asRecord, formatCompact, toNumber, toText } from "@/lib/dashboardMetrics";
 
 type AgentPacketWorkbenchProps = {
@@ -21,10 +22,16 @@ export function AgentPacketView({ packet }: { packet: any }) {
   const tokenImpact = asRecord(packet?.token_impact);
   const evidence = asArray(packet?.evidence).slice(0, 8);
   const actions = asArray(packet?.next_actions).slice(0, 4);
-  const decision = toText(gate.decision) || "abstain";
+  const decision = gate.refusal === true ? "abstain" : gateTone(toText(gate.decision));
+  const [copyMessage, setCopyMessage] = useState("");
 
-  const copyText = async (value: string) => {
-    if (value && navigator.clipboard) await navigator.clipboard.writeText(value);
+  const copyText = async (value: string, index: number) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyMessage(`Command ${index + 1} copied.`);
+    } catch {
+      setCopyMessage(`Copy unavailable. Select command ${index + 1} above and copy it manually.`);
+    }
   };
 
   return (
@@ -69,7 +76,7 @@ export function AgentPacketView({ packet }: { packet: any }) {
                 <span className="cl-packet-score">{Math.round(toNumber(row.relevance) * 100)}%</span>
               </div>
             );
-          }) : <p className="cl-empty">No bounded evidence matched. The packet correctly abstained.</p>}
+          }) : <p className="cl-empty">No matching evidence was returned. Check the project and question.</p>}
         </div>
 
         <div className="cl-packet-actions">
@@ -90,10 +97,16 @@ export function AgentPacketView({ packet }: { packet: any }) {
                   {command ? <code>{command}</code> : null}
                   {toText(row.reason) ? <small>{toText(row.reason)}</small> : null}
                 </div>
-                {command ? <button type="button" className="cl-copy-button" onClick={() => void copyText(command)}>Copy</button> : null}
+                {command ? <button
+                  type="button"
+                  className="cl-copy-button"
+                  aria-label={`Copy command ${index + 1}`}
+                  onClick={() => void copyText(command, index)}
+                >Copy</button> : null}
               </div>
             );
           }) : <p className="cl-empty">No action is justified by the current evidence.</p>}
+          <span role="status" className="cl-panel-note">{copyMessage}</span>
         </div>
       </div>
     </div>
@@ -107,6 +120,7 @@ export function AgentPacketWorkbench({ initialPacket = null, onResultProject }: 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const issue = questionIssue(project, query);
   const active = useRef<AbortController | null>(null);
 
   function invalidate() {
@@ -139,7 +153,7 @@ export function AgentPacketWorkbench({ initialPacket = null, onResultProject }: 
     event.preventDefault();
     const request = { query: query.trim(), project: project.trim() };
     invalidate();
-    if (!request.query || !request.project || /^(all|__all__)$/i.test(request.project)) return;
+    if (issue) return;
     const controller = new AbortController();
     active.current = controller;
     setLoading(true);
@@ -152,8 +166,9 @@ export function AgentPacketWorkbench({ initialPacket = null, onResultProject }: 
       });
       const body = await response.json().catch(() => null);
       if (controller.signal.aborted) return;
-      if (!response.ok) throw new Error(toText(body?.error) || `HTTP ${response.status}`);
-      if (body?.schema_id !== "agent_packet.v1" || body.ok === false ||
+      if (!response.ok) throw new Error(packetFailure(body?.error));
+      if (body?.token_budget?.query_shortened === true) throw new Error(packetFailure("query_shortened"));
+      if (body?.schema_id !== "agent_packet.v1" || body.ok !== true ||
           body.project !== request.project || body.query !== request.query) {
         throw new Error("The response could not be matched to this project and question.");
       }
@@ -187,11 +202,11 @@ export function AgentPacketWorkbench({ initialPacket = null, onResultProject }: 
           <span>Project</span>
           <input value={project} onChange={(event) => { invalidate(); setProject(event.target.value); }} maxLength={120} />
         </label>
-        <button className="cl-button" type="submit" disabled={loading || !query.trim() || !project.trim() || /^(all|__all__)$/i.test(project.trim())}>
+        <button className="cl-button" type="submit" disabled={loading || Boolean(issue)}>
           {loading ? "Retrieving" : error ? "Retry" : "Check evidence"}
         </button>
       </form>
-      {/^(all|__all__)$/i.test(project.trim()) && <p className="cl-panel-note" role="status">Choose a single project for this question.</p>}
+      {issue && (query || project !== "contextlattice") && <p className="cl-panel-note" role="status">{issue}</p>}
       {error ? <div className="cl-alert-strip" role="alert"><strong>Evidence unavailable.</strong><span>{error}</span></div> : null}
       {packet ? (
         <>

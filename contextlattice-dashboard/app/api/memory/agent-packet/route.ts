@@ -68,7 +68,11 @@ export async function POST(request: Request) {
       );
     }
     const packet = await response.json();
-    if (packet?.schema_id !== "agent_packet.v1" || packet.ok === false ||
+    if (packet?.schema_id === "agent_packet.v1" && packet.ok === true &&
+        packet.project === payload.project && packet.token_budget?.query_shortened === true) {
+      return NextResponse.json({ ok: false, error: "query_shortened" }, { status: 422 });
+    }
+    if (packet?.schema_id !== "agent_packet.v1" || packet.ok !== true ||
         packet.project !== payload.project || packet.query !== payload.query) {
       return NextResponse.json({ ok: false, error: "invalid_agent_packet_contract" }, { status: 502 });
     }

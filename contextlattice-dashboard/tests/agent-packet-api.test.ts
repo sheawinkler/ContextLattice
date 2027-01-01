@@ -52,9 +52,9 @@ test("agent packet API rejects stale, incomplete and mismatched replies", async 
   const original = globalThis.fetch;
   try {
     const request = { query: "handoff", project: "second" };
-    for (const override of [{ project: "first" }, { query: "last" }, { project: undefined }, { ok: false }]) {
+    for (const override of [{ project: "first" }, { query: "last" }, { project: undefined }, { ok: false }, { ok: undefined }]) {
       globalThis.fetch = async () => Response.json({
-        schema_id: "agent_packet.v1", ...request, ...override, evidence: [{ text: "excluded" }],
+        ok: true, schema_id: "agent_packet.v1", ...request, ...override, evidence: [{ text: "excluded" }],
       });
       const res = await POST(new Request("http://localhost/api/memory/agent-packet", {
         method: "POST", body: JSON.stringify(request),
@@ -80,6 +80,25 @@ test("agent packet rejects missing, ambiguous and truncated scopes before retrie
       assert.equal(response.status, 400);
     }
     assert.equal(calls, 0);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
+test("agent packet API never treats a shortened question as a verified answer", async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const query of ["partial", "full question"]) {
+      globalThis.fetch = async () => Response.json({
+        ok: true, schema_id: "agent_packet.v1", project: "demo", query,
+        token_budget: { query_shortened: true }, evidence: [{ text: "excluded" }],
+      });
+      const response = await POST(new Request("http://localhost/api/memory/agent-packet", {
+        method: "POST", body: JSON.stringify({ project: "demo", query: "full question" }),
+      }));
+      assert.equal(response.status, 422);
+      assert.deepEqual(await response.json(), { ok: false, error: "query_shortened" });
+    }
   } finally {
     globalThis.fetch = original;
   }
