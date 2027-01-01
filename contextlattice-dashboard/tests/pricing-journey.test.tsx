@@ -69,7 +69,11 @@ test("interval comparison uses plan totals and preserves the selected paid desti
     assert.equal(annual.savings, 12 * plan.monthly! - plan.annual!);
     assert.equal(monthly.href, planSelectionHref(plan.id, true));
     assert.equal(annual.href, monthly.href + "&interval=annual");
-    assert.equal(priceForInterval(plan, true, false).href, planSelectionHref(plan.id, false));
+    const publicAnnual = new URL(priceForInterval(plan, true, false).href);
+    assert.equal(publicAnnual.origin + publicAnnual.pathname, "https://contextlattice.io/premium.html");
+    assert.equal(publicAnnual.search, "?interval=annual");
+    assert.equal(publicAnnual.hash, "#plan-" + plan.id);
+    assert.equal(priceForInterval(plan, false, false).href, planSelectionHref(plan.id, false));
   }
   const html = renderToStaticMarkup(PricingPage());
   assert.ok(html.includes("Billing interval"));
@@ -79,5 +83,7 @@ test("interval comparison uses plan totals and preserves the selected paid desti
     const offer = priceForInterval(plan, true, true);
     assert.equal(offer.savings, 0);
     assert.equal(offer.href, planSelectionHref(plan.id, true));
+    assert.equal(planSelectionHref(plan.id, false, "annual"), planSelectionHref(plan.id, false));
+    assert.equal(planSelectionHref(plan.id, true, "annual"), offer.href);
   }
 });
