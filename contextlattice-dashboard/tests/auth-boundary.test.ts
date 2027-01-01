@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { accountMode, signInIssue, signInOptions } from "../lib/signInOptions";
 import { dashboardAuthRequired } from "../lib/authMode";
 import { GET as authGET } from "../app/api/auth/[...nextauth]/route";
 import { endpointTargetsForMode } from "../lib/endpointCatalog";
@@ -42,4 +43,33 @@ test("runtime status probes respect local and hosted product boundaries", () => 
   assert.equal(hostedPaths.includes("/api/workspace/current"), true);
   assert.equal(localPaths.includes("/api/health"), true);
   assert.equal(hostedPaths.includes("/api/health"), true);
+});
+
+test("account pages distinguish local, hosted and unavailable runtime modes", () => {
+  assert.equal(accountMode({ ok: true, authRequired: true }), true);
+  assert.equal(accountMode({ ok: true, authRequired: false }), false);
+  for (const invalid of [undefined, null, [], {}, { ok: false, authRequired: false }, { authRequired: "yes" }]) {
+    assert.equal(accountMode(invalid), "unavailable");
+  }
+});
+
+test("social sign-in offers only named OAuth providers from a valid response", () => {
+  const github = { id: "github", name: "GitHub", type: "oauth" };
+  assert.deepEqual(signInOptions({
+    credentials: { id: "credentials", name: "Email", type: "credentials" },
+    github, missing: { name: "Incomplete" }, different: github, invalid: false, other: null,
+  }), [{ id: "github", name: "GitHub" }]);
+  for (const body of [null, [github], { ok: false, error: "auth_disabled", authRequired: false }]) {
+    assert.deepEqual(signInOptions(body), []);
+  }
+});
+
+test("only confirmed credential sign-in permits navigation", () => {
+  assert.equal(signInIssue({ ok: true }), "");
+  for (const result of [null, undefined, {}, { ok: false }, { ok: true, error: "invalid" }]) {
+    assert.ok(signInIssue(result));
+  }
+  assert.match(signInIssue({ error: "EMAIL_NOT_VERIFIED" }), /Verify/);
+  assert.match(signInIssue({ error: "RATE_LIMITED" }), /later/);
+  assert.doesNotMatch(signInIssue({ error: "internal service exception" }), /internal/);
 });

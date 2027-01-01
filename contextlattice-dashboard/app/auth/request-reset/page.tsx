@@ -1,23 +1,32 @@
 "use client";
 
 import { useState } from "react";
+import { AccountAccess } from "@/components/AccountAccess";
 
-export default function RequestResetPage() {
+function RequestResetContent() {
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setMessage(null);
-    await fetch("/api/auth/request-reset", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email }),
-    });
-    setMessage("If the email exists, a reset link has been sent.");
-    setLoading(false);
+    try {
+      const response = await fetch("/api/auth/request-reset", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email }),
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!response.ok || (await response.json())?.ok !== true) throw new Error();
+      setMessage("Request received. If an account matches, check your inbox for instructions.");
+    } catch {
+      setMessage("We could not confirm your request. Check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
@@ -27,7 +36,7 @@ export default function RequestResetPage() {
           <p className="auth-kicker">Account recovery</p>
           <h2 className="auth-title">Reset your password</h2>
           <p className="auth-subtitle">
-            We will email a reset link if your account exists.
+            Enter the email address you use for this workspace.
           </p>
         </header>
         <form onSubmit={handleSubmit} className="auth-form">
@@ -35,18 +44,23 @@ export default function RequestResetPage() {
             <span className="auth-label">Email</span>
             <input
               className="auth-input"
-              type="email"
+              type="email" autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
           </label>
-          {message ? <p className="auth-inline-warning">{message}</p> : null}
+          {message ? <p role="status" className="auth-inline-warning">{message}</p> : null}
           <button type="submit" className="auth-submit" disabled={loading}>
             {loading ? "Sending..." : "Send reset link"}
           </button>
         </form>
+        <p className="auth-meta"><a className="auth-link" href="/auth/login">Back to sign in</a></p>
       </div>
     </section>
   );
+}
+
+export default function RequestResetPage() {
+  return <AccountAccess><RequestResetContent /></AccountAccess>;
 }

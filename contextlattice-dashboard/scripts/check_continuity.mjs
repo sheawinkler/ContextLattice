@@ -214,6 +214,45 @@ try {
   check("recovery never claims a missing write receipt", writes === 2 &&
     !(await handoff.getByText("Write confirmed", { exact: true }).count()));
   await handoff.close();
+  const localAccount = await context.newPage();
+  localAccount.setDefaultTimeout(8000);
+  localAccount.on("pageerror", (error) => errors.push(error.message));
+  let providerCalls = 0;
+  let mode = "local";
+  await localAccount.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== base) return route.abort();
+    if (url.pathname === "/api/public/auth-mode") {
+      return route.fulfill({ json: mode === "missing" ? {} : { ok: true, authRequired: mode === "hosted" } });
+    }
+    if (url.pathname === "/api/auth/providers") {
+      providerCalls++;
+      return route.fulfill({ status: 503, json: { ok: false, error: "provider unavailable" } });
+    }
+    if (url.pathname === "/api/auth/session") return route.fulfill({ json: {} });
+    return route.fallback();
+  });
+  for (const path of ["/auth/login", "/auth/register", "/auth/request-reset", "/auth/reset"]) {
+    await localAccount.goto(base + path);
+    await localAccount.getByRole("link", { name: "Try a first handoff" }).waitFor();
+    check(path + " respects local mode", !(await localAccount.locator("main input").count()) && !providerCalls);
+  }
+  mode = "missing";
+  await localAccount.goto(base + "/auth/register");
+  await localAccount.getByRole("button", { name: "Try again" }).waitFor();
+  check("unknown account mode cannot present a form", !(await localAccount.locator("main input").count()));
+  mode = "hosted";
+  const callbackUrl = "/setup";
+  await localAccount.goto(base + "/auth/login?callbackUrl=" + encodeURIComponent(callbackUrl));
+  await localAccount.getByText(/Other sign-in options are unavailable/).waitFor();
+  const register = localAccount.getByRole("main").getByRole("link", { name: "Create account" });
+  await register.click();
+  await localAccount.getByText(/Other sign-in options are unavailable/).waitFor();
+  const login = await localAccount.getByRole("main").getByRole("link", { name: "Sign in", exact: true }).getAttribute("href");
+  check("provider outage keeps email and the return path", providerCalls === 2 &&
+    new URL(login, base).searchParams.get("callbackUrl") === callbackUrl &&
+    await localAccount.getByRole("main").getByRole("button", { name: "Create account" }).isEnabled());
+  await localAccount.close();
   await page.clock.install();
   await hide(true);
   check("hidden tab clears project evidence", !(await page.locator(".cl-tree-branch").count()));
