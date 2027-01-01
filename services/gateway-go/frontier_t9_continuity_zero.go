@@ -179,13 +179,26 @@ func frontierT9ValidateRequest(request frontierT9ContinuityZeroRequest) (frontie
 	}()
 }
 
-func frontierT9RepositoryMatches(raw string, repositories []string) bool {
-	if strings.TrimSpace(raw) == "" {
-		return true
-	}
+func frontierT9RepositoryMatches(raw, primary string, repositories []string) bool {
 	expected, err := frontierT9NormalizeRepositoryIdentity(raw)
 	if err != nil {
 		return false
+	}
+	// A local directory alias must not override a conflicting owner.
+	if strings.Contains(expected, "/") {
+		if selected, err := frontierT9NormalizeRepositoryIdentity(primary); err == nil && strings.Contains(selected, "/") {
+			return expected == selected
+		}
+		hasOwner := false
+		for _, candidate := range repositories {
+			if candidate == expected {
+				return true
+			}
+			hasOwner = hasOwner || strings.Contains(candidate, "/")
+		}
+		if hasOwner {
+			return false
+		}
 	}
 	for _, candidate := range repositories {
 		if candidate == expected || strings.HasSuffix(candidate, "/"+expected) || strings.HasSuffix(expected, "/"+candidate) {
@@ -195,23 +208,37 @@ func frontierT9RepositoryMatches(raw string, repositories []string) bool {
 	return false
 }
 
-func frontierT9SessionCommit(session map[string]any, events []map[string]any) string {
-	for _, source := range []map[string]any{session, anyMap(session["metadata"]), anyMap(session["agent_state"])} {
+func frontierT9Revision(sources ...map[string]any) string {
+	for _, source := range sources {
 		for _, key := range []string{"commit", "commit_sha", "head_sha"} {
 			if value := strings.ToLower(strings.TrimSpace(anyToString(source[key]))); frontierT9CommitPattern.MatchString(value) {
 				return value
 			}
 		}
 	}
-	for index := len(events) - 1; index >= 0; index-- {
-		metadata := anyMap(events[index]["metadata"])
-		for _, source := range []map[string]any{metadata, anyMap(metadata["repository"]), anyMap(metadata["git"]), anyMap(metadata["ownership"])} {
-			for _, key := range []string{"commit", "commit_sha", "head_sha"} {
-				if value := strings.ToLower(strings.TrimSpace(anyToString(source[key]))); frontierT9CommitPattern.MatchString(value) {
-					return value
-				}
-			}
+	return ""
+}
+
+func frontierT9CommitMismatch(requested string, session map[string]any, events []map[string]any) string {
+	// A session pin and more recent event evidence must agree. A later
+	// request at either revision cannot combine two different snapshots.
+	pin := frontierT9Revision(session, anyMap(session["metadata"]), anyMap(session["agent_state"]))
+	if pin != "" && pin != requested {
+		return "commit_mismatch"
+	}
+	for i := len(events) - 1; i >= 0; i-- {
+		m := anyMap(events[i]["metadata"])
+		revision := frontierT9Revision(m, anyMap(m["repository"]), anyMap(m["git"]), anyMap(m["ownership"]))
+		if revision == "" {
+			continue
 		}
+		if revision != requested {
+			return "commit_mismatch"
+		}
+		return ""
+	}
+	if pin == "" {
+		return "commit_evidence_absent"
 	}
 	return ""
 }
@@ -225,11 +252,11 @@ func frontierT9SessionHarness(session map[string]any) string {
 	return harness
 }
 
-func frontierT9SessionMismatch(request frontierT9ContinuityZeroRequest, repositories []string, session map[string]any, events []map[string]any) string {
+func frontierT9SessionMismatch(request frontierT9ContinuityZeroRequest, repositories []string, session map[string]any, events []map[string]any, now time.Time, ttl time.Duration) string {
 	if !strings.EqualFold(agentSessionProject(session), request.Project) {
 		return "project_mismatch"
 	}
-	status := normalizeAgentSessionStatus(anyToString(session["status"]))
+	status := agentSessionEffectiveStatus(session, now, ttl)
 	if agentSessionTerminal(status) {
 		if status == "expired" {
 			return "stale_session"
@@ -250,7 +277,7 @@ func frontierT9SessionMismatch(request frontierT9ContinuityZeroRequest, reposito
 	if strings.TrimSpace(repository) == "" {
 		return "repository_evidence_absent"
 	}
-	if !frontierT9RepositoryMatches(repository, repositories) {
+	if !frontierT9RepositoryMatches(repository, request.RepositoryID, repositories) {
 		return "repository_mismatch"
 	}
 	if request.Branch != "" {
@@ -262,56 +289,70 @@ func frontierT9SessionMismatch(request frontierT9ContinuityZeroRequest, reposito
 			return "branch_mismatch"
 		}
 	}
-	expectedCommit := frontierT9SessionCommit(session, events)
-	if expectedCommit == "" {
-		return "commit_evidence_absent"
-	}
-	if expectedCommit != request.Commit {
-		return "commit_mismatch"
-	}
-	return ""
+	return frontierT9CommitMismatch(request.Commit, session, events)
 }
 
 func (s *server) frontierT9SelectSession(r *http.Request, request frontierT9ContinuityZeroRequest, repositories []string) frontierT9SessionSelection {
 	if s == nil || s.agentSessions == nil {
 		return frontierT9SessionSelection{Decision: "abstain", Reasons: []string{"session_store_unavailable"}}
 	}
-	if request.SessionID != "" {
-		session, events, found := s.agentSessions.get(request.SessionID)
-		if !found {
+	return s.agentSessions.selectContinuitySession(request, repositories, nil)
+}
+
+// Resolve the retained objectives at one instant under the read lock. A page
+// of recent sessions cannot establish uniqueness. Copy history only when a
+// single eligible session remains, and bound the references returned on ties.
+func (store *agentSessionStore) selectContinuitySession(request frontierT9ContinuityZeroRequest, repositories []string, visible func(map[string]any) bool) frontierT9SessionSelection {
+	store.mu.RLock()
+	defer store.mu.RUnlock()
+	now := time.Now().UTC()
+	selected := func(id string) frontierT9SessionSelection {
+		events := make([]map[string]any, len(store.events[id]))
+		for i, event := range store.events[id] {
+			events[i] = cloneAnyMap(event)
+		}
+		return frontierT9SessionSelection{Decision: "ready", Session: store.effectiveSessionLocked(store.sessions[id], now), Events: events}
+	}
+	if id := request.SessionID; id != "" {
+		row := store.sessions[id]
+		if row == nil || (visible != nil && !visible(row)) {
 			return frontierT9SessionSelection{Decision: "rejected", Reasons: []string{"session_not_found_in_scope"}}
 		}
-		if mismatch := frontierT9SessionMismatch(request, repositories, session, events); mismatch != "" {
+		if mismatch := frontierT9SessionMismatch(request, repositories, row, store.events[id], now, store.idleTTL); mismatch != "" {
 			return frontierT9SessionSelection{Decision: "rejected", Reasons: []string{mismatch}}
 		}
-		return frontierT9SessionSelection{Decision: "ready", Session: session, Events: events}
+		return selected(id)
 	}
 
-	rows := s.agentSessions.list("all", request.Project, "", 128, true, true)
-	eligible := make([]frontierT9SessionSelection, 0, len(rows))
+	const maxReferences = 128
 	seenReasons := map[string]struct{}{}
-	for _, row := range rows {
-		sessionID := anyToString(row["id"])
-		session, events, found := s.agentSessions.get(sessionID)
-		if !found {
+	var candidates []string
+	for i := len(store.order) - 1; i >= 0; i-- {
+		id := store.order[i]
+		row := store.sessions[id]
+		if row == nil || !strings.EqualFold(agentSessionProject(row), request.Project) || (visible != nil && !visible(row)) {
 			continue
 		}
-		if mismatch := frontierT9SessionMismatch(request, repositories, session, events); mismatch != "" {
+		if mismatch := frontierT9SessionMismatch(request, repositories, row, store.events[id], now, store.idleTTL); mismatch != "" {
 			seenReasons[mismatch] = struct{}{}
 			continue
 		}
-		eligible = append(eligible, frontierT9SessionSelection{Decision: "ready", Session: session, Events: events})
+		candidates = append(candidates, id)
+		if len(candidates) > maxReferences {
+			break
+		}
 	}
-	if len(eligible) == 1 {
-		return eligible[0]
+	if len(candidates) == 1 {
+		return selected(candidates[0])
 	}
-	if len(eligible) > 1 {
-		candidates := make([]string, 0, len(eligible))
-		for _, candidate := range eligible {
-			candidates = append(candidates, anyToString(candidate.Session["id"]))
+	if len(candidates) > 1 {
+		reasons := []string{"multiple_active_objectives", "explicit_session_id_required"}
+		if len(candidates) > maxReferences {
+			candidates = candidates[:maxReferences]
+			reasons = append(reasons, "candidate_list_truncated")
 		}
 		sort.Strings(candidates)
-		return frontierT9SessionSelection{Decision: "abstain", Reasons: []string{"multiple_active_objectives", "explicit_session_id_required"}, Candidates: candidates}
+		return frontierT9SessionSelection{Decision: "abstain", Reasons: reasons, Candidates: candidates}
 	}
 	reasons := make([]string, 0, len(seenReasons)+1)
 	for reason := range seenReasons {
