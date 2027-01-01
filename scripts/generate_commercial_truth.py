@@ -12,7 +12,7 @@ import re
 import sys
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 
 CONTRACT_PATH = Path("config/commercial_truth.v1.json")
@@ -664,6 +664,30 @@ def render_plan_price(plan: dict[str, Any]) -> str:
     )
 
 
+def render_plan_terms(plan: dict[str, Any]) -> str:
+    count = plan["limits"]["included_seats"]
+    term = f"{count} included {'seat' if count == 1 else 'seats'}"
+    pricing = plan["pricing"]
+    if not plan["paid"]:
+        extra = "No account required"
+    elif pricing["custom"]:
+        extra = "Confirm scope with sales"
+    else:
+        savings = round(12 * pricing["monthly_usd"] - pricing["annual_usd"], 2)
+        extra = f"Save ${savings:g} vs. 12 monthly payments" if savings > 0 else "Annual billing available"
+    return f'    <p class="plan-terms"><strong>{term}</strong><small>{extra}</small></p>'
+
+
+def render_pilot_link(plan: dict[str, Any]) -> str:
+    label = plan["buyer_label"]
+    subject = f"ContextLattice {label} pilot"
+    url = "mailto:hello@contextlattice.io?" + urlencode({"subject": subject}, quote_via=quote)
+    return (
+        f'    <a class="plan-draft" href="{html.escape(url, quote=True)}">'
+        f'Draft a pilot email for {html.escape(label)}</a>'
+    )
+
+
 def render_plan_request(plan: dict[str, Any]) -> str:
     label = plan["buyer_label"]
     query = urlencode({
@@ -739,6 +763,7 @@ def render_plan_rows(contract: dict[str, Any]) -> str:
                 "  </div>",
                 '  <div class="plan-cell">',
                 f'    <p class="plan-price" {plan_guide_attributes(plan)}>{render_plan_price(plan)}</p>',
+                render_plan_terms(plan),
                 "  </div>",
                 '  <div class="plan-cell">',
                 f'    <p class="plan-fit">{html.escape(plan["description"])}</p>',
@@ -748,7 +773,7 @@ def render_plan_rows(contract: dict[str, Any]) -> str:
                 "  </div>",
                 '  <div class="plan-cell plan-action">',
                 f'    <p class="plan-count"><strong>{len(feature_ids):02d}</strong> capabilities</p>',
-                *([render_plan_request(plan)] if plan["paid"] else []),
+                *([render_pilot_link(plan), render_plan_request(plan)] if plan["paid"] else []),
                 f'    <a class="plan-cta" href="{action_href}"{action_attrs}>{html.escape(action_label)}</a>',
                 "  </div>",
                 '  <details class="plan-entitlements">',
