@@ -1630,7 +1630,7 @@ func (m *memoryStore) loadCurrentStateGenerationManifestLocked() (bool, error) {
 		globalDigest, legacyProjectDigests = memoryCurrentStateLegacyDigests(m.currentState)
 	}
 	if manifest.StateDigest != globalDigest {
-		return false, errors.New("current-state generation manifest does not match durable state")
+		return false, errCurrentStateDigestMismatch
 	}
 	for projectKey, record := range projects {
 		projectKey = normalizeCurrentKeyIndexProject(projectKey)
@@ -2261,6 +2261,7 @@ func (m *memoryStore) loadCurrentStateWithFenceLocked(fence *memoryEdgeLogFenceT
 	for shard := 0; shard < memoryCurrentStateShardCount; shard++ {
 		m.currentStateByShard[shard] = map[string]memoryCurrentState{}
 	}
+	var escapedShards []int
 	for shard := 0; shard < memoryCurrentStateShardCount; shard++ {
 		path := m.currentStateShardPath(shard)
 		raw, err := readMemoryCurrentStateShard(path, memoryEdgeLogMaxRecoveryBytes)
@@ -2269,6 +2270,9 @@ func (m *memoryStore) loadCurrentStateWithFenceLocked(fence *memoryEdgeLogFenceT
 		}
 		if err != nil {
 			return fmt.Errorf("read memory current-state shard %d: %w", shard, err)
+		}
+		if bytes.Contains(raw, []byte(`\ufffd`)) {
+			escapedShards = append(escapedShards, shard)
 		}
 		payload := memoryCurrentStateShard{}
 		if err := json.Unmarshal(raw, &payload); err != nil {
@@ -2305,11 +2309,26 @@ func (m *memoryStore) loadCurrentStateWithFenceLocked(fence *memoryEdgeLogFenceT
 	}
 	m.ensureCurrentStateDigestIndexesLocked()
 	manifestLoaded, manifestErr := m.loadCurrentStateGenerationManifestLocked()
+	var recode map[int]struct{}
+	if errors.Is(manifestErr, errCurrentStateDigestMismatch) && len(escapedShards) != 0 {
+		recode, manifestErr = m.verifyEscapedStateShardsLocked(escapedShards)
+		manifestLoaded = manifestErr == nil
+	}
 	if manifestErr != nil {
 		return manifestErr
 	}
 	if err := m.restoreLatestIndexesFromCurrentStateWithFenceLockedChecked(fence); err != nil {
 		return fmt.Errorf("restore current-state indexes: %w", err)
+	}
+	if len(recode) != 0 {
+		// Keep all content and generation numbers. Commit only the equivalent
+		// JSON encoding and its affected cards through normal crash recovery.
+		for shard := range recode {
+			if err := m.refreshCurrentStateShardDigestIndexesLocked(shard); err != nil {
+				return err
+			}
+		}
+		return m.persistCurrentStateShardsLocked(recode)
 	}
 	if !manifestLoaded {
 		if err := m.migrateCurrentStateGenerationCardsLocked(); err != nil {
