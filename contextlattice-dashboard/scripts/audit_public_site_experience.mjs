@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
@@ -105,6 +106,61 @@ async function auditHandoff(page, prefix, failures) {
   }
 }
 
+async function auditSelectedNotes(page, prefix, failures) {
+  const field = (id) => page.locator("#" + id);
+  const digest = (v) => createHash("sha256").update(v).digest("hex");
+  const file = "Pier.md", project = "harbor", text = "Parcel 1048 is on hold.";
+  const selection = digest(JSON.stringify(["contextlattice.notes.v1", project, file]));
+  const review = (start, content) => ({
+    schema_id: "contextlattice.notes.v1", mode: "ask", project, query: "parcel 1048",
+    selection_sha256: selection, snapshot_sha256: digest(JSON.stringify([selection, digest(content)])),
+    observed_at: "2026-12-01T10:00:00Z", source_count: 1, bytes_read: Buffer.byteLength(content),
+    passages: 1, omitted_passages: 0, query_terms: 2, matched_passages: 1, omitted_matches: 0, result: "review",
+    evidence: [{
+      file, text, citation: file + ":" + start, line_start: start, line_end: start,
+      matched_terms: 2, sha256: digest(content),
+    }],
+  });
+  const paste = async (button, value) => {
+    await field(button).click();
+    await field("paste").fill(JSON.stringify(value));
+    await field("read").click();
+  };
+  const earlier = text + "\n", current = "\n" + earlier;
+  await paste("open", review(2, current));
+  await paste("compare", { ...review(1, earlier), selection_sha256: "a".repeat(64) });
+  if (!await field("import-error").isVisible()) {
+    failures.push(`${prefix}: notes from different selections compared`);
+    return;
+  }
+  await page.keyboard.press("Escape");
+  await paste("compare", review(1, earlier));
+  if (await page.locator(".marker").textContent() !== "Lines moved" ||
+      !(await field("evidence").innerText()).includes("Pier.md:1")) {
+    failures.push(`${prefix}: changed line range lost the earlier path`);
+  }
+  const check = page.locator(".current .original");
+  await check.locator("summary").click();
+  for (const [content, result] of [[earlier, "modified"], [current, "matched"]]) {
+    await check.locator("input").setInputFiles({ name: file, mimeType: "text/markdown", buffer: Buffer.from(content) });
+    await page.locator(`.current .original[data-outcome="${result}"]`).waitFor();
+    if (await field("preview").isDisabled() !== (result === "modified")) {
+      failures.push(`${prefix}: unexpected export state for ${result} note`);
+    }
+  }
+  await field("preview").click();
+  const brief = await field("brief").inputValue();
+  if (!brief.includes(digest(current)) || brief.includes(digest(earlier)) ||
+      !brief.includes("File digest and cited lines match")) {
+    failures.push(`${prefix}: expected only the checked current note in the brief`);
+  }
+  await page.keyboard.press("Escape");
+  await field("reset").click();
+  if ((await field("evidence").textContent()).includes(text) || await field("brief").inputValue()) {
+    failures.push(`${prefix}: note data remained after reset`);
+  }
+}
+
 async function auditHandoffReview(page, prefix, failures) {
   const field = (id) => page.locator("#" + id);
   if (!(await field("workbench").isVisible())) {
@@ -157,6 +213,7 @@ async function auditHandoffReview(page, prefix, failures) {
         (await field("evidence").textContent()).includes("Current review")) {
       failures.push(`${prefix}: Clear files retained review text`);
     }
+    await auditSelectedNotes(page, prefix, failures);
     if (requests.length) failures.push(`${prefix}: unexpected network request during local review`);
   } finally {
     page.off("request", recordRequest);
