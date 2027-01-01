@@ -118,8 +118,16 @@ func (caller nativeCaller) writeSessionState(project, sessionID, objective strin
 }
 
 func (c *cli) checkCallerSession(project, sessionID string, caller nativeCaller, timeout float64) error {
+	return c.checkSessionScope(project, sessionID, caller, timeout, nil)
+}
+
+func (c *cli) checkSessionScope(project, sessionID string, caller nativeCaller, timeout float64, scope map[string]any) error {
+	view := "identity"
+	if scope != nil {
+		view = "checkpoint"
+	}
 	raw, _, err := c.requestJSONForValidation(context.Background(), http.MethodGet,
-		"/v1/agents/sessions/"+url.PathEscape(sessionID)+"?view=identity", nil, minFloat(timeout, 5))
+		"/v1/agents/sessions/"+url.PathEscape(sessionID)+"?view="+view, nil, minFloat(timeout, 5))
 	row := asMap(raw["session"])
 	// The durable actor ID is authoritative; an earlier CLI may have used a
 	// different display harness for the same explicit actor.
@@ -130,6 +138,9 @@ func (c *cli) checkCallerSession(project, sessionID string, caller nativeCaller,
 	}
 	if nativeID := caller.nativeSessionID; nativeID != "" && row["native_session_id"] != nativeID {
 		return errors.New("selected session does not match the caller's native session")
+	}
+	if scope != nil && !checkpointScopeMatches(raw, scope) {
+		return errors.New("checkpoint scope differs from the selected session or could not be confirmed. Check the repository, directory, branch and pinned revision before writing")
 	}
 	return nil
 }
@@ -164,18 +175,22 @@ func (c *cli) prepareCallerWrite(parsed parsedArgs, project, fileName, content s
 }
 
 func (c *cli) lifecycleCallerSession(parsed parsedArgs, project, objective string, profile adapterProfile) (string, error) {
+	return c.lifecycleSessionForWrite(parsed, project, objective, profile, nil)
+}
+
+func (c *cli) lifecycleSessionForWrite(parsed parsedArgs, project, objective string, profile adapterProfile, scope map[string]any) (string, error) {
 	caller := profile.caller
 	selected := parsed.string("session_id", envString("CONTEXTLATTICE_SESSION_ID", ""))
 	if selected != "" {
-		if caller.explicit || caller.nativeSessionID != "" {
-			if err := c.checkCallerSession(project, selected, caller, parsed.float("timeout", 10)); err != nil {
+		if scope != nil || caller.explicit || caller.nativeSessionID != "" {
+			if err := c.checkSessionScope(project, selected, caller, parsed.float("timeout", 10), scope); err != nil {
 				return "", err
 			}
 		}
 		return selected, nil
 	}
 	if cached := firstString(caller.readSessionState(project)["session_id"]); cached != "" {
-		if err := c.checkCallerSession(project, cached, caller, parsed.float("timeout", 10)); err != nil {
+		if err := c.checkSessionScope(project, cached, caller, parsed.float("timeout", 10), scope); err != nil {
 			return "", err
 		}
 		return cached, nil
@@ -186,5 +201,46 @@ func (c *cli) lifecycleCallerSession(parsed parsedArgs, project, objective strin
 	if id == "" && parsed.bool("strict") {
 		return "", errors.New("failed to create ContextLattice agent session")
 	}
+	if scope != nil && id != "" {
+		if err := c.checkSessionScope(project, id, caller, parsed.float("timeout", 10), scope); err != nil {
+			return "", err
+		}
+	}
 	return id, nil
+}
+
+// checkpointWriteScope is supplied only for a requested next action.
+func checkpointWriteScope(owner map[string]any, commit string) map[string]any {
+	values := map[string]any{"commit": commit}
+	for k, v := range owner {
+		values[k] = v
+	}
+	return calleridentity.CheckpointScope(values)
+}
+
+func checkpointScopeMatches(response, expected map[string]any) bool {
+	scope, ok := response["checkpoint_scope"].(map[string]any)
+	if !ok {
+		// Older gateways return the full, authorized session for an unknown
+		// view. Never interpret an empty identity-only response as unbound.
+		if _, present := response["checkpoint_scope"]; present {
+			return false
+		}
+		if _, full := response["events"].([]any); !full || len(asMap(response["rollup"])) == 0 {
+			return false
+		}
+		scope = calleridentity.CheckpointScope(asMap(response["session"]))
+	}
+	if scope["version"] != "checkpoint_scope.v1" {
+		return false
+	}
+	for name, got := range scope {
+		if name == "task_id" && expected[name] == nil {
+			continue
+		}
+		if v, valid := got.(string); !valid || v == "" || expected[name] != v {
+			return false
+		}
+	}
+	return true
 }

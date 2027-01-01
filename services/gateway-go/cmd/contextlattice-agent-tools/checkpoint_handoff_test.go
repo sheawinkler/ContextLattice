@@ -51,6 +51,9 @@ func TestCheckpointHandoffFromNestedGitDirectory(t *testing.T) {
 			starts <- body
 		case "/v1/agents/sessions/" + sid:
 			response["session"] = session
+			if r.URL.Query().Get("view") == "checkpoint" {
+				response["checkpoint_scope"] = checkpointWriteScope(map[string]any{"branch": "main"}, head)
+			}
 		case "/memory/write":
 			response["id"] = "write-compact"
 			writes <- body
@@ -161,5 +164,59 @@ func TestCheckpointHandoffLocalScope(t *testing.T) {
 	next, id, err = checkpointNextAction(parsed, adapterOwnership(parsed))
 	if err != nil || next == "" || id != "" {
 		t.Fatal("non-Git action must have no revision")
+	}
+}
+
+func TestCheckpointHandoffRejectsUnconfirmedOwnership(t *testing.T) {
+	const branch = "release"
+	pin := strings.Repeat("f", 40)
+	want := checkpointWriteScope(map[string]any{"branch": "release", "cwd": "project/checkout", "repo": "demo/alpha"}, pin)
+	old := func(row map[string]any) map[string]any {
+		return map[string]any{"session": row, "rollup": map[string]any{"status": "active"}, "events": []any{}}
+	}
+	if !checkpointScopeMatches(old(map[string]any{"branch": branch, "metadata": map[string]any{"commit": pin}}), want) {
+		t.Fatal("legacy session check failed")
+	}
+	for i, row := range []map[string]any{
+		{"session": map[string]any{"id": "only-identity"}},
+		{"checkpoint_scope": nil},
+		{"checkpoint_scope": map[string]any{}},
+		{"checkpoint_scope": map[string]any{"version": "checkpoint_scope.v2"}},
+		{"checkpoint_scope": checkpointWriteScope(map[string]any{"branch": "other"}, pin)},
+		{"checkpoint_scope": checkpointWriteScope(map[string]any{"branch": branch}, strings.Repeat("d", 40))},
+		old(map[string]any{"cwd": "other/checkout"}),
+		old(map[string]any{"repo": "other/alpha"}),
+		old(map[string]any{"agent_state": map[string]any{"head_sha": strings.Repeat("0", 40)}}),
+	} {
+		if checkpointScopeMatches(row, want) {
+			t.Errorf("unexpected agreement at index %d", i)
+		}
+	}
+}
+
+func TestCheckpointHandoffBranchChangeDoesNotWrite(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CONTEXTLATTICE_GLOBAL_HOME", home)
+	t.Setenv("CONTEXTLATTICE_NATIVE_SESSION_ID", "")
+	root := frontierT9CLITestGit(t)
+	var reads, writes atomic.Int64
+	g := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Query().Get("view") != "checkpoint" {
+			writes.Add(1)
+			http.Error(w, "unexpected mutation", http.StatusConflict)
+			return
+		}
+		reads.Add(1)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "session": map[string]any{"project": "alpha", "id": "sess_active", "agent_id": "codex_demo", "status": "active"}, "checkpoint_scope": checkpointWriteScope(map[string]any{"branch": "different"}, "")})
+	}))
+	defer g.Close()
+	c := newCLI(io.Discard, io.Discard)
+	c.baseURL = g.URL
+	if err := c.run([]string{"contextlattice", "remember", "example", "--project", "alpha", "--agent", "codex", "--agent-id", "codex_demo", "--session-id", "sess_active", "--cwd", root, "--next-action", "Ask the owner."}); err == nil || !strings.Contains(err.Error(), "checkpoint scope") {
+		t.Fatalf("expected a scope conflict, got %v", err)
+	}
+	if reads.Load() != 1 || writes.Load() != 0 {
+		t.Fatalf("reads=%d mutations=%d", reads.Load(), writes.Load())
 	}
 }

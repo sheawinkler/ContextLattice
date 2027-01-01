@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+
+	"github.com/contextlattice/gateway-go/internal/calleridentity"
 )
 
 const (
@@ -2503,7 +2505,8 @@ func (s *server) agentsSessionItem(w http.ResponseWriter, r *http.Request, sessi
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
-	identity := r.URL.Query().Get("view") == "identity"
+	view := r.URL.Query().Get("view")
+	identity := view == "identity" || view == "checkpoint"
 	if identity {
 		w.Header().Set("Cache-Control", "private, no-store")
 	}
@@ -2521,7 +2524,11 @@ func (s *server) agentsSessionItem(w http.ResponseWriter, r *http.Request, sessi
 				row[key] = value
 			}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "session": row})
+		response := map[string]any{"ok": true, "session": row}
+		if view == "checkpoint" {
+			response["checkpoint_scope"] = calleridentity.CheckpointScope(session)
+		}
+		writeJSON(w, http.StatusOK, response)
 		return
 	}
 	rollup := buildAgentSessionRollup(session, events, time.Now().UTC())
