@@ -8,8 +8,8 @@
   <link rel="canonical" href="https://contextlattice.io/premium.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
   <link rel="stylesheet" href="styles-editorial.css?v=20260724c" />
-  <link rel="stylesheet" href="styles-pricing.css?v=20270101a" />
-  <script src="assets/plan-guide.js?v=20270101a" defer></script>
+  <link rel="stylesheet" href="styles-pricing.css?v=20270101b" />
+  <script src="assets/plan-guide.js?v=20270101b" defer></script>
 </head>
 <body class="pricing-page">
   <a class="skip-link" href="#main-content">Skip to pricing</a>
@@ -41,7 +41,7 @@
           for protected downloads, shared workspaces or advanced analytics.
         </p>
         <div class="pricing-release">
-          <p>Confirm availability before paying. Ask about a pilot by email or on GitHub. Keep private details out of public requests.</p>
+          <p>Build a pilot brief and try the handoff free. Confirm paid access by email or in a public GitHub request before subscribing.</p>
       <!-- BEGIN GENERATED COMMERCIAL TRUTH: premium-release -->
       <p class="muted-note">Current public release: <code>v5.2.0</code>. The CLI is the primary product interface; the dashboard is the account and visibility companion.</p>
       <!-- END GENERATED COMMERCIAL TRUTH: premium-release -->
@@ -75,6 +75,7 @@
             <small id="guide-detail"></small>
           </div>
           <a class="cta primary" id="guide-view" href="#plans">See plan details</a>
+          <button type="button" class="cta secondary" id="guide-pilot" aria-haspopup="dialog" hidden>Build a pilot brief</button>
           <a id="guide-email" href="mailto:hello@contextlattice.io" hidden>Draft a pilot request</a>
         </div>
         <div class="pricing-brief-grid">
@@ -108,8 +109,7 @@
           <h2 id="plans-title">Which plan fits your project?</h2>
         </div>
         <p>
-          Open a plan for the full feature list. The guide checks included seats
-          and features against monthly list prices. Confirm availability before starting a pilot.
+          Each paid plan has a pilot brief you can share with your team. Use it to check the sample workflow locally. Existing customers can use the billing links for their accounts.
         </p>
       </div>
       <div class="plan-stack">
@@ -121,6 +121,7 @@
               </div>
               <div class="plan-cell">
                 <p class="plan-price" data-seats="1" data-monthly="0" data-annual="0" data-features="cli_workflows local_go_rust_runtime durable_memory staged_retrieval agent_session_context dashboard_visibility frontier_verified_utility_ledger frontier_aggregate_signal">$0<small>Local-first core</small></p>
+                <p class="plan-terms"><strong>1 included seat</strong><small>No account required</small></p>
               </div>
               <div class="plan-cell">
                 <p class="plan-fit">Local-first core for individual builders and evaluation.</p>
@@ -156,6 +157,7 @@
               </div>
               <div class="plan-cell">
                 <p class="plan-price" data-seats="1" data-monthly="24" data-annual="240" data-features="cli_workflows local_go_rust_runtime durable_memory staged_retrieval agent_session_context dashboard_visibility premium_artifact_downloads premium_runtime_keys protected_runtime_operations frontier_delta_packet_automation frontier_verified_utility_ledger frontier_utility_analytics frontier_continuity_zero_automation frontier_aggregate_signal">$24<small>per month&nbsp; · &nbsp;$240 annually</small></p>
+                <p class="plan-terms"><strong>1 included seat</strong><small>Save $48 vs. 12 monthly payments</small></p>
               </div>
               <div class="plan-cell">
                 <p class="plan-fit">Paid single-operator access to hosted artifacts and protected runtime operations.</p>
@@ -168,6 +170,7 @@
               </div>
               <div class="plan-cell plan-action">
                 <p class="plan-count"><strong>14</strong> capabilities</p>
+                <a class="plan-draft" href="mailto:hello@contextlattice.io?subject=ContextLattice%20Starter%20pilot">Draft a pilot email for Starter</a>
                 <a class="plan-request" href="https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&amp;plan=Starter&amp;title=%5BPlan+request%5D+Starter" target="_blank" rel="noreferrer">Ask about Starter on GitHub (public)</a>
                 <a class="plan-cta" href="https://app.contextlattice.io/billing?plan=starter" target="_blank" rel="noreferrer">Starter billing</a>
               </div>
@@ -198,6 +201,7 @@
               </div>
               <div class="plan-cell">
                 <p class="plan-price" data-seats="5" data-monthly="99" data-annual="990" data-features="cli_workflows local_go_rust_runtime durable_memory staged_retrieval agent_session_context dashboard_visibility premium_artifact_downloads premium_runtime_keys shared_workspace_controls pro_analytics protected_runtime_operations frontier_delta_packet_automation frontier_shared_proof_timeline frontier_semantic_continuity_automation frontier_shared_objective_graph frontier_shared_decision_provenance frontier_verified_utility_ledger frontier_utility_analytics frontier_retrieval_receipt_governance frontier_causal_bridge_governance frontier_continuity_zero_automation frontier_aggregate_signal">$99<small>per month&nbsp; · &nbsp;$990 annually</small></p>
+                <p class="plan-terms"><strong>5 included seats</strong><small>Save $198 vs. 12 monthly payments</small></p>
               </div>
               <div class="plan-cell">
                 <p class="plan-fit">Shared workspace and analytics access for teams shipping agent workflows.</p>
@@ -210,6 +214,7 @@
               </div>
               <div class="plan-cell plan-action">
                 <p class="plan-count"><strong>22</strong> capabilities</p>
+                <a class="plan-draft" href="mailto:hello@contextlattice.io?subject=ContextLattice%20Team%20pilot">Draft a pilot email for Team</a>
                 <a class="plan-request" href="https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&amp;plan=Team&amp;title=%5BPlan+request%5D+Team" target="_blank" rel="noreferrer">Ask about Team on GitHub (public)</a>
                 <a class="plan-cta" href="https://app.contextlattice.io/billing?plan=team" target="_blank" rel="noreferrer">Team billing</a>
               </div>
@@ -248,6 +253,7 @@
               </div>
               <div class="plan-cell">
                 <p class="plan-price" data-seats="1" data-monthly="299" data-annual="2990" data-features="cli_workflows local_go_rust_runtime durable_memory staged_retrieval agent_session_context dashboard_visibility premium_artifact_downloads premium_runtime_keys pro_analytics protected_runtime_operations frontier_delta_packet_automation frontier_shared_proof_timeline frontier_semantic_continuity_automation frontier_shared_objective_graph frontier_verified_utility_ledger frontier_utility_analytics frontier_verified_efficiency_operations frontier_retrieval_receipt_governance frontier_causal_bridge_governance frontier_continuous_counterfactual_eval frontier_evidence_reputation_activation frontier_continuous_retrieval_regression frontier_adversarial_defense_operations frontier_policy_laboratory_automation frontier_agent_fit_governance frontier_portable_continuation_governance frontier_skill_evolution_governance frontier_continuity_zero_automation recall_response_component_canary_governance frontier_aggregate_signal frontier_private_aggregate_learning">$299<small>per month&nbsp; · &nbsp;$2990 annually</small></p>
+                <p class="plan-terms"><strong>1 included seat</strong><small>Save $598 vs. 12 monthly payments</small></p>
               </div>
               <div class="plan-cell">
                 <p class="plan-fit">Advanced operator lane for protected runtime operations and analytics.</p>
@@ -260,6 +266,7 @@
               </div>
               <div class="plan-cell plan-action">
                 <p class="plan-count"><strong>31</strong> capabilities</p>
+                <a class="plan-draft" href="mailto:hello@contextlattice.io?subject=ContextLattice%20Operator%20pilot">Draft a pilot email for Operator</a>
                 <a class="plan-request" href="https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&amp;plan=Operator&amp;title=%5BPlan+request%5D+Operator" target="_blank" rel="noreferrer">Ask about Operator on GitHub (public)</a>
                 <a class="plan-cta" href="https://app.contextlattice.io/billing?plan=operator" target="_blank" rel="noreferrer">Operator billing</a>
               </div>
@@ -307,6 +314,7 @@
               </div>
               <div class="plan-cell">
                 <p class="plan-price" data-seats="100" data-monthly="" data-annual="" data-features="cli_workflows local_go_rust_runtime durable_memory staged_retrieval agent_session_context dashboard_visibility premium_artifact_downloads premium_runtime_keys shared_workspace_controls pro_analytics protected_runtime_operations frontier_delta_packet_automation frontier_shared_proof_timeline frontier_semantic_continuity_automation frontier_shared_objective_graph frontier_shared_decision_provenance frontier_verified_utility_ledger frontier_utility_analytics frontier_verified_efficiency_operations scim_token_management frontier_retrieval_receipt_governance frontier_causal_bridge_governance frontier_continuous_counterfactual_eval frontier_evidence_reputation_activation frontier_continuous_retrieval_regression frontier_adversarial_defense_operations frontier_policy_laboratory_automation frontier_agent_fit_governance frontier_portable_continuation_governance frontier_skill_evolution_governance frontier_continuity_zero_automation recall_response_component_canary_governance frontier_aggregate_signal frontier_private_aggregate_learning">Custom<small>Configured with sales</small></p>
+                <p class="plan-terms"><strong>100 included seats</strong><small>Confirm scope with sales</small></p>
               </div>
               <div class="plan-cell">
                 <p class="plan-fit">Custom-priced enterprise access with workspace controls and SCIM token management.</p>
@@ -319,6 +327,7 @@
               </div>
               <div class="plan-cell plan-action">
                 <p class="plan-count"><strong>34</strong> capabilities</p>
+                <a class="plan-draft" href="mailto:hello@contextlattice.io?subject=ContextLattice%20Enterprise%20pilot">Draft a pilot email for Enterprise</a>
                 <a class="plan-request" href="https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&amp;plan=Enterprise&amp;title=%5BPlan+request%5D+Enterprise" target="_blank" rel="noreferrer">Ask about Enterprise on GitHub (public)</a>
                 <a class="plan-cta" href="mailto:hello@contextlattice.io?subject=ContextLattice%20Enterprise" target="_blank" rel="noreferrer">Discuss Enterprise</a>
               </div>
@@ -729,6 +738,51 @@
       </details>
     </section>
 
+    <dialog id="pilot" aria-labelledby="pilot-title" aria-describedby="pilot-scope">
+      <div class="pilot-sheet">
+        <div class="pilot-heading">
+          <div>
+            <p class="section-index">Local evaluation</p>
+            <h2 id="pilot-title" tabindex="-1">Pilot brief</h2>
+          </div>
+          <button type="button" id="pilot-close">Close</button>
+        </div>
+        <p id="pilot-scope">Try the handoff free. Check paid access with the team before you buy. Nothing is sent from this page.</p>
+        <div class="pilot-fields">
+          <label for="pilot-count">People in the workspace
+            <input type="number" min="1" step="1" inputmode="numeric" id="pilot-count" required />
+          </label>
+          <label for="pilot-term" id="pilot-term-label">Billing preference
+            <select id="pilot-term">
+              <option value="monthly">Monthly</option>
+              <option value="annual">Annual</option>
+            </select>
+          </label>
+        </div>
+        <p id="pilot-price" role="status" aria-atomic="true"></p>
+        <div class="pilot-steps">
+          <h3>What to test</h3>
+          <ol>
+            <li>Save the sample decision in a fresh project.</li>
+            <li>Ask about it from a second terminal. Check the answer and its source.</li>
+            <li>Repeat in an empty project. The first project’s decision should stay out.</li>
+          </ol>
+          <a href="index.html#first-handoff" target="_blank" rel="noreferrer">See the two commands in a new tab</a>
+        </div>
+        <div class="pilot-options">
+          <button type="button" id="pilot-download">Download brief (.md)</button>
+          <button type="button" id="pilot-copy">Copy brief</button>
+          <a id="pilot-inquiry" href="mailto:hello@contextlattice.io">Draft an email</a>
+        </div>
+        <p id="pilot-status" role="status"></p>
+        <details id="pilot-preview">
+          <summary>Review the brief</summary>
+          <textarea rows="10" readonly spellcheck="false" aria-label="Pilot brief text" id="pilot-text"></textarea>
+        </details>
+        <p class="pilot-privacy">The email draft includes the plan, billing preference and seat count. Review it before sending. Keep project data and payment details private.</p>
+      </div>
+    </dialog>
+
     <section class="payment-frame" aria-labelledby="payment-title">
       <div>
         <p class="section-index">03 / Pilot requests</p>
@@ -753,7 +807,7 @@
     <nav aria-label="Footer">
       <a href="installation.html">Install</a>
       <a href="contact.html">Contact</a>
-      <a href="https://app.contextlattice.io/downloads">Downloads</a>
+      <a href="app.html#account">Account access</a>
     </nav>
   </footer>
 </body>

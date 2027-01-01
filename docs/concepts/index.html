@@ -24,7 +24,7 @@
       <a href="/docs/" aria-current="page">Docs</a>
       <a href="/premium.html">Pricing</a>
       <a href="/updates.html">Updates</a>
-      <a href="https://app.contextlattice.io/console">Dashboard</a>
+      <a href="/app.html">Dashboard</a>
       <a href="https://github.com/sheawinkler/ContextLattice" target="_blank" rel="noreferrer">GitHub</a>
     </nav>
   </header>
@@ -90,7 +90,7 @@
 <h2 id="evidence-and-provenance">Evidence and provenance<a class="heading-anchor" href="#evidence-and-provenance" aria-label="Link to Evidence and provenance">#</a></h2>
 <p>High-value records carry enough context to be checked later: source identity, project, topic, file or artifact, timestamps, and the command or observation that produced the conclusion. Memory without provenance should be treated as a lead, not a confirmed fact.</p>
 <h2 id="outcomes-and-corrections">Outcomes and corrections<a class="heading-anchor" href="#outcomes-and-corrections" aria-label="Link to Outcomes and corrections">#</a></h2>
-<p><code>contextlattice finish</code> reports whether the task succeeded, required repair, or failed. <code>contextlattice correct</code> labels retrieved context as useful, wrong, stale, or superseded. These signals close the loop without pretending that model confidence is ground truth.</p>
+<p><code>contextlattice finish</code> closes a session. Use <code>--success</code> only when the first attempt passed. Use <code>--repair</code> after a fix or <code>--failure</code> if the task failed. When the result is unknown, use <code>--no-outcome</code>. <code>contextlattice correct</code> labels retrieved context as useful, wrong, stale, or superseded. These signals close the loop without pretending that model confidence is ground truth.</p>
 <h2 id="local-first-storage-posture">Local-first storage posture<a class="heading-anchor" href="#local-first-storage-posture" aria-label="Link to Local-first storage posture">#</a></h2>
 <p>The public local-lite core uses topic rollups and Qdrant. Full and operator stacks can add more sources behind the same agent-facing contract. Storage selection does not change the basic rule: preserve the durable record, keep retrieval scoped, and expose degraded sources rather than manufacturing certainty.</p>
 <h2 id="next">Next<a class="heading-anchor" href="#next" aria-label="Link to Next">#</a></h2>

@@ -24,7 +24,7 @@
       <a href="/docs/" aria-current="page">Docs</a>
       <a href="/premium.html">Pricing</a>
       <a href="/updates.html">Updates</a>
-      <a href="https://app.contextlattice.io/console">Dashboard</a>
+      <a href="/app.html">Dashboard</a>
       <a href="https://github.com/sheawinkler/ContextLattice" target="_blank" rel="noreferrer">GitHub</a>
     </nav>
   </header>
@@ -104,7 +104,7 @@ contextlattice_adopt integrate \
 contextlattice remember &quot;repository inspected; no edits yet&quot; --project my-project --pretty
 contextlattice resume --project my-project --pretty
 contextlattice finish &quot;inspection completed&quot; --project my-project --success --pretty</code></pre></div>
-<p>The first command retrieves a compact proof-carrying packet. <code>remember</code> persists a high-signal checkpoint, <code>resume</code> reconstructs bounded task state, and <code>finish</code> records the verified outcome.</p>
+<p>The first command retrieves a compact proof-carrying packet. <code>remember</code> persists a high-signal checkpoint, <code>resume</code> reconstructs bounded task state, and <code>finish</code> closes the session. Use <code>--success</code> only when the first attempt passed. Use <code>--repair</code> after a fix or <code>--failure</code> if the task failed. When the result is unknown, use <code>--no-outcome</code>.</p>
 <h2 id="alternative-distribution-paths">Alternative distribution paths<a class="heading-anchor" href="#alternative-distribution-paths" aria-label="Link to Alternative distribution paths">#</a></h2>
 <ul class="doc-list"><li>Homebrew: <code>brew tap sheawinkler/contextlattice &amp;&amp; brew install --cask contextlattice</code></li><li>macOS, Windows, and Linux bootstrap artifacts: use the assets attached to the <a href="https://github.com/sheawinkler/ContextLattice/releases/latest" target="_blank" rel="noreferrer">latest public release</a>.</li><li>Container-only hosted experiments: follow the public deployment guidance in the repository.</li></ul>
 <p>After any bootstrap path, return to the verification and first-lifecycle sections above.</p>
