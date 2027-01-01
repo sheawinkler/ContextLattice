@@ -72,7 +72,7 @@ func TestNativeCallerPendingOutcomeCannotCrossActorOrSession(t *testing.T) {
 }
 
 func TestNativeCallerDefaultDoesNotInventHarnessOrModel(t *testing.T) {
-	for _, key := range []string{"CONTEXTLATTICE_AGENT", "CONTEXTLATTICE_AGENT_ID", "MEMMCP_AGENT_ID", "CONTEXTLATTICE_MODEL", "CONTEXTLATTICE_AGENT_MODEL"} {
+	for _, key := range []string{"CONTEXTLATTICE_AGENT", "CONTEXTLATTICE_AGENT_ID", "MEMMCP_AGENT_ID", "CONTEXTLATTICE_MODEL", "CONTEXTLATTICE_AGENT_MODEL", "CONTEXTLATTICE_HARNESS", "CODEX_THREAD_ID"} {
 		t.Setenv(key, "")
 	}
 	caller := resolveNativeCaller(parsedArgs{}, map[string]any{"codex": map[string]any{"agent_id": "codex", "model": "unused"}})
