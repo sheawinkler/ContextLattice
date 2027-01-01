@@ -900,19 +900,26 @@ func stabilizeAgentPacketTransportAccounting(packet map[string]any) (map[string]
 		return packet, false
 	}
 	seen := map[int]struct{}{}
-	highestCandidate := candidate.Tokens
+	compact := false
 
 	for pass := 0; pass < maxAgentPacketAccountingSearchPasses; pass++ {
 		if _, repeated := seen[candidate.Tokens]; repeated {
-			highestCandidate++
-			candidate.Tokens = highestCandidate
+			// An integer ratio and a decimal ratio can alternate forever
+			// because they tokenize differently. Compact only the explanatory
+			// prose and recount the entire wire packet, including that change.
+			// Neither the numeric receipt nor the agent's evidence is optional.
+			if compact {
+				return packet, false
+			}
+			compact = true
+			clear(seen)
 		}
 		seen[candidate.Tokens] = struct{}{}
-		if candidate.Tokens > highestCandidate {
-			highestCandidate = candidate.Tokens
-		}
 
 		applyAgentPacketTransportAccounting(packet, candidate, target, hard)
+		if compact {
+			anyMap(packet["token_impact"])["measurement_limit"] = "Serialized JSON tokens. Telemetry excludes prompt and response text."
+		}
 		packet = attachAgentPacketFormatContract(packet)
 		stabilizePayloadFormatContractJSONBytes(packet)
 		observed := contextPackCountAnyTokens(packet)
