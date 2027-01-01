@@ -101,25 +101,20 @@ func frontierT9UniqueCLIStrings(values ...string) []string {
 
 func frontierT9CLIGitIdentity(cwd, repositoryOverride, branchOverride, commitOverride string) (string, []string, string, string, error) {
 	repository := frontierT9CLISafeRepositoryIdentity(repositoryOverride)
-	origin := frontierT9CLISafeRepositoryIdentity(frontierT9GitValue(cwd, "config", "--get", "remote.origin.url"))
-	top := frontierT9GitValue(cwd, "rev-parse", "--show-toplevel")
-	common := frontierT9GitValue(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	aliases := frontierT9UniqueCLIStrings(origin, frontierT9RepositoryBasename(top), frontierT9RepositoryBasename(common))
+	// A directory name alone can match another owner's repository on
+	// earlier gateways. Send only the selected identity when we have one.
 	if repository == "" {
-		if origin != "" {
-			repository = origin
-		} else if len(aliases) > 0 {
-			repository = aliases[0]
-		}
+		repository = frontierT9CLISafeRepositoryIdentity(frontierT9GitValue(cwd, "config", "--get", "remote.origin.url"))
 	}
+	aliases := []string{}
 	if repository == "" {
-		return "", nil, "", "", errors.New("repository identity unavailable; use --repo")
-	}
-	filteredAliases := []string{}
-	for _, alias := range aliases {
-		if !strings.EqualFold(alias, repository) {
-			filteredAliases = append(filteredAliases, alias)
+		top := frontierT9GitValue(cwd, "rev-parse", "--show-toplevel")
+		common := frontierT9GitValue(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		local := frontierT9UniqueCLIStrings(frontierT9RepositoryBasename(top), frontierT9RepositoryBasename(common))
+		if len(local) == 0 {
+			return "", nil, "", "", errors.New("repository identity unavailable; use --repo")
 		}
+		repository, aliases = local[0], local[1:]
 	}
 	branch := strings.TrimSpace(branchOverride)
 	if branch == "" {
@@ -132,7 +127,7 @@ func frontierT9CLIGitIdentity(cwd, repositoryOverride, branchOverride, commitOve
 	if commit == "" {
 		return "", nil, "", "", errors.New("commit identity unavailable; use --commit")
 	}
-	return repository, filteredAliases, branch, commit, nil
+	return repository, aliases, branch, commit, nil
 }
 
 func frontierT9CLIProject(parsed parsedArgs, repository string) string {

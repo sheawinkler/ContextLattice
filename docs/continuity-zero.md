@@ -18,7 +18,7 @@ contextlattice continuity-zero --project harbor --output "$HOME/harbor-handoff.j
 
 `remember` writes the note and records a checkpoint on a matching session. With no session selected, it can start one for the stated goal. Set `CONTEXTLATTICE_AUTO_SESSION_DISABLED=1` to prevent automatic creation. To choose a session, run `contextlattice session start "Review the harbor manifest." --project harbor` once and pass its returned `--session-id` to both commands. Keep the caller identity consistent. Use `--file` to give independent notes distinct names. The default checkpoint file is updated in place.
 
-Use the same `--project` in both commands or set `CONTEXTLATTICE_PROJECT`. Without either, the note defaults to the `contextlattice` project and the export derives a project from Git. A repository without a remote uses its directory name. Check the project and session explicitly if names repeat.
+Use the same `--project` in both commands or set `CONTEXTLATTICE_PROJECT`. Without either, the note defaults to the `contextlattice` project and the export derives a project from Git. An explicit `--repo` or a detected Git origin is sent without extra directory aliases. Use the full `owner/repo` for a remote. If you previously identified a renamed checkout by its directory alone, check that session before starting a new one. Without a remote, only local names are available. Check the project and session explicitly if names repeat.
 
 Keep the owner-only export outside version control. A successful file write alone says nothing about the decision. Read the exported file and confirm `decision` is `ready`, the selected session and Git revision match, the checkpoint is present and the next step is what you wrote. Review any risks. Check local edits separately.
 
