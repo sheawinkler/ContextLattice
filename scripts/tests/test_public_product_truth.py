@@ -825,6 +825,7 @@ class PublicProductTruthTests(unittest.TestCase):
         site = ROOT / "docs/public_overview"
         home = (site / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="app.html#review"', home)
+        self.assertIn('href="app.html#search"', home)
         page = (site / "app.html").read_text(encoding="utf-8")
         self.assertIn('id="review"', page)
         self.assertIn('http-equiv="Content-Security-Policy"', page)
@@ -838,6 +839,10 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertIn('id="fallback"', page)
         self.assertIn('href="#start"', page)
         self.assertIn('id="paste" spellcheck="false"', page)
+        self.assertIn('id="note-files" accept=".md,text/markdown" multiple', page)
+        self.assertIn('id="note-query"', page)
+        self.assertIn('src="assets/note-finder.js?v=', page)
+        self.assertTrue((site / "assets/note-finder.js").is_file())
 
     def test_dashboard_navigation_has_a_local_option_before_sign_in(self) -> None:
         site = ROOT / "docs/public_overview"
