@@ -469,11 +469,19 @@ func finalizeAgentPacketCore(packet map[string]any) map[string]any {
 	tokenBudget := anyMap(packet["token_budget"])
 	target := clampInt(anyToInt(tokenBudget["target_tokens"], defaultAgentPacketTargetTokens), 512, defaultAgentPacketHardTokens)
 	hard := clampInt(anyToInt(tokenBudget["hard_limit_tokens"], defaultAgentPacketHardTokens), target, defaultAgentPacketHardTokens)
+	var previous tokenCountResult
 	for pass := 0; pass < 12; pass++ {
 		packet = shrinkAgentPacketToHardLimit(packet, hard)
 		packet = attachAgentPacketFormatContract(packet)
 		count := contextPackCountAnyTokens(packet)
 		applyAgentPacketTransportAccounting(packet, count, target, hard)
+		// Once accounting repeats within budget, further identical passes
+		// add no information. The final wire packet is still recounted after
+		// its identity and format metadata have been attached.
+		if count.TokenizerExact && count.Tokens <= hard && count == previous {
+			break
+		}
+		previous = count
 	}
 	packet = shrinkAgentPacketToHardLimit(packet, hard)
 	return attachAgentPacketFormatContract(packet)
