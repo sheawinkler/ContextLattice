@@ -6,12 +6,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'" />
   <meta name="referrer" content="no-referrer" />
   <title>Review a handoff | ContextLattice Dashboard</title>
-  <meta name="description" content="Search selected Markdown files or compare saved ContextLattice handoffs in your browser. Check the sources and prepare a cited brief." />
+  <meta name="description" content="Write or paste a decision, search Markdown files and compare revisions in your browser. Check the sources and prepare a cited brief." />
   <link rel="canonical" href="https://contextlattice.io/app.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
-  <link rel="stylesheet" href="assets/handoff-review.css?v=20270101e" />
-  <script defer src="assets/note-finder.js?v=20270101e"></script>
-  <script defer src="assets/handoff-review.js?v=20270101e"></script>
+  <link rel="stylesheet" href="assets/handoff-review.css?v=20270101f" />
+  <script defer src="assets/note-finder.js?v=20270101f"></script>
+  <script defer src="assets/handoff-review.js?v=20270101f"></script>
 </head>
 <body>
   <a class="skip" href="#review">Skip to review</a>
@@ -36,9 +36,9 @@
       <div class="heading">
         <div>
           <h1 id="title">Review a handoff</h1>
-          <div class="review-intro">
+          <div class="review-intro" id="write">
             <p id="fallback">Search needs JavaScript. Read the example below or <a href="#start">follow the local setup steps</a>.</p>
-            <p id="introduction" aria-hidden="true">Find a decision in your notes or compare what two agents saw. Your files stay in this tab.</p>
+            <p id="introduction" aria-hidden="true">Write a note, search files or compare two handoffs. Your notes stay in this tab.</p>
           </div>
         </div>
         <div id="search" class="review-actions">
@@ -123,7 +123,7 @@
             </div>
           </aside>
         </div>
-        <p class="privacy">The viewer processes files here, without uploading them. Clear files or leave this page to reset. The viewer can’t authenticate a file or refresh its sources.</p>
+        <p class="privacy">Notes stay in this tab until you clear the review, replace it or leave. Save any text you need first. The viewer can’t authenticate a file or refresh its sources.</p>
       </div>
       <p id="feedback" class="sr" role="status"></p>
     </section>
@@ -148,7 +148,7 @@
 
     <details class="notes-start" id="notes">
       <summary>Review local Markdown notes</summary>
-      <p>Choose <strong>Search notes</strong> to search selected Markdown files in this tab. Use a date, topic or exact reference. Check all excerpts before sharing, especially if two sources disagree.</p>
+      <p>Choose <strong>Search notes</strong> to enter text or select Markdown files. Use a date, topic or exact reference. After your first search, choose <strong>Edit and compare</strong> to see a correction beside the original. Check all excerpts before sharing.</p>
       <button type="button" class="primary" id="find-here" disabled>Search notes</button>
       <p>If your CLI has <code>contextlattice notes --help</code>, choose files in your current directory. Use the <a href="https://github.com/sheawinkler/ContextLattice/blob/main/docs/local-note-review.md">two-note example</a> or replace the paths and question below. Use only notes suitable for the intended reader.</p>
       <!-- note-commands -->
@@ -195,10 +195,27 @@
       <h2 id="find-title">Search your notes</h2>
       <button type="button" data-close>Close</button>
     </div>
-    <p id="find-help">Find matching paragraphs on this device. There’s no upload. Choose only notes you’re comfortable viewing here.</p>
+    <div id="discard-prompt" role="group" aria-labelledby="discard-title" hidden>
+      <p id="discard-title">Discard your changes to Decision.md?</p>
+      <div class="draft-actions">
+        <button type="button" id="keep-note">Keep editing</button>
+        <button type="button" id="discard-note">Discard edits</button>
+      </div>
+    </div>
+    <p id="find-help">Search by word, date or ID. No uploads.</p>
     <form id="find-form" autocomplete="off" novalidate>
       <label for="note-query">Question or keywords</label>
       <input id="note-query" type="text" placeholder="Try parcel 1048" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" translate="no" required />
+      <details id="note-editor">
+        <summary>Write or paste a note<span id="draft-state"></span></summary>
+        <label for="note-text">Decision.md</label>
+        <textarea id="note-text" rows="3" autocorrect="off" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no" aria-describedby="draft-help draft-size" placeholder="Hold parcel 1048 until the next inspection."></textarea>
+        <div class="draft-actions">
+          <span id="draft-size"></span>
+          <button type="button" id="save-note" disabled>Save Decision.md</button>
+        </div>
+        <p id="draft-help">Save includes the full note, even text skipped by search.</p>
+      </details>
       <div class="note-controls">
         <label class="file-picker" for="note-files">
           <span id="picker-label">Choose .md files</span>
@@ -206,7 +223,7 @@
         </label>
         <button type="button" id="note-sample">Try sample notes</button>
       </div>
-      <p id="limits">Up to 32 files · 256 KiB each · 2 MiB total</p>
+      <p id="limits">32 files · 256 KiB each · 2 MiB total</p>
       <p id="selection-count" role="status"></p>
       <ul id="file-list" aria-label="Selected files" translate="no"></ul>
       <details id="project-label">

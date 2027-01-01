@@ -197,6 +197,58 @@ async function auditLocalSearch(page, prefix, failures) {
   await page.keyboard.press("Escape");
 }
 
+async function auditWrittenNote(page, prefix, failures) {
+  const field = (id) => page.locator("#" + id);
+  const first = "Release parcel 1048.";
+  const correction = "Hold parcel 1048 until Thursday.";
+  const note = "# Harbor\n\n" + correction + "\n\n<!-- Excluded paragraph -->";
+  const search = async () => {
+    await field("ask").click();
+    await field("finder").waitFor({ state: "hidden", timeout: 4000 });
+  };
+  await field("find").click();
+  await page.locator("#note-editor summary").click();
+  await field("note-query").fill("parcel 1048");
+  await field("note-text").fill(first);
+  await page.keyboard.press("Escape");
+  await field("keep-note").waitFor({ timeout: 2500 });
+  await page.keyboard.press("Escape");
+  if (await field("note-text").inputValue() !== first || !(await field("note-text").isVisible())) {
+    failures.push(`${prefix}: a close request discarded the unsaved note`);
+    return;
+  }
+  await search();
+  await field("revise").click();
+  if (await field("note-text").inputValue() !== first || await field("note-query").isEditable()) {
+    failures.push(`${prefix}: editing should retain the note and lock the question`);
+  }
+  await field("note-text").fill(note);
+  const [download] = await Promise.all([page.waitForEvent("download"), field("save-note").click()]);
+  const bytes = [];
+  for await (const chunk of await download.createReadStream()) bytes.push(chunk);
+  await download.delete();
+  if (download.suggestedFilename() !== "Decision.md" || !Buffer.concat(bytes).equals(Buffer.from(note))) {
+    failures.push(`${prefix}: the Markdown download must preserve every byte`);
+  }
+  await search();
+  const excerpts = await field("evidence").innerText();
+  if (!excerpts.includes(first) || !excerpts.includes(correction) ||
+      await page.locator(".original[data-outcome=written]").count() !== 2) {
+    failures.push(`${prefix}: correctly label both typed revisions`);
+  }
+  await field("preview").click();
+  const brief = await field("brief").inputValue();
+  if (brief.includes(first) || brief.includes("Excluded paragraph") || !brief.includes(correction) ||
+      !brief.includes(createHash("sha256").update(note).digest("hex")) || !brief.includes("Decision.md:3")) {
+    failures.push(`${prefix}: incorrect passage or digest in the current brief`);
+  }
+  await page.keyboard.press("Escape");
+  await field("reset").click();
+  await field("find").click();
+  if (await field("note-text").inputValue()) failures.push(`${prefix}: clear retained private text`);
+  await page.keyboard.press("Escape");
+}
+
 // Hold the interactive reader so we check the document a slow connection
 // actually displays. The offline edition has inline scripts, so open that
 // copy with scripts disabled instead.
@@ -310,6 +362,7 @@ async function auditHandoffReview(page, prefix, failures) {
     }
     await auditSelectedNotes(page, prefix, failures);
     await auditLocalSearch(page, prefix, failures);
+    await auditWrittenNote(page, prefix, failures);
     if (requests.length) failures.push(`${prefix}: unexpected network request during local review`);
   } finally {
     page.off("request", recordRequest);
