@@ -6,6 +6,29 @@ Start in a directory that contains the notes you want to review. Choose
 files whose names and contents are suitable for your terminal and any
 agent receiving its output.
 
+## Try a correction in your browser
+
+1. Open [Write a note](https://contextlattice.io/app.html#write). In the
+   offline app choose **Search notes** and **Write or paste a note**.
+2. Enter `Release parcel 1048 after inspection.` in the note. Search for
+   `parcel 1048` and choose **Find excerpts**. The result cites
+   `Decision.md:1` and identifies the note as entered in the tab.
+3. Choose **Edit and compare**. Change the sentence to
+   `Hold parcel 1048 for a second inspection.` and choose **Compare notes**.
+   Review both versions. **Preview brief** includes the current passage only.
+4. Save what you need before clearing or leaving. **Save Decision.md** in
+   the editor downloads the full text as UTF-8 with LF line endings, including
+   any material skipped by search. Keep each revision in a separate folder
+   with the same file name to compare it later. **Save review JSON** preserves
+   the selected excerpts and their references. It cannot restore the full note.
+
+The browser keeps your note in this tab. It counts as one of the 32 files
+and uses the name `Decision.md`. You can include other Markdown files with
+different names. Use the same project, file names and question when comparing
+revisions. A reopened review starts unchecked. Use **Check original file**
+to compare a saved copy’s digest and cited lines. A match confirms which
+text you saved. It cannot establish who wrote it.
+
 ## Try a conflicting decision
 
 Suppose `Decisions.md` contains the following text.
