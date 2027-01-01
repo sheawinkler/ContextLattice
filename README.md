@@ -84,7 +84,7 @@ Requirements: macOS, Linux, or Windows through WSL2; a Compose v2-compatible con
 ```zsh
 git clone https://github.com/sheawinkler/ContextLattice.git
 cd ContextLattice
-cp .env.example .env
+test -e .env || cp .env.example .env
 gmake quickstart
 ```
 
@@ -135,22 +135,19 @@ for Codex, Claude Code, Prime Agent, Mercury, or Hermes Ultra. Python Hermes can
 instead [select ContextLattice as its memory provider](integrations/hermes-memory-provider/README.md).
 Neither path installs the agent itself.
 
-Run integration from the repository that should use ContextLattice:
+Open the target repository. Replace `project-atlas` with the project name used
+for memory and `codex` with an installed profile. Start with a dry run. Review
+the listed files before applying changes. Then check the same project.
 
 ```zsh
 cd /path/to/your/project
-
-contextlattice_adopt integrate \
-  --repo . \
-  --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid \
-  --pretty
-
-contextlattice_adopt integrate \
-  --repo . \
-  --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid \
-  --check \
-  --pretty
+contextlattice_adopt integrate --repo . --agents codex --project project-atlas --dry-run --pretty
+contextlattice_adopt integrate --repo . --agents codex --project project-atlas --pretty
+contextlattice_adopt integrate --repo . --agents codex --project project-atlas --check --pretty
 ```
+
+[See the profile list and shared files](docs/agent-hooks.md). Older binaries
+may replace other profiles in a shared file. Review existing entries first.
 
 The integration command writes bounded managed blocks while preserving existing instruction text. It does **not** install Codex, Claude Code, OpenCode, Hermes, OMP, Mercury, Pi, Droid, or another third-party agent harness.
 
