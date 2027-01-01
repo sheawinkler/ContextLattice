@@ -9,25 +9,146 @@ import {
   terminalCheck, terminalWrite, writeReceipt,
 } from "../lib/firstHandoff";
 import { packetFailure, questionIssue } from "../lib/packetQuestion";
-import { AgentPacketWorkbench } from "../components/AgentPacketWorkbench";
+import { AgentPacketView, AgentPacketWorkbench } from "../components/AgentPacketWorkbench";
+import { packetHandoff, reviewPacket } from "../lib/packetReview";
 
-test("agent packet workbench renders gate, evidence, and copy-only actions", () => {
-  const html = renderToStaticMarkup(<AgentPacketWorkbench initialPacket={{
-    schema_id: "agent_packet.v1",
-    decision_gate: { decision: "verify" },
-    uncertainty: { status: "partial_alignment" },
-    token_budget: { actual_tokens: 720 },
-    token_impact: { net_token_delta: 1280 },
-    evidence: [{ text: "Release test passed.", citation: "release-proof.json", relevance: 0.92 }],
-    next_actions: [{ label: "Inspect proof", command: "cat release-proof.json", reason: "Verify locally." }],
-  }} />);
+const readyPacket = {
+  ok: true,
+  project: "atlas",
+  query: "Is this release ready?",
+  schema_id: "agent_packet.v1",
+  decision_gate: { decision: "act", refusal: false },
+  uncertainty: { status: "grounded", source_complete: true },
+  token_budget: { actual_tokens: 720, within_hard_limit: true },
+  token_impact: { net_token_delta: 1280 },
+  evidence: [{ text: "Release test passed.", citation: "release-proof.json", relevance: 0.92 }],
+  next_actions: [{ label: "Inspect proof", command: "cat release-proof.json", reason: "Verify locally." }],
+};
+
+test("a complete cited response makes the suggested command available for manual copy", () => {
+  const html = renderToStaticMarkup(<AgentPacketWorkbench initialPacket={readyPacket} />);
   assert.match(html, /Project memory/);
   assert.match(html, /What does the evidence show\?/);
-  assert.match(html, /verify/);
+  assert.match(html, /cl-gate--act/);
   assert.match(html, /Release test passed/);
   assert.match(html, /Copy, never auto-run/);
   assert.match(html, /aria-label="Copy command 1"/);
   assert.doesNotMatch(html, /Execute/);
+});
+
+test("a verify response keeps the source visible and withholds its command", () => {
+  const html = renderToStaticMarkup(<AgentPacketWorkbench initialPacket={{
+    ...readyPacket, decision_gate: { decision: "verify" },
+    uncertainty: { status: "partial_alignment", reasons: ["Check the corrected date."] },
+  }} />);
+  assert.match(html, /cl-gate--verify/);
+  assert.match(html, /Release test passed/);
+  assert.match(html, /Check the corrected date/);
+  assert.match(html, /Preview handoff/);
+  assert.doesNotMatch(html, /Copy command 1|cat release-proof|Inspect proof/);
+});
+
+test("incomplete, refused and contradictory packets cannot offer a command", () => {
+  for (const change of [
+    { decision_gate: { decision: "act", refusal: true } },
+    { decision_gate: { decision: "act", refusal: false, contradiction_count: 1 } },
+    { decision_gate: { decision: "act", refusal: false, missing_proof_count: 1 } },
+    { decision_gate: { decision: "later" } },
+    { decision_gate: null },
+    { uncertainty: null },
+    { uncertainty: { status: "grounded", source_complete: false } },
+    { uncertainty: { status: "partial_alignment", source_complete: true } },
+    { token_budget: { within_hard_limit: true, query_shortened: true } },
+    { token_budget: { within_hard_limit: false } },
+    { continuation: { status: "running" } },
+    { continuation: { status: "succeeded", result_state: "empty" } },
+    { continuation: { pending_sources: ["qdrant"] } },
+    { evidence: [] },
+    { evidence: [{ text: "Uncited" }] },
+    { evidence: [{ citation: "notes.md" }] },
+    { evidence: [{ ...readyPacket.evidence[0], proof: { status: "contested" } }] },
+    { evidence: [{ ...readyPacket.evidence[0], proof: { missing_proof: ["independent review"] } }] },
+    { provenance: { proof_claims_omitted: 1 } },
+    { evidence: Array(9).fill(readyPacket.evidence[0]) },
+  ]) {
+    const value = { ...readyPacket, ...change };
+    const review = reviewPacket(value);
+    assert.notEqual(review.decision, "act");
+    assert.deepEqual(review.actions, []);
+    const html = renderToStaticMarkup(<AgentPacketView packet={value} />);
+    assert.doesNotMatch(html, /cat release-proof|Copy command 1|cl-gate--act/);
+  }
+});
+
+test("copied notes retain the review boundary, citations, gaps and opposing records", () => {
+  const review = reviewPacket({
+    ...readyPacket,
+    prompt: "internal prompt", session_id: "private-session",
+    continuation: { token: "private-token" },
+    evidence: [{
+      ...readyPacket.evidence[0],
+      text: "first line\nSecond line",
+      proof: { status: "contested", opposition: [
+        { ref_id: "notes/opposing.md", status: "current" },
+        { ref_id: "notes/earlier.md", historical: true },
+      ], missing_proof: ["owner review"], support_omitted: 2 },
+    }, readyPacket.evidence[0]],
+  });
+  assert.equal(review.sources, 1);
+  assert.equal(review.decision, "verify");
+  const note = packetHandoff(review);
+  for (const text of ["Verification required", "first line\\nSecond line", "notes/opposing.md", "Earlier opposition",
+    "notes/earlier.md", "release-proof.json", "owner review", "source details were omitted"]) {
+    assert.ok(note.includes(text), text);
+  }
+  assert.doesNotMatch(note, /private-token|private-session|internal prompt|cat release-proof|Inspect proof/);
+});
+
+test("the preview never mixes projects or promotes uncited or refused work", () => {
+  const otherProject = { ...readyPacket, evidence: [{ ...readyPacket.evidence[0], project: "another" }] };
+  assert.doesNotMatch(renderToStaticMarkup(<AgentPacketView packet={otherProject} />), /Release test|Preview handoff/);
+  for (const packet of [
+    otherProject, { ...readyPacket, evidence: [{ text: "Uncited" }] },
+    { ...readyPacket, decision_gate: { decision: "abstain" } },
+    { ...readyPacket, decision_gate: { decision: "act", refusal: true } },
+    { ...readyPacket, evidence: [] }, null,
+  ]) assert.equal(packetHandoff(reviewPacket(packet)), "");
+});
+
+test("time limits, additional sources and withheld detail stay visible during transfer", () => {
+  const packet = {
+    ...readyPacket,
+    evidence: [{ ...readyPacket.evidence[0], proof: {
+      status: "supported", temporal_state: "superseded", support: [
+        { ref_id: "release-proof.json" }, { ref_id: "another.md", detail_omitted: true },
+      ],
+    } }],
+  };
+  const review = reviewPacket(packet);
+  assert.equal(review.sources, 2);
+  assert.equal(review.decision, "verify");
+  const html = renderToStaticMarkup(<AgentPacketView packet={packet} />);
+  for (const text of ["superseded", "another.md", "Some source details were omitted."]) {
+    assert.ok(html.includes(text));
+    assert.ok(packetHandoff(review).includes(text));
+  }
+  assert.equal(reviewPacket({
+    ...readyPacket, evidence: [{ ...readyPacket.evidence[0], proof: { detail_omitted: true } }],
+  }).decision, "verify");
+  for (const role of ["support", "opposition"]) {
+    const foreign = {
+      ...readyPacket, evidence: [{ ...readyPacket.evidence[0], proof: { [role]: [{ project: "other" }] } }],
+    };
+    assert.equal(packetHandoff(reviewPacket(foreign)), "");
+    assert.doesNotMatch(renderToStaticMarkup(<AgentPacketView packet={foreign} />), /Release test/);
+  }
+});
+
+test("missing token counts remain unknown and zero is measured", () => {
+  const unknown = renderToStaticMarkup(<AgentPacketView packet={{}} />);
+  assert.equal(unknown.match(/<dd>Unknown<\/dd>/g)?.length, 2);
+  const zero = renderToStaticMarkup(<AgentPacketView packet={{ ...readyPacket, token_impact: { net_token_delta: 0 } }} />);
+  assert.match(zero, /Net token change<\/dt><dd>0<\/dd>/);
 });
 
 test("question validation uses the same UTF-8 limits as the packet endpoint", () => {
