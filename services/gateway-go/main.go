@@ -8785,8 +8785,8 @@ func main() {
 	if terminal.err != nil && !errors.Is(terminal.err, context.Canceled) {
 		log.Printf("gateway-go startup terminated: %v", terminal.err)
 	}
-	log.Printf("gateway-go shutdown complete")
 	if serveErr != nil {
 		log.Fatal(serveErr)
 	}
+	log.Printf("gateway-go shutdown complete")
 }
