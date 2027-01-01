@@ -4,6 +4,7 @@
   const guide = document.getElementById("plan-guide");
   if (!guide) return;
   const need = guide.querySelector("#guide-need");
+  const purpose = guide.querySelector("#need-help");
   const seats = guide.querySelector("#guide-seats");
   const match = guide.querySelector("#guide-match");
   const price = guide.querySelector("#guide-price");
@@ -15,6 +16,13 @@
     style: "currency", currency: "USD", maximumFractionDigits: 2, minimumFractionDigits: 0,
   });
 
+  const overview = document.querySelector(".price-overview");
+  const workload = guide.querySelector("#guide-workload");
+  const capacityNote = guide.querySelector("#guide-capacity");
+  const estimates = [
+    ["projects", "guide-projects"], ["keys", "guide-keys"], ["writeBytes", "guide-bytes"],
+  ].map(([key, id]) => ({ key, input: guide.querySelector("#" + id) }));
+
   const cards = [...document.querySelectorAll(".plan-card")];
   const plans = cards.map((card) => {
     const data = card.querySelector(".plan-price")?.dataset;
@@ -22,12 +30,18 @@
     const custom = data.monthly === "" && data.annual === "";
     const capacity = Number(data.seats);
     if (!Number.isSafeInteger(capacity) || capacity < 1) return null;
+    const limits = {};
+    for (const { key } of estimates) {
+      if (data[key] === "") limits[key] = null;
+      else if (Number.isSafeInteger(Number(data[key])) && Number(data[key]) > 0) limits[key] = Number(data[key]);
+      else return null;
+    }
     if (!custom && [data.monthly, data.annual].some((value) =>
       value === "" || !Number.isFinite(Number(value)) || Number(value) < 0)) return null;
     return {
       id: card.id,
       name: card.querySelector(".plan-title").textContent.trim(),
-      capacity,
+      capacity, limits,
       features: new Set(data.features.split(" ")),
       monthly: custom ? Infinity : Number(data.monthly),
       annual: custom ? Infinity : Number(data.annual),
@@ -40,6 +54,7 @@
   const canPreview = typeof pilot?.showModal === "function";
   const guidePilot = guide.querySelector("#guide-pilot");
   let recommended = null;
+  let edited = false;
 
   const period = document.getElementById("plan-period");
   const summary = document.getElementById("period-summary");
@@ -51,6 +66,7 @@
 
   function showPrices() {
     const annual = interval === "annual";
+    if (overview) overview.dataset.period = interval;
     for (const button of period.querySelectorAll("button")) {
       button.setAttribute("aria-pressed", String(button.value === interval));
     }
@@ -88,9 +104,34 @@
     }
   }
 
+  function describeLimits(plan) {
+    const format = (value) => value === null ? "no plan cap" : value.toLocaleString("en-US");
+    const { projects, keys, writeBytes } = plan.limits;
+    return "Projects · " + format(projects) + " / Active API keys · " + format(keys) +
+      " / Bytes per write · " + format(writeBytes);
+  }
+
+  function explainFit(plan, requirements, alternatives) {
+    const reasons = {
+      projects: "projects", keys: "active API keys", writeBytes: "bytes per write",
+    };
+    const lower = alternatives[alternatives.indexOf(plan) - 1];
+    const exceeded = lower && requirements.find(([key, amount]) =>
+      lower.limits[key] !== null && amount > lower.limits[key]);
+    const why = exceeded
+      ? lower.name + " allows " + lower.limits[exceeded[0]].toLocaleString("en-US") +
+        " " + reasons[exceeded[0]] + ". " : "";
+    const uncapped = requirements.some(([key]) => plan.limits[key] === null);
+    return why + (uncapped
+      ? "Confirm service limits for usage without a plan cap."
+      : plan.name + " covers the hosted estimates you entered.");
+  }
+
   function initPilot() {
     const title = pilot.querySelector("#pilot-title");
     const people = pilot.querySelector("#pilot-count");
+    const scope = pilot.querySelector("#pilot-scope");
+    const instructions = scope.textContent;
     const term = pilot.querySelector("#pilot-term");
     const terms = pilot.querySelector("#pilot-term-label");
     const quote = pilot.querySelector("#pilot-price");
@@ -138,10 +179,14 @@
         "# " + subject,
         "",
         size + " · " + price + " · " + capacity,
+        describeLimits(selected),
+        ...(custom ? ["Confirm seat and API key counts in your quote."] : []),
         "Check availability before paying. Prices are in USD. A pilot request creates no order.",
         "Plan details: https://contextlattice.io/premium.html" + (annual && !custom ? "?interval=annual" : "") + "#" + selected.id,
         "",
         "## Local evaluation",
+        "",
+        "For a quick trial, write a sample note at https://contextlattice.io/app.html#write and compare a correction.",
         "",
         "Install the free CLI and start the local gateway. See https://contextlattice.io/installation.html",
         "Use an empty sample project in both terminals. If either project below already exists, replace it with a fresh name.",
@@ -180,6 +225,9 @@
     function open(plan, count) {
       if (!plan || !plan.monthly) return;
       selected = plan;
+      scope.textContent = (!edited || plan === recommended ? "" : (recommended
+        ? "You selected " + plan.name + " separately. The guide suggests " + recommended.name + ". "
+        : "This brief uses the selected plan. Check the guide before choosing it. ")) + instructions;
       title.textContent = plan.name + " pilot brief";
       people.max = String(plan.capacity);
       people.value = String(count);
@@ -239,10 +287,30 @@
 
   function update() {
     const count = seats.valueAsNumber;
+    purpose.textContent = need.selectedOptions[0].dataset.purpose;
     const valid = Number.isSafeInteger(count) && count >= 1;
-    const plan = valid && plans.find((option) =>
+    // Workload figures stay in this page. Only the published plan limits
+    // belong in the brief. Empty inputs leave local use available.
+    const requirements = [];
+    let invalid = false;
+    for (const { key, input } of estimates) {
+      const value = input.value.trim();
+      const amount = Number(value.replaceAll(",", ""));
+      const ok = !value || (/^(?:[0-9]+|[1-9][0-9]{0,2}(?:,[0-9]{3})+)$/.test(value)
+        && Number.isSafeInteger(amount) && amount > 0);
+      input.setAttribute("aria-invalid", String(!ok));
+      if (!ok) invalid = true;
+      if (value) requirements.push([key, amount]);
+    }
+    workload.querySelector("summary").textContent = invalid ? "Check hosted estimates" :
+      requirements.length ? "Hosted limits · " + requirements.length + " set" : "Check hosted limits";
+    seats.setAttribute("aria-invalid", String(!valid));
+    const alternatives = plans.filter((option) =>
       option.capacity >= count && option.features.has(need.value)
-      && (count === 1 || option.features.has("shared_workspace_controls")));
+      && (count === 1 || option.features.has("shared_workspace_controls"))
+      && (!requirements.length || option.monthly > 0));
+    const plan = valid && !invalid && alternatives.find((option) => requirements.every(([key, amount]) =>
+      option.limits[key] === null || amount <= option.limits[key]));
     recommended = plan || null;
     if (guidePilot) guidePilot.hidden = !canPreview || !plan?.monthly;
     email.hidden = true;
@@ -250,6 +318,12 @@
     view.href = "#plans";
     view.textContent = "Compare all plans";
     price.textContent = "";
+    capacityNote.textContent = "";
+    if (invalid) {
+      match.textContent = "Check the estimates";
+      detail.textContent = "Enter positive whole numbers or leave the hosted limits blank.";
+      return;
+    }
     if (!valid) {
       match.textContent = "Check the seat count";
       detail.textContent = "Enter a whole number of people, starting at 1.";
@@ -257,7 +331,7 @@
     }
     if (!plan) {
       match.textContent = "Check capacity with us";
-      detail.textContent = "No listed plan covers this combination of seats and features. Ask about a custom arrangement.";
+      detail.textContent = "No listed plan covers all the selected requirements. Ask about a custom arrangement.";
     } else {
       match.textContent = plan.name;
       view.href = "#" + plan.id;
@@ -268,9 +342,12 @@
         detail.textContent = "Start locally with one seat. No account required.";
         return;
       }
+      if (requirements.length) {
+        capacityNote.textContent = explainFit(plan, requirements, alternatives);
+      }
       if (plan.monthly === Infinity) {
         price.textContent = "Custom pricing";
-        detail.textContent = capacity + " Contact us to confirm the scope and price.";
+        detail.textContent = capacity + " Confirm the seats, keys and price in your quote.";
       } else {
         price.textContent = money.format(plan.monthly) + " monthly or " + money.format(plan.annual) + " annually";
         const difference = Math.round((plan.monthly * 12 - plan.annual) * 100) / 100;
@@ -283,7 +360,7 @@
     const body = [
       "Can you confirm availability and pricing for a pilot?",
       "The workspace would have " + count + (count === 1 ? " person." : " people."),
-      "We are interested in " + need.selectedOptions[0].textContent + ".",
+      "We are interested in " + purpose.textContent + ".",
       ...(plan && Number.isFinite(plan.monthly) ? ["Billing preference: " + (interval === "annual" ? "Annual" : "Monthly")] : []),
     ].join("\r\n");
     email.href = mailbox + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
@@ -292,7 +369,15 @@
   }
 
   if (canPreview && guidePilot) initPilot();
-  guide.addEventListener("input", update);
+  guide.addEventListener("input", () => {
+    edited = true;
+    update();
+  });
+  guide.querySelector("#clear-workload").addEventListener("click", () => {
+    for (const { input } of estimates) input.value = "";
+    update();
+    workload.querySelector("summary").focus();
+  });
   for (const button of period.querySelectorAll("button")) {
     button.addEventListener("click", () => chooseInterval(button.value));
   }

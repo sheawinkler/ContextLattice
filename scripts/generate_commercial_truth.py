@@ -652,6 +652,42 @@ def feature_labels(contract: dict[str, Any]) -> dict[str, str]:
     return labels
 
 
+def render_price_overview(contract: dict[str, Any]) -> str:
+    rows = [
+        '<table class="price-overview" aria-label="Plan prices in US dollars">',
+        '  <thead><tr><th scope="col">Plan</th><th scope="col">Seats</th>'
+        '<th scope="col">Monthly</th><th scope="col">Annual</th></tr></thead>',
+        "  <tbody>",
+    ]
+    for plan in contract["plans"]:
+        label = html.escape(plan["buyer_label"])
+        anchor = html.escape(plan["id"], quote=True)
+        pricing = plan["pricing"]
+        fees = ["Quote" if pricing["custom"] else f"${pricing[key]:,}" for key in ("monthly_usd", "annual_usd")]
+        rows.extend([
+            "    <tr>",
+            f'      <th scope="row"><a href="#plan-{anchor}">{label}</a></th>',
+            f'      <td>{plan["limits"]["included_seats"]}</td>',
+            f'      <td>{fees[0]}</td><td>{fees[1]}</td>',
+            "    </tr>",
+        ])
+    rows.extend(["  </tbody>", "</table>"])
+    return "\n".join(rows)
+
+
+def render_plan_limits(plan: dict[str, Any]) -> str:
+    if not plan["paid"]:
+        return '    <p class="plan-limits">Local use on your machine. No hosted workspace required.</p>'
+    limits = plan["limits"]
+    rows = ['    <dl class="plan-limits">']
+    for label, key in (("Projects", "max_projects"), ("Active API keys", "max_api_keys"), ("Bytes per write", "max_write_bytes")):
+        value = limits[key]
+        limit = "No plan cap" if value is None else f"{value:,}"
+        rows.append(f"      <div><dt>{label}</dt><dd>{limit}</dd></div>")
+    rows.append("    </dl>")
+    return "\n".join(rows)
+
+
 def render_plan_price(plan: dict[str, Any]) -> str:
     if plan["pricing"]["custom"]:
         return "Custom<small>Configured with sales</small>"
@@ -671,7 +707,7 @@ def render_plan_terms(plan: dict[str, Any]) -> str:
     if not plan["paid"]:
         extra = "No account required"
     elif pricing["custom"]:
-        extra = "Confirm scope with sales"
+        extra = "Confirm seats and key limits in your quote"
     else:
         savings = round(12 * pricing["monthly_usd"] - pricing["annual_usd"], 2)
         extra = f"Save ${savings:g} vs. 12 monthly payments" if savings > 0 else "Annual billing available"
@@ -706,6 +742,9 @@ def plan_guide_attributes(plan: dict[str, Any]) -> str:
     pricing = plan["pricing"]
     values = {
         "seats": plan["limits"]["included_seats"],
+        "projects": plan["limits"]["max_projects"],
+        "keys": plan["limits"]["max_api_keys"],
+        "write-bytes": plan["limits"]["max_write_bytes"],
         "monthly": pricing["monthly_usd"],
         "annual": pricing["annual_usd"],
         "features": " ".join(plan["feature_ids"]),
@@ -746,9 +785,9 @@ def render_plan_rows(contract: dict[str, Any]) -> str:
                 if plan["pricing"]["custom"]
                 else "https://app.contextlattice.io/billing?" + urlencode({"plan": plan["id"]})
             )
-            action_label = "Discuss Enterprise" if plan["pricing"]["custom"] else f"{plan['buyer_label']} billing"
+            action_label = "Discuss Enterprise" if plan["pricing"]["custom"] else f"{plan['buyer_label']} billing for existing accounts"
             action_attrs = ' target="_blank" rel="noreferrer"'
-            highlight_label = "Paid lane highlights"
+            highlight_label = "Included features"
         else:
             action_href = "installation.html"
             action_label = "Install Free"
@@ -767,17 +806,17 @@ def render_plan_rows(contract: dict[str, Any]) -> str:
                 "  </div>",
                 '  <div class="plan-cell">',
                 f'    <p class="plan-fit">{html.escape(plan["description"])}</p>',
+                render_plan_limits(plan),
                 f'    <ul class="plan-highlights" aria-label="{highlight_label}">',
                 highlights,
                 "    </ul>",
                 "  </div>",
                 '  <div class="plan-cell plan-action">',
-                f'    <p class="plan-count"><strong>{len(feature_ids):02d}</strong> capabilities</p>',
                 *([render_pilot_link(plan), render_plan_request(plan)] if plan["paid"] else []),
                 f'    <a class="plan-cta" href="{action_href}"{action_attrs}>{html.escape(action_label)}</a>',
                 "  </div>",
                 '  <details class="plan-entitlements">',
-                "    <summary>Complete capability set</summary>",
+                f"    <summary>All {len(feature_ids)} capabilities</summary>",
                 "    <ul>",
                 entitlements,
                 "    </ul>",
@@ -837,7 +876,7 @@ def update_premium(text: str, contract: dict[str, Any]) -> str:
     version = contract["product"]["version"]
     intro = marker_block(
         "premium-release",
-        f'<p class="muted-note">Current public release: <code>v{version}</code>. The CLI is the primary product interface; the dashboard is the account and visibility companion.</p>',
+        f'<p class="muted-note">Current public release: <code>v{version}</code>. Confirm paid availability separately. Use the CLI for local memory and the dashboard for your account.</p>',
         indent="      ",
     )
     text = replace_or_bootstrap(
@@ -849,6 +888,14 @@ def update_premium(text: str, contract: dict[str, Any]) -> str:
             r'      <p class="muted-note">Hosted target surface: <code>app\.contextlattice\.io</code></p>',
             block,
             "premium release intro",
+        ),
+    )
+
+    overview = marker_block("premium-overview", render_price_overview(contract), indent="        ")
+    text = replace_or_bootstrap(
+        text, "premium-overview", overview,
+        lambda value, block: insert_after_pattern(
+            value, r'        <h1 id="pricing-title">.*?</h1>', block, "price overview",
         ),
     )
 
