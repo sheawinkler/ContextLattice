@@ -136,9 +136,35 @@ async function auditPlanGuide(page, prefix, failures) {
     });
     if (clipped) failures.push(`${prefix}: selected plan option is clipped for ${capability}`);
   }
+  const pilot = page.locator("#pilot");
+  const period = page.locator("#plan-period");
+  const toggle = period.locator("button[value=annual]");
+  const teamPrice = page.locator("#plan-team .plan-price");
+  await toggle.click();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await period.waitFor();
+  const annualTotal = await teamPrice.getAttribute("data-annual");
+  const selected = new URL(await page.locator("#plan-team .plan-cta").getAttribute("href"));
+  if (new URL(page.url()).searchParams.get("interval") !== "annual" ||
+      await toggle.getAttribute("aria-pressed") !== "true" ||
+      !(await teamPrice.innerText()).startsWith("$" + annualTotal) ||
+      selected.searchParams.get("interval") !== "annual") {
+    failures.push(`${prefix}: the annual selection did not reach the price and account link`);
+  }
+  await page.locator("#plan-team .plan-draft").click();
+  if (await pilot.locator("#pilot-term").inputValue() !== "annual" ||
+      !(await pilot.locator("#pilot-text").inputValue()).includes("premium.html?interval=annual#plan-team")) {
+    failures.push(`${prefix}: annual pricing reverted when building the pilot`);
+  }
+  await pilot.locator("#pilot-term").selectOption("monthly");
+  await pilot.locator("#pilot-close").click();
+  if (new URL(page.url()).searchParams.has("interval") ||
+      await toggle.getAttribute("aria-pressed") !== "false" ||
+      (await page.locator("#plan-team .plan-cta").getAttribute("href")).includes("interval=")) {
+    failures.push(`${prefix}: changing the pilot back to monthly left a stale annual selection`);
+  }
   await need.selectOption("shared_workspace_controls");
   await seats.fill("4");
-  const pilot = page.locator("#pilot");
   const open = page.locator("#guide-pilot");
   await open.focus();
   await page.keyboard.press("Enter");
