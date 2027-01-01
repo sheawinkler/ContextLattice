@@ -383,3 +383,119 @@ func TestNamedDecisionGatewayTerminalResult(t *testing.T) {
 		}
 	}
 }
+
+func TestNamedDecisionDetailsTravelTogether(t *testing.T) {
+	row := func(n, text string) map[string]any {
+		return map[string]any{"version": json.Number(n), "value": text}
+	}
+	for _, tc := range []struct {
+		name    string
+		details any
+		want    bool
+	}{
+		{"both sides of exception", []any{row("2", "Keep original labels."), row("4", "Never print names.")}, true},
+		{"exact byte limit", []any{row("4", strings.Repeat("é", 299))}, true},
+		{"one byte over", []any{row("4", strings.Repeat("é", 299)+"!")}, false},
+		{"trailing control", []any{row("2", "first"), row("4", "unless\nblocked")}, false},
+		{"empty detail", []any{row("4", "  ")}, false},
+		{"empty array", []any{}, false},
+		{"bad type", []any{row("2", "first"), nil}, false},
+		{"not a list", row("4", "condition"), false},
+		{"repeated version", []any{row("2", "first"), row("2", "second")}, false},
+		{"reversed", []any{row("4", "first"), row("2", "second")}, false},
+		{"current as detail", []any{row("3", "second")}, false},
+		{"future", []any{row("6", "unseen")}, false},
+		{"unknown field", []any{map[string]any{"value": "visible", "version": json.Number("4"), "only_if": "hidden"}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := map[string]any{}
+			d := map[string]any{"state": "active", "current": row("3", "π"), "details": tc.details}
+			attachNamedDecisionText(out, d, 5)
+			if _, ok := out["recorded_value"]; ok {
+				t.Fatal("bare rule in qualified response")
+			}
+			group := asMap(out["qualified_guidance"])
+			if tc.want {
+				if group["value"] != "π" || !reflect.DeepEqual(group["details"], tc.details) {
+					t.Fatal("lost or changed qualification")
+				}
+			} else if len(out) != 0 {
+				t.Fatal("partial rule")
+			}
+		})
+	}
+}
+
+func TestNamedDecisionQualifiedPacketRetainsAllGuards(t *testing.T) {
+	const detail = "Only after both reviewers confirm."
+	var expand atomic.Bool
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			namedSession(t, w, r, "")
+			return
+		}
+		if r.URL.Path != "/memory/claims/query" {
+			t.Error("unexpected route")
+			w.WriteHeader(404)
+			return
+		}
+		receipt := namedFixtureReceipt()
+		condition := detail
+		if expand.Load() {
+			condition = strings.Repeat(">", 450)
+		}
+		asMap(receipt["decision"])["details"] = []any{map[string]any{"version": 3, "value": condition}}
+		_ = json.NewEncoder(w).Encode(receipt)
+	}))
+	defer api.Close()
+	namedFixtureEnv(t, api.URL)
+	pin := &namedDecisionPin{"alpha", "release/review", "approval", "preview", "owner", "host"}
+	run := func(budget int, refused, waiting bool) (map[string]any, int) {
+		t.Helper()
+		var dst bytes.Buffer
+		c := newCLI(&dst, io.Discard)
+		token := ""
+		if waiting {
+			token = "still-pending"
+		}
+		packet := map[string]any{"ok": true, "schema_id": agentPacketContractID, "topic_path": pin.topic, "project": pin.project,
+			"session_id":    "s-fresh",
+			"continuation":  map[string]any{"status": "succeeded", "result_state": "ready", "pending_sources": []any{}, "token": token},
+			"decision_gate": map[string]any{"refusal": refused, "decision": "verify"}}
+		if err := c.emitNamedDecision(packet, pin, "s-fresh", true, budget, false); err != nil {
+			t.Fatal(err)
+		}
+		var result map[string]any
+		if json.Unmarshal(dst.Bytes(), &result) != nil {
+			t.Fatal("bad JSON")
+		}
+		base := result
+		if result["schema_id"] == "cli_scoped_recall.v1" {
+			base = asMap(result["context"])
+		}
+		if !reflect.DeepEqual(base, packet) {
+			t.Fatal("changed the source packet")
+		}
+		if budget > 0 && dst.Len() > budget {
+			t.Fatal("wire budget exceeded")
+		}
+		return asMap(result["named_decision"]), dst.Len()
+	}
+	got, n := run(0, false, false)
+	group := asMap(got["qualified_guidance"])
+	parts, ok := group["details"].([]any)
+	if got["recorded_value"] != nil || got["status"] != "needs_source_check" || group["value"] != "Ask before publishing." || !ok || len(parts) != 1 || asMap(parts[0])["value"] != detail {
+		t.Fatal("missing complete decision")
+	}
+	absent := func(d map[string]any, _ int) {
+		t.Helper()
+		if d["qualified_guidance"] != nil || d["recorded_value"] != nil {
+			t.Fatal("decision text must be withheld")
+		}
+	}
+	absent(run(n-80, false, false))
+	absent(run(0, true, false))
+	absent(run(0, false, true))
+	expand.Store(true)
+	absent(run(0, false, false))
+}
