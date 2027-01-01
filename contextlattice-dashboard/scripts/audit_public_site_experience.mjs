@@ -56,6 +56,9 @@ function routeName(route) {
 async function auditHandoff(page, prefix, failures) {
   const trial = page.locator('.hero-actions a[href="#handoff"]');
   const controls = page.locator('#handoff input[type="radio"]');
+  if (await page.locator('#handoff a[href="app.html#review"]').count() !== 1) {
+    failures.push(`${prefix}: the handoff example is missing its review link`);
+  }
   if (await trial.count() !== 1 || await controls.count() !== 3) {
     failures.push(`${prefix}: missing handoff preview or history controls`);
     return;
@@ -99,6 +102,64 @@ async function auditHandoff(page, prefix, failures) {
     || !commands[0].includes("--file notes/archive.md") || !commands[1].startsWith("contextlattice context ")
     || !commands.every((line) => line.includes("--project handoff-demo"))) {
     failures.push(`${prefix}: the handoff commands must write and recall the same demo note`);
+  }
+}
+
+async function auditHandoffReview(page, prefix, failures) {
+  const field = (id) => page.locator("#" + id);
+  if (!(await field("workbench").isVisible())) {
+    failures.push(`${prefix}: the handoff example did not load`);
+    return;
+  }
+  const requests = [];
+  const recordRequest = (request) => requests.push(request.method());
+  page.on("request", recordRequest);
+  try {
+    for (const [mode, verdict] of [
+      ["conflict", "Resolve the conflict"], ["empty", "Insufficient evidence"], ["change", "Verify first"],
+    ]) {
+      await page.locator(`[data-demo="${mode}"]`).click();
+      if (await field("verdict").textContent() !== verdict ||
+          await field("preview").isDisabled() !== (mode === "empty")) {
+        failures.push(`${prefix}: incorrect review state for ${mode}`);
+      }
+    }
+    const paste = async (button, project, text) => {
+      await field(button).click();
+      await field("paste").fill(JSON.stringify({
+        schema_id: "agent_packet.v1", ok: true, project, query: "What changed?",
+        decision_gate: { decision: "verify", refusal: false },
+        uncertainty: { status: "partial_alignment", source_complete: true },
+        evidence: [{ citation: "notes/archive.md", text }],
+      }));
+      await field("read").click();
+    };
+    await paste("open", "sample", "Current review");
+    await paste("compare", "other-project", "Unrelated decision");
+    if (!(await field("import-error").isVisible())) {
+      failures.push(`${prefix}: comparison must stay within one project`);
+      return;
+    }
+    await page.keyboard.press("Escape");
+    await paste("compare", "sample", "Prior review");
+    if (!(await field("delta").textContent()).includes("1 difference") ||
+        !(await field("evidence").textContent()).includes("Prior review")) {
+      failures.push(`${prefix}: missing the changed excerpt`);
+    }
+    await field("preview").click();
+    const brief = await field("brief").inputValue();
+    if (!brief.includes("notes/archive.md") || !brief.includes("Current review") || brief.includes("Prior review")) {
+      failures.push(`${prefix}: expected only the cited current excerpt in the brief`);
+    }
+    await page.keyboard.press("Escape");
+    await field("reset").click();
+    if (await field("brief").inputValue() || await field("paste").inputValue() ||
+        (await field("evidence").textContent()).includes("Current review")) {
+      failures.push(`${prefix}: Clear files retained review text`);
+    }
+    if (requests.length) failures.push(`${prefix}: unexpected network request during local review`);
+  } finally {
+    page.off("request", recordRequest);
   }
 }
 
@@ -453,6 +514,7 @@ async function audit() {
         }
 
         if (route === "/") await auditHandoff(page, prefix, failures);
+        if (route === "/app.html") await auditHandoffReview(page, prefix, failures);
         if (route === "/premium.html") await auditPlanGuide(page, prefix, failures);
         captures.push({
           route,
