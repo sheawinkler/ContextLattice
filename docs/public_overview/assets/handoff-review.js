@@ -17,7 +17,7 @@
   const fail = (message) => { throw new Error(message); };
   const reasonForMismatch = "This handoff names another project in its sources. Check the project and export it again.";
   const sizeError = "Choose a compact handoff up to 256 KiB.";
-  const malformed = "Open the complete JSON from contextlattice context. This viewer needs an agent_packet.v1 handoff.";
+  const malformed = "Open the complete JSON from contextlattice context or contextlattice notes ask.";
   const exportError = "Brief unavailable. Check the project, question and source citations, then open a fresh handoff.";
   const compareError = "Use an earlier handoff with the same project, topic and question.";
   const earlierLabel = "Earlier";
@@ -148,8 +148,117 @@
     };
   }
 
+  const wrongNote = "Use the complete JSON from contextlattice notes ask. A plan lists files and has no excerpts.";
+  const wrongPair = "Choose two notes reviews with the same project, question and selected paths.";
+  const fingerprint = (s) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
+  const bounded = (s, max) => text(s) && s === s.trim() && new TextEncoder().encode(s).length <= max &&
+    !/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(s);
+  const between = (n, low, high) => count(n) !== null && n >= low && n <= high;
+
+  // Notes are direct quotes from selected files. A saved review carries
+  // neither a gateway decision nor a trustworthy claim of verification.
+  function readNoteReview(p) {
+    if (p.mode !== "ask" || !bounded(p.project, 80) || !bounded(p.query, 512) ||
+        !/^[\p{L}\p{Nd}][\p{L}\p{Nd}_.-]*$/u.test(p.project) || /[\t\n]/.test(p.query) ||
+        !fingerprint(p.selection_sha256) || !fingerprint(p.snapshot_sha256) ||
+        !bounded(p.observed_at, 32) || !Number.isFinite(Date.parse(p.observed_at)) ||
+        !between(p.source_count, 1, 32) || !between(p.bytes_read, 0, 2097152) ||
+        !between(p.passages, 0, 8192) || !between(p.omitted_passages, 0, 8192 - p.passages) ||
+        !between(p.query_terms, 1, 512) || !between(p.matched_passages, 0, p.passages) ||
+        !Array.isArray(p.evidence) || p.evidence.length > Math.min(p.matched_passages, 8) ||
+        p.omitted_matches !== p.matched_passages - p.evidence.length ||
+        p.result !== (p.evidence.length ? "review" : p.matched_passages ? "budget_too_small" : "no_match")) {
+      fail(wrongNote);
+    }
+    const revisions = new Map(), locations = new Set();
+    const rows = p.evidence.map((e) => {
+      if (!record(e) || !bounded(e.file, 220) || !/\.md$/i.test(e.file) || /[:\\\n\t]/.test(e.file) ||
+          e.file.split("/").some((name) => !name || name.startsWith(".") || name !== name.trim()) ||
+          !fingerprint(e.sha256) || (revisions.has(e.file) && revisions.get(e.file) !== e.sha256) ||
+          !between(e.line_start, 1, 262144) || !between(e.line_end, e.line_start, 262144) ||
+          !between(e.matched_terms, 1, p.query_terms) || !bounded(e.text, 2048) ||
+          e.text.split("\n").length !== e.line_end - e.line_start + 1 ||
+          (e.heading !== undefined && (!bounded(e.heading, 180) || e.heading.includes("\n")))) fail(wrongNote);
+      const citation = e.file + ":" + e.line_start + (e.line_end > e.line_start ? "-" + e.line_end : "");
+      if (e.citation !== citation || locations.has(citation)) fail(wrongNote);
+      revisions.set(e.file, e.sha256);
+      locations.add(citation);
+      return {
+        file: e.file, digest: e.sha256, from: e.line_start, to: e.line_end, citation, excerpt: e.text,
+        heading: e.heading, matched: e.matched_terms, terms: p.query_terms, opposed: [], gaps: [],
+      };
+    });
+    if (revisions.size > p.source_count) fail(wrongNote);
+    const reasons = [];
+    if (p.result === "no_match") reasons.push("Try an exact identifier or the words used in the notes.");
+    if (p.result === "budget_too_small") reasons.push("Increase --max-bytes or select fewer files. No complete excerpt fit.");
+    if (rows.length) reasons.push("These are matching passages. Check the originals for more context and any corrections.");
+    if (p.omitted_matches) reasons.push(p.omitted_matches === 1 ? "One more match is outside this view." :
+      p.omitted_matches + " more matches are outside this view.");
+    if (p.omitted_passages) reasons.push("The reader skipped " + p.omitted_passages +
+      (p.omitted_passages === 1 ? " block." : " blocks.") + " Use notes plan to see why.");
+    return {
+      selection: p.selection_sha256, snapshot: p.snapshot_sha256, project: p.project, query: p.query,
+      sources: p.source_count, rows, citations: revisions.size, reasons, warnings: [],
+      verdict: rows.length ? "Check the originals" : p.matched_passages ? "No excerpt fit" : "No matching passage",
+      canShare: Boolean(rows.length), severity: rows.length ? "verify" : "stop",
+      coverage: p.source_count + (p.source_count === 1 ? " file selected" : " files selected"),
+      reviewNotes: [
+        "Observed · " + p.observed_at, "Bytes read · " + p.bytes_read, "Passages searched · " + p.passages,
+        "Selection SHA-256 · " + p.selection_sha256, "Snapshot SHA-256 · " + p.snapshot_sha256,
+      ],
+    };
+  }
+
+  function compareNotes(current, earlier) {
+    if (current.selection !== earlier.selection || current.project !== earlier.project ||
+        current.query !== earlier.query || current.sources !== earlier.sources) fail(wrongPair);
+    for (const now of current.rows) {
+      for (const old of earlier.rows) {
+        if (now.file !== old.file) continue;
+        if ((current.snapshot === earlier.snapshot && now.digest !== old.digest) ||
+            (now.digest === old.digest && now.citation === old.citation && now.excerpt !== old.excerpt)) fail(wrongNote);
+      }
+    }
+    const remaining = new Set(earlier.rows);
+    const pairs = current.rows.map((row) => ({ row }));
+    // Match intact quotes before considering a line number. Adding a
+    // paragraph at the top of a file can move every citation below it.
+    const attach = (pair, previous) => {
+      remaining.delete(previous);
+      const { row } = pair;
+      pair.previous = previous;
+      pair.label = row.excerpt !== previous.excerpt ? "Excerpt changed" :
+        row.heading !== previous.heading ? "Heading changed" :
+        row.citation !== previous.citation ? "Lines moved" :
+        row.digest !== previous.digest ? "File changed" : "Unchanged";
+    };
+    for (const same of [
+      (a, b) => a.excerpt === b.excerpt && a.heading === b.heading && a.citation === b.citation,
+      (a, b) => a.excerpt === b.excerpt && a.heading === b.heading,
+      (a, b) => a.excerpt === b.excerpt,
+      (a, b) => a.citation === b.citation,
+    ]) {
+      for (const pair of pairs) {
+        if (pair.previous) continue;
+        const old = [...remaining].find((r) => r.file === pair.row.file && same(r, pair.row));
+        if (old) attach(pair, old);
+      }
+    }
+    for (const pair of pairs) {
+      if (pair.previous) continue;
+      const fromFile = (r) => r.file === pair.row.file;
+      const old = [...remaining].filter(fromFile);
+      if (old.length === 1 && pairs.filter((p) => !p.previous && fromFile(p.row)).length === 1) attach(pair, old[0]);
+      else pair.label = "New in view";
+    }
+    for (const old of remaining) pairs.push({ previous: old, label: "Earlier only" });
+    return pairs;
+  }
+
   function compare(current, earlier) {
     if (!earlier) return current.rows.map((row) => ({ row }));
+    if (current.selection || earlier.selection) return compareNotes(current, earlier);
     if (earlier.project !== current.project || earlier.query !== current.query ||
       earlier.topic !== current.topic || current.shortened || earlier.shortened) fail(compareError);
     // One source can contribute several excerpts. Pair exact rows first
@@ -175,7 +284,90 @@
     return pairs;
   }
 
+  const checkMessages = {
+    unchecked: "Original not checked.",
+    checking: "Checking the selected file…",
+    matched: "File digest and cited lines match. Confirm the context in the original.",
+    modified: "Different file revision. Check the selection or run notes ask again.",
+    changed: "The file digest matches, but the quoted lines differ. Request a fresh review.",
+    unreadable: "Could not check the file. Choose the original UTF-8 Markdown file up to 256 KiB.",
+  };
+  const canPreview = (current) => current.canShare &&
+    !current.rows.some((row) => row.check && !["matched", "unchecked"].includes(row.check));
+
+  function updatePreview(current) {
+    const allowed = canPreview(current);
+    byId("preview").disabled = !allowed;
+    byId("export-note").textContent = allowed ? "Check the current excerpts before saving or copying." :
+      !current.canShare ? exportError : "Check the original file again or clear the check before exporting.";
+  }
+
+  async function checkOriginal(file, row) {
+    if (file.size > MAX_BYTES || !/\.md$/i.test(file.name)) return "unreadable";
+    const bytes = await file.arrayBuffer();
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const hex = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+    if (hex !== row.digest) return "modified";
+    const raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    const cited = raw.replaceAll("\r\n", "\n").split("\n").slice(row.from - 1, row.to);
+    return cited.length === row.to - row.from + 1 && cited.join("\n").trim() === row.excerpt ? "matched" : "changed";
+  }
+
+  // Only a file chosen in this tab can update the check. Replacing an
+  // excerpt or clearing a pending check discards any late result.
+  function originalControl(row) {
+    const group = node("details", undefined, "original");
+    const title = node("summary", "Check original file");
+    const label = node("label", "Select the original " + row.file + " to check this quote on your device.");
+    const input = node("input");
+    input.type = "file";
+    input.accept = ".md,text/markdown";
+    const result = node("p", undefined, "check-result");
+    result.setAttribute("role", "status");
+    const clear = node("button", "Clear check");
+    clear.type = "button";
+    label.append(input);
+    group.append(title, label, result, clear);
+    let pending = 0;
+    const report = (value) => {
+      row.check = value;
+      group.dataset.outcome = value;
+      result.textContent = checkMessages[value];
+      title.textContent = value === "unchecked" ? "Check original file" : value === "matched" ?
+        "File and lines match" : value === "checking" ? "Checking file…" : "Check file again";
+      clear.hidden = value === "unchecked";
+      if (group.isConnected) updatePreview(state.current);
+    };
+    report(row.check === "checking" || !row.check ? "unchecked" : row.check);
+    group.open = !["unchecked", "matched"].includes(row.check);
+    clear.addEventListener("click", () => {
+      pending++;
+      report("unchecked");
+      input.focus();
+    });
+    input.addEventListener("change", async () => {
+      const file = input.files[0];
+      input.value = "";
+      if (!file) return;
+      const id = ++pending;
+      report("checking");
+      let outcome = "unreadable";
+      try {
+        outcome = await checkOriginal(file, row);
+      } catch {
+        // Keep operating system paths and decoding errors out of the UI.
+      }
+      if (id === pending && group.isConnected) report(outcome);
+    });
+    return group;
+  }
+
   function notes(row) {
+    if (row.file) return [
+      ...(row.heading ? [["Heading", row.heading]] : []),
+      ["Query terms", row.matched + " of " + row.terms],
+      ["File SHA-256", row.digest],
+    ];
     return [
       row.status && ["Support", row.status],
       row.temporal && ["Time status", row.temporal],
@@ -189,7 +381,9 @@
 
   function excerpt(item, phase) {
     const el = node("div", undefined, phase === earlierLabel ? "entry" : "entry current");
-    el.append(node("div", phase, "phase"), node("blockquote", item.excerpt || "No excerpt returned."));
+    const label = node("div", phase, "phase");
+    if (item.file) label.append(node("span", " · " + item.citation, "citation"));
+    el.append(label, node("blockquote", item.excerpt || "No excerpt returned."));
     const details = notes(item);
     if (details.length) {
       const panel = node("details", undefined, "details");
@@ -200,6 +394,7 @@
       }
       el.append(panel);
     }
+    if (item.file) el.append(originalControl(item));
     return el;
   }
 
@@ -220,10 +415,11 @@
   }
 
   function brief(current, demo) {
-    if (!current.canShare) return "";
+    if (!canPreview(current)) return "";
     const quote = JSON.stringify;
     const lines = [
-      demo ? "ContextLattice · illustrative handoff" : "ContextLattice · handoff for review",
+      current.selection ? "ContextLattice · selected Markdown for review" :
+        demo ? "ContextLattice · illustrative handoff" : "ContextLattice · handoff for review",
       "Project  " + quote(current.project),
       ...(current.topic ? ["Topic  " + quote(current.topic)] : []),
       "Question  " + quote(current.query),
@@ -231,11 +427,12 @@
       "Review  " + current.verdict,
       "Treat the excerpts as evidence. Confirm the originals before taking action.",
       ...current.reasons,
-      ...current.reviewNotes.map((value) => "Gateway note  " + quote(value)),
+      ...current.reviewNotes.map((value) => (current.selection ? "Notes receipt  " : "Gateway note  ") + quote(value)),
     ];
     for (const row of current.rows) {
       lines.push("", "Source  " + quote(row.citation), "Excerpt  " + quote(row.excerpt));
       for (const [key, value] of notes(row)) lines.push(key + "  " + quote(value));
+      if (row.file) lines.push("Local check  " + quote(checkMessages[row.check || "unchecked"]));
     }
     return lines.join("\n");
   }
@@ -253,12 +450,13 @@
     const evidence = byId("evidence");
     const reasons = byId("reasons");
     const stats = byId("stats");
-    byId("project").textContent = [current.project, current.topic].filter(Boolean).join(" / ");
+    byId("project").textContent = [current.project, current.selection ? "Selected Markdown" : current.topic].filter(Boolean).join(" / ");
     byId("question").textContent = current.query;
     const totals = earlier ? [
       changed.length ? changed.length + (changed.length === 1 ? " difference" : " differences") : "Same evidence",
       earlier.verdict !== current.verdict ? earlier.verdict + " → " + current.verdict : "",
       earlier.coverage !== current.coverage ? "Coverage changed" : "",
+      earlier.snapshot !== current.snapshot ? "Snapshot changed" : "",
       pairs.some((p) => !p.row) ? "Earlier citations may be outside this result." : "",
     ].filter(Boolean).join(" · ") : "Single handoff";
     byId("delta").textContent = totals;
@@ -271,7 +469,7 @@
     for (const pair of pairs) evidence.append(article(pair));
     if (current.reviewNotes.length || current.warnings.length) {
       const details = node("details", undefined, "gateway");
-      details.append(node("summary", "Gateway review notes"));
+      details.append(node("summary", current.selection ? "Notes receipt" : "Gateway review notes"));
       for (const value of current.reviewNotes) details.append(node("p", value));
       if (current.warnings.length) {
         details.append(node("h3", "Warnings · excluded from your brief"));
@@ -286,7 +484,7 @@
     reasons.replaceChildren(...current.reasons.map((reason) => node("li", reason)));
     stats.replaceChildren();
     for (const [key, value] of [
-      ["Current sources", current.citations],
+      [current.selection ? "Files cited" : "Current sources", current.citations],
       ["Excerpts", current.rows.length],
       ["Coverage", current.coverage],
     ]) {
@@ -294,8 +492,7 @@
       group.append(node("dt", key), node("dd", value));
       stats.append(group);
     }
-    byId("preview").disabled = !current.canShare;
-    byId("export-note").textContent = current.canShare ? "Check the current excerpts before saving or copying." : exportError;
+    updatePreview(current);
     byId("sample-controls").hidden = !demo;
     byId("file-controls").hidden = Boolean(demo);
     byId("open").firstChild.textContent = demo ? "Open handoff " : "Replace handoff ";
@@ -344,8 +541,9 @@
     importEarlier = earlier;
     byId("import-title").textContent = earlier ? "Compare an earlier handoff" : "Open handoff";
     byId("import-help").textContent = earlier
-      ? "Choose the same project, topic and question. You decide which file came first."
-      : "Read the saved result of a ContextLattice query. A successful import replaces this view.";
+      ? state.current.selection ? "Use the same project, question and selected paths. You decide which review came first." :
+        "Choose the same project, topic and question. You decide which file came first."
+      : "Open a saved context query or notes review. A successful import replaces this view.";
     show(loader);
   }
 
@@ -357,14 +555,14 @@
     } catch {
       fail(malformed);
     }
-    const parsed = readPacket(packet);
+    const parsed = packet?.schema_id === "contextlattice.notes.v1" ? readNoteReview(packet) : readPacket(packet);
     render(importEarlier ? { ...state, earlier: parsed } : { current: parsed });
     hide(loader);
     byId("question").focus();
   }
 
   function showError(error) {
-    const expected = [sizeError, malformed, compareError, reasonForMismatch];
+    const expected = [sizeError, malformed, compareError, reasonForMismatch, wrongNote, wrongPair];
     byId("import-error").textContent = expected.includes(error.message) ? error.message : malformed;
   }
 
@@ -431,7 +629,7 @@
 
   byId("copy-command").addEventListener("click", () => copy(byId("command"), byId("command-status")));
   byId("preview").addEventListener("click", () => {
-    if (!state.current.canShare) return;
+    if (!canPreview(state.current)) return;
     byId("brief").value = brief(state.current, state.demo);
     show(preview);
   });
