@@ -221,7 +221,7 @@ func omitUnboundedAgentPacketProof(packet map[string]any, hard int) {
 	uncertainty["status"], uncertainty["evidence_alignment"] = "insufficient_evidence", 0.0
 	uncertainty["reasons"] = []any{"proof_references_exceed_transport_budget"}
 	packet["uncertainty"] = uncertainty
-	packet["prompt"] = clipText(agentPacketPrompt(anyToString(packet["query"]), anyToString(packet["surface"]), "insufficient_evidence", "abstain"), 420)
+	packet["prompt"] = agentPacketPrompt(packet, 420)
 	packet["next_actions"] = []any{}
 	packet["warnings"] = []any{"Proof references exceeded the token ceiling; no actionable evidence was emitted. Request full synthesis proof."}
 }
