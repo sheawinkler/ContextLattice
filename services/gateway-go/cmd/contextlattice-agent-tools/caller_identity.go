@@ -119,7 +119,7 @@ func (caller nativeCaller) writeSessionState(project, sessionID, objective strin
 
 func (c *cli) checkCallerSession(project, sessionID string, caller nativeCaller, timeout float64) error {
 	raw, _, err := c.requestJSONForValidation(context.Background(), http.MethodGet,
-		"/v1/agents/sessions/"+url.PathEscape(sessionID), nil, minFloat(timeout, 5))
+		"/v1/agents/sessions/"+url.PathEscape(sessionID)+"?view=identity", nil, minFloat(timeout, 5))
 	row := asMap(raw["session"])
 	// The durable actor ID is authoritative; an earlier CLI may have used a
 	// different display harness for the same explicit actor.

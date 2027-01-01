@@ -2187,6 +2187,10 @@ func (s *agentSessionStore) list(status string, project string, agent string, li
 }
 
 func (s *agentSessionStore) get(sessionID string) (map[string]any, []map[string]any, bool) {
+	return s.readSession(sessionID, true)
+}
+
+func (s *agentSessionStore) readSession(sessionID string, includeEvents bool) (map[string]any, []map[string]any, bool) {
 	if s == nil {
 		return nil, nil, false
 	}
@@ -2196,6 +2200,9 @@ func (s *agentSessionStore) get(sessionID string) (map[string]any, []map[string]
 	row, ok := s.sessions[sessionID]
 	if !ok || validatePublicAgentSessionScope(row) != nil {
 		return nil, nil, false
+	}
+	if !includeEvents {
+		return agentSessionEffectiveSnapshot(row, s.idleTTL, time.Now().UTC()), nil, true
 	}
 	events := make([]map[string]any, 0, len(s.events[sessionID]))
 	for _, event := range s.events[sessionID] {
@@ -2496,9 +2503,25 @@ func (s *server) agentsSessionItem(w http.ResponseWriter, r *http.Request, sessi
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "method not allowed"})
 		return
 	}
-	session, events, ok := s.agentSessions.get(sessionID)
+	identity := r.URL.Query().Get("view") == "identity"
+	if identity {
+		w.Header().Set("Cache-Control", "private, no-store")
+	}
+	session, events, ok := s.agentSessions.readSession(sessionID, !identity)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "agent session not found"})
+		return
+	}
+	if identity {
+		// Return only caller checks after the same project authorization as
+		// a full read. Never include an objective, rollup or event payload.
+		row := map[string]any{}
+		for _, key := range []string{"id", "project", "agent_id", "native_session_id", "status", "stale"} {
+			if value, present := session[key]; present {
+				row[key] = value
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "session": row})
 		return
 	}
 	rollup := buildAgentSessionRollup(session, events, time.Now().UTC())
