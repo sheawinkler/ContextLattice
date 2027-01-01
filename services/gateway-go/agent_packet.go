@@ -582,17 +582,34 @@ func shrinkAgentPacketToHardLimit(packet map[string]any, hard int) map[string]an
 	const shortQueryBytes = 256
 	promptLimit := 1800
 shrink:
-	for pass := 0; pass < 8; pass++ {
+	for pass := 0; pass < 10; pass++ {
 		updateAgentPacketProofCoverage(packet)
 		probe := attachAgentPacketFormatContract(packet)
 		if contextPackCountAnyTokens(probe).Tokens <= hard {
 			return packet
 		}
 		evidence := contextPackAnyList(packet["evidence"])
+		// Keep cited facts ahead of optional descriptive telemetry. Preserve
+		// all numeric accounting, outcome IDs and measurement caveats.
+		_, proofMode := anyMap(packet["provenance"])["proof_claim_candidates"]
+		if proofMode {
+			impact := anyMap(packet["token_impact"])
+			_, hasClaim := impact["moat_claim"]
+			_, hasBasis := impact["basis"]
+			if hasClaim || hasBasis {
+				delete(impact, "moat_claim")
+				delete(impact, "basis")
+				continue
+			}
+		}
+		// A dispute, the exact match and a limitation can occupy three
+		// separate rows. Try shorter excerpts before discarding the third.
+		protectThird := proofMode && len(evidence) == 3 && promptLimit > 800 &&
+			agentPacketProofPriority(anyMap(anyMap(evidence[2])["proof"])) < 2
 		switch {
 		case len(evidence) > 4:
 			packet["evidence"] = evidence[:len(evidence)-2]
-		case len(evidence) > 2:
+		case len(evidence) > 2 && !protectThird:
 			packet["evidence"] = evidence[:len(evidence)-1]
 		case promptLimit > 800:
 			for _, raw := range evidence {
@@ -620,7 +637,13 @@ shrink:
 		default:
 			break shrink
 		}
-		refreshAgentPacketDecision(packet, promptLimit)
+		visiblePromptLimit := promptLimit
+		if protectThird {
+			// The query already has its own field. Prefer the third source
+			// to a second copy of the objective in the prompt.
+			visiblePromptLimit = 420
+		}
+		refreshAgentPacketDecision(packet, visiblePromptLimit)
 	}
 	updateAgentPacketProofCoverage(packet)
 	omitUnboundedAgentPacketProof(packet, hard)
