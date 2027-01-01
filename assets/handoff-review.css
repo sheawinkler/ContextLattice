@@ -128,6 +128,7 @@ p { color: var(--muted); }
 }
 .entry.current::before { border-color: var(--lime); background: var(--lime); }
 .entry.current .phase { color: var(--lime); }
+.phase .citation { text-transform: none; font-size: .85rem; letter-spacing: normal; }
 .entry blockquote { margin-top: .36rem; color: var(--muted); line-height: 1.48; white-space: pre-wrap; }
 .current blockquote { color: var(--ink); font-size: 1.1rem; }
 .details { margin-top: .65rem; margin-left: 1.7rem; font-size: .88rem; }
@@ -152,6 +153,18 @@ dd { font: 500 .84rem var(--mono); text-align: right; }
 #preview:not(:disabled):hover { color: var(--bg); background: var(--ink); }
 #export-note, .hint, .privacy { font-size: .84rem; margin-top: .9rem; }
 .privacy { margin-bottom: clamp(2rem, 5vw, 4rem); }
+.original { margin-left: 1.7rem; font-size: .9rem; }
+.original summary { color: var(--lime); }
+.original[data-outcome="changed"] summary, .original[data-outcome="modified"] summary,
+.original[data-outcome="unreadable"] summary { color: var(--amber); }
+.original label { font-weight: 450; margin: .3rem 0; }
+.original input { margin: .7rem 0; }
+.original button { margin-top: .6rem; }
+.check-result { font-size: .9rem; }
+.notes-start { border-top: 1px solid var(--rule); padding: .6rem 0; }
+.notes-start summary { font-size: 1.12rem; }
+.notes-start p { max-width: 72ch; margin: .45rem 0 1rem; }
+.notes-start > code { display: block; padding: 1rem; background: var(--face); line-height: 1.6; }
 .gateway { padding: .5rem var(--pad); border-top: 1px solid var(--rule); }
 .gateway p { margin-block: .4rem; font: .85rem/1.5 var(--mono); }
 #evidence bdi, .entry blockquote, .item-header h3, #project, #question { unicode-bidi: plaintext; }
@@ -213,13 +226,13 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
   .marker { margin-left: 0; }
   .current blockquote { font-size: 1rem; }
   .details, .entry { overflow-wrap: anywhere; }
-  .details { margin-left: 0; }
+  .details, .original { margin-left: 0; }
   .entry { padding-left: 1.25rem; }
   textarea { font-size: 1rem; }
 }
 @media print {
   body { background: white; color: black; }
-  .topbar, .bar, .heading, .section, .footer, dialog, button, .privacy { display: none !important; }
+  .topbar, .bar, .heading, .section, .notes-start, .footer, dialog, button, .original, .privacy { display: none !important; }
   .canvas { display: block; }
   .canvas, .canvas * { color: black !important; background: white !important; }
   .entry, article { break-inside: avoid; }

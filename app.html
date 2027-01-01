@@ -9,8 +9,8 @@
   <meta name="description" content="Compare two saved ContextLattice handoffs in your browser. Inspect changes, conflicts and missing sources, then prepare a cited brief." />
   <link rel="canonical" href="https://contextlattice.io/app.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
-  <link rel="stylesheet" href="assets/handoff-review.css?v=20270101a" />
-  <script defer src="assets/handoff-review.js?v=20270101a"></script>
+  <link rel="stylesheet" href="assets/handoff-review.css?v=20270101b" />
+  <script defer src="assets/handoff-review.js?v=20270101b"></script>
 </head>
 <body>
   <a class="skip" href="#review">Skip to review</a>
@@ -96,6 +96,15 @@
       </div>
     </section>
 
+    <details class="notes-start" id="notes">
+      <summary>Review local Markdown notes</summary>
+      <p>If your CLI has <code>contextlattice notes --help</code>, choose files in your current directory. Use the <a href="https://github.com/sheawinkler/ContextLattice/blob/main/docs/local-note-review.md">two-note example</a> or replace the paths and question below. Use only notes suitable for the intended reader.</p>
+      <code>contextlattice notes plan --project harbor --file Decisions.md --file meetings/Review.md</code>
+      <p>Check the file list and skipped blocks. Then run the query and paste the full JSON from this second command into <strong>Open handoff</strong>.</p>
+      <code>contextlattice notes ask --project harbor --file Decisions.md --file meetings/Review.md --query "parcel 1048"</code>
+      <p>Use <strong>Check original file</strong> under an excerpt to compare its file digest and lines on this device. To see what changed, add an earlier review of the same question and files.</p>
+    </details>
+
     <section class="section" id="account" aria-labelledby="account-title">
       <div>
         <div class="eyebrow">Account</div>
@@ -135,8 +144,8 @@
     <label for="file">Choose a JSON file</label>
     <input type="file" id="file" accept=".json,application/json,text/plain" />
     <label for="paste">Or paste the JSON</label>
-    <textarea rows="6" id="paste" spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="off" maxlength="262145" placeholder="Paste the output of contextlattice context"></textarea>
-    <p class="hint">Only <code>agent_packet.v1</code> handoffs up to 256 KiB. The file stays in your browser.</p>
+    <textarea rows="6" id="paste" spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="off" maxlength="262145" placeholder="Paste the complete JSON result"></textarea>
+    <p class="hint">Use <code>contextlattice context</code> or <code>contextlattice notes ask</code>. Up to 256 KiB. The file stays in your browser.</p>
     <p id="import-error" role="alert"></p>
     <div class="dialog-buttons">
       <a href="#start" id="show-cli">Get a handoff</a>
