@@ -899,22 +899,30 @@ func stabilizeAgentPacketTransportAccounting(packet map[string]any) (map[string]
 	if !candidate.TokenizerExact {
 		return packet, false
 	}
-	seen := map[int]struct{}{}
-	compact := false
+	// Preserve any valid result of the existing full-text search, including
+	// receipts that truthfully report overhead instead of savings. A feedback
+	// cycle can still have a nearby solution when a warning changes length.
+	var stable bool
+	packet, stable = settleAgentPacketAccounting(packet, candidate, target, hard, false)
+	if stable {
+		return packet, true
+	}
+	// Some integer and decimal ratios alternate with no exact solution in
+	// the original representation. Shorten only the measurement explanation,
+	// then recount the entire serialized packet under the same requirements.
+	return settleAgentPacketAccounting(packet, contextPackCountAnyTokens(packet), target, hard, true)
+}
 
-	for pass := 0; pass < maxAgentPacketAccountingSearchPasses; pass++ {
+func settleAgentPacketAccounting(packet map[string]any, candidate tokenCountResult, target, hard int, compact bool) (map[string]any, bool) {
+	seen := map[int]struct{}{}
+	highestCandidate := candidate.Tokens
+	for pass := 0; pass < maxAgentPacketAccountingSearchPasses && candidate.TokenizerExact; pass++ {
 		if _, repeated := seen[candidate.Tokens]; repeated {
-			// An integer ratio and a decimal ratio can alternate forever
-			// because they tokenize differently. Compact only the explanatory
-			// prose and recount the entire wire packet, including that change.
-			// Neither the numeric receipt nor the agent's evidence is optional.
-			if compact {
-				return packet, false
-			}
-			compact = true
-			clear(seen)
+			highestCandidate++
+			candidate.Tokens = highestCandidate
 		}
 		seen[candidate.Tokens] = struct{}{}
+		highestCandidate = maxInt(highestCandidate, candidate.Tokens)
 
 		applyAgentPacketTransportAccounting(packet, candidate, target, hard)
 		if compact {

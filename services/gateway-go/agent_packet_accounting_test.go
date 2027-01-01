@@ -16,6 +16,7 @@ func TestAgentPacketIntegerRatioBoundarySurvivesWireRoundTrip(t *testing.T) {
 	}{
 		{"integer", 4302, 12019721},
 		{"rounded", 4307, 37776266},
+		{"overhead", 2153, 18888133},
 		{"ordinary", 9000, 0},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -44,6 +45,10 @@ func TestAgentPacketIntegerRatioBoundarySurvivesWireRoundTrip(t *testing.T) {
 				t.Fatalf("reported JSON bytes %d, serialized %d", size, len(raw))
 			}
 			impact := anyMap(decoded["token_impact"])
+			if test.name == "overhead" && (anyToInt(impact["net_token_delta"], 0) >= 0 ||
+				anyToInt(impact["saved_tokens_estimate"], -1) != 0 || anyToString(impact["warning"]) == "") {
+				t.Fatal("a valid overhead measurement was replaced with a savings claim")
+			}
 			count := contextPackCountAnyTokens(decoded)
 			if !count.TokenizerExact || anyToInt(impact["wire_tokens_exact"], 0) != count.Tokens ||
 				anyToInt(impact["model_visible_context_tokens_exact"], 0) != contextPackCountAnyTokens(visible).Tokens ||
