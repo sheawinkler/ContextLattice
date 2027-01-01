@@ -47,6 +47,9 @@ test("account-free pricing renders selected hosted links without a local billing
       assert.ok(html.includes(`href="https://contextlattice.io/premium.html#plan-${id}"`));
     }
     assert.equal(html.includes('href="/billing'), false);
+    assert.ok(html.includes('href="https://github.com/sheawinkler/ContextLattice/releases/latest"'));
+    assert.ok(html.includes("Get the local CLI"));
+    assert.equal(html.includes("Local CLI · v"), false);
     assert.ok(html.includes("1 included seat"));
     assert.ok(html.includes("5 included seats"));
     assert.equal(html.includes("+ 8 governed capabilities"), false);
