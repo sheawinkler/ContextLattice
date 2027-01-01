@@ -32,11 +32,8 @@ var checkpointRevision = regexp.MustCompile("^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 // Take the snapshot before writing. Export reads this evidence and never
 // updates it to make an old checkpoint appear current.
 func checkpointNextAction(parsed parsedArgs, owner map[string]any) (string, string, error) {
-	if !parsed.has("next_action") {
-		return "", "", nil
-	}
 	action := parsed.string("next_action", "")
-	if action == "" || len(action) > 720 || !utf8.ValidString(action) || strings.IndexFunc(action, unicode.IsControl) >= 0 {
+	if parsed.has("next_action") && (action == "" || len(action) > 720 || !utf8.ValidString(action) || strings.IndexFunc(action, unicode.IsControl) >= 0) {
 		return "", "", errors.New("--next-action needs one line of up to 720 UTF-8 bytes")
 	}
 	cwd := firstString(owner["cwd"])
@@ -44,6 +41,15 @@ func checkpointNextAction(parsed parsedArgs, owner map[string]any) (string, stri
 	if root == "" {
 		// A non-Git session can still have a next action, never a Git claim.
 		return action, "", nil
+	}
+	if firstString(owner["repo"]) == "" {
+		owner["repo"] = frontierT9RepositoryBasename(root)
+	}
+	commit := gitValueInDir(root, "rev-parse", "--verify", "HEAD^{commit}")
+	if action == "" {
+		// Check a session-level pin even for an ordinary note. Only a
+		// requested next step advances the event's revision evidence.
+		return "", commit, nil
 	}
 	if parsed.has("worktree") {
 		given, err := os.Stat(firstString(owner["worktree"]))
@@ -62,10 +68,6 @@ func checkpointNextAction(parsed parsedArgs, owner map[string]any) (string, stri
 			return "", "", errors.New("checkpoint repository does not match the Git origin")
 		}
 	}
-	if firstString(owner["repo"]) == "" {
-		owner["repo"] = frontierT9RepositoryBasename(root)
-	}
-	commit := gitValueInDir(root, "rev-parse", "--verify", "HEAD^{commit}")
 	if !checkpointRevision.MatchString(commit) {
 		return "", "", errors.New("checkpoint needs a committed revision for --next-action")
 	}
