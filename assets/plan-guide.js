@@ -36,12 +36,165 @@
   if (!plans.length || plans.includes(null)) return;
   plans.sort((a, b) => a.monthly - b.monthly || a.capacity - b.capacity);
 
+  const pilot = document.getElementById("pilot");
+  const canPreview = typeof pilot?.showModal === "function";
+  const guidePilot = guide.querySelector("#guide-pilot");
+  let recommended = null;
+
+  function initPilot() {
+    const title = pilot.querySelector("#pilot-title");
+    const people = pilot.querySelector("#pilot-count");
+    const term = pilot.querySelector("#pilot-term");
+    const terms = pilot.querySelector("#pilot-term-label");
+    const quote = pilot.querySelector("#pilot-price");
+    const preview = pilot.querySelector("#pilot-preview");
+    const text = pilot.querySelector("#pilot-text");
+    const download = pilot.querySelector("#pilot-download");
+    const copy = pilot.querySelector("#pilot-copy");
+    const contact = pilot.querySelector("#pilot-inquiry");
+    const status = pilot.querySelector("#pilot-status");
+    let selected;
+    let revision = 0;
+
+    function refresh() {
+      revision++;
+      const count = people.valueAsNumber;
+      const valid = Number.isSafeInteger(count) && count >= 1 && count <= selected.capacity;
+      people.setAttribute("aria-invalid", String(!valid));
+      copy.disabled = download.disabled = !valid;
+      preview.hidden = contact.hidden = !valid;
+      status.textContent = text.value = "";
+      contact.removeAttribute("href");
+      if (!valid) {
+        quote.textContent = selected.capacity === 1 ? "This plan is for one person. Enter 1 or choose a shared plan."
+          : "Enter a whole number from 1 to " + selected.capacity + ". For more seats, ask about a custom arrangement.";
+        return false;
+      }
+
+      const custom = selected.monthly === Infinity;
+      const annual = term.value === "annual";
+      const preference = custom ? "Custom contract" : annual ? "Annual" : "Monthly";
+      const price = custom ? "Ask for a quote" :
+        money.format(annual ? selected.annual : selected.monthly) + (annual ? " per year" : " per month");
+      const capacity = selected.capacity + " included " + (selected.capacity === 1 ? "seat" : "seats");
+      quote.textContent = price + " · " + capacity;
+      const label = selected.name;
+      const size = count + (count === 1 ? " person" : " people");
+      const subject = "ContextLattice " + label + " pilot";
+      const question = [
+        "Can you confirm availability, setup requirements and pricing for a " + label + " pilot?",
+        "Workspace size: " + size,
+        "Billing preference: " + preference,
+      ];
+      contact.href = mailbox + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(question.join("\r\n"));
+      text.value = [
+        "# " + subject,
+        "",
+        size + " · " + price + " · " + capacity,
+        "Check availability before paying. Prices are in USD. A pilot request creates no order.",
+        "Plan details: https://contextlattice.io/premium.html#" + selected.id,
+        "",
+        "## Local evaluation",
+        "",
+        "Install the free CLI and start the local gateway. See https://contextlattice.io/installation.html",
+        "Use an empty sample project in both terminals. If either project below already exists, replace it with a fresh name.",
+        "",
+        "1. Save a sample decision. This writes notes/archive.md.",
+        "",
+        "```sh",
+        'contextlattice remember "Decision: pause archive publication pending review." --project handoff-demo --file notes/archive.md',
+        "```",
+        "",
+        "2. In a second terminal connected to the same gateway, ask about it without giving the filename.",
+        "",
+        "```sh",
+        'contextlattice context "What is the archive publication decision?" --project handoff-demo',
+        "```",
+        "",
+        "3. Try the same question in a separate empty project.",
+        "",
+        "```sh",
+        'contextlattice context "What is the archive publication decision?" --project handoff-empty',
+        "```",
+        "",
+        "## Review the result before continuing",
+        "",
+        "- [ ] The new session found the pause and the pending review.",
+        "- [ ] Its evidence points to notes/archive.md in the sample project.",
+        "- [ ] The empty project returned no evidence from the first project.",
+        "- [ ] We confirmed the paid features we need, access requirements and price separately.",
+        "",
+        "Keep the test results private. Ask about a pilot at hello@contextlattice.io.",
+        "",
+      ].join("\n");
+      return true;
+    }
+
+    function open(plan, count) {
+      if (!plan || !plan.monthly) return;
+      selected = plan;
+      title.textContent = plan.name + " pilot brief";
+      people.max = String(plan.capacity);
+      people.value = String(count);
+      term.value = "monthly";
+      terms.hidden = plan.monthly === Infinity;
+      preview.open = false;
+      refresh();
+      pilot.showModal();
+      pilot.scrollTop = 0;
+      title.focus({ preventScroll: true });
+    }
+
+    people.addEventListener("input", refresh);
+    term.addEventListener("change", refresh);
+    pilot.querySelector("#pilot-close").addEventListener("click", () => pilot.close());
+    pilot.addEventListener("close", () => { revision++; });
+    copy.addEventListener("click", async () => {
+      if (!refresh()) return;
+      const atClick = revision;
+      try {
+        await navigator.clipboard.writeText(text.value);
+        if (revision === atClick) status.textContent = "Brief copied. Share only the sample commands and the plan details.";
+      } catch {
+        if (revision !== atClick) return;
+        preview.open = true;
+        text.focus();
+        text.select();
+        status.textContent = "Select Copy from your device menu to copy the highlighted brief.";
+      }
+    });
+    download.addEventListener("click", () => {
+      if (!refresh()) return;
+      const file = URL.createObjectURL(new Blob([text.value], { type: "text/markdown;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = file;
+      link.download = "contextlattice-" + selected.id + "-pilot.md";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(file), 10000);
+    });
+
+    guidePilot.addEventListener("click", () => open(recommended, seats.valueAsNumber));
+    for (const plan of plans) {
+      const link = document.getElementById(plan.id)?.querySelector(".plan-draft");
+      if (!link || !plan.monthly) continue;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "plan-draft";
+      button.setAttribute("aria-haspopup", "dialog");
+      button.textContent = "Build " + plan.name + " pilot brief";
+      button.addEventListener("click", () => open(plan, recommended === plan ? seats.valueAsNumber : 1));
+      link.replaceWith(button);
+    }
+  }
+
   function update() {
     const count = seats.valueAsNumber;
     const valid = Number.isSafeInteger(count) && count >= 1;
     const plan = valid && plans.find((option) =>
       option.capacity >= count && option.features.has(need.value)
       && (count === 1 || option.features.has("shared_workspace_controls")));
+    recommended = plan || null;
+    if (guidePilot) guidePilot.hidden = !canPreview || !plan?.monthly;
     email.hidden = true;
     email.removeAttribute("href");
     view.href = "#plans";
@@ -87,6 +240,7 @@
     email.hidden = false;
   }
 
+  if (canPreview && guidePilot) initPilot();
   guide.addEventListener("input", update);
   window.addEventListener("pageshow", update);
   update();
