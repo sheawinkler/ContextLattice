@@ -12,6 +12,7 @@ const (
 	defaultAgentPacketTargetTokens = 2000
 	defaultAgentPacketHardTokens   = 4000
 	minimumAgentPacketHardTokens   = 1536
+	agentPacketEvidenceTextBytes   = 360
 )
 
 func agentPacketRequested(payload map[string]any) bool {
@@ -91,6 +92,19 @@ func buildAgentPacket(response map[string]any, request map[string]any, surface s
 	evidence, alignment := compactAgentPacketEvidenceMode(ranked, query, 8, proofMode)
 	uncertainty := agentPacketUncertainty(evidence, alignment, anyToBool(sourceCoverage["complete"]), shortened)
 	decisionGate := agentPacketDecisionGate(response, uncertainty, surface)
+	// Better review material can change what is worth reading. Keep the
+	// original decision as a ceiling even when the new subset is grounded.
+	if proofMode {
+		constrainAgentPacketProof(decisionGate, evidence)
+		if decisionGate["decision"] != "act" && !shortened {
+			if focus := agentPacketReviewOrder(ranked, query); focus != nil {
+				evidence, alignment = compactAgentPacketEvidenceMode(focus, query, 8, true)
+				labelInitialPacketReasons(decisionGate, uncertainty)
+				uncertainty = agentPacketUncertainty(evidence, alignment, anyToBool(sourceCoverage["complete"]), false)
+				constrainAgentPacketDecision(decisionGate, uncertainty, surface)
+			}
+		}
+	}
 	quality := anyMap(response["context_pack_quality"])
 	if len(quality) == 0 {
 		quality = anyMap(firstNonEmptyAny(contextPack["context_pack_quality"], contextPack["contextPackQuality"]))
@@ -202,7 +216,7 @@ func compactAgentPacketEvidenceMode(items []any, query string, limit int, proofM
 			break
 		}
 		item := anyMap(raw)
-		text := clipText(strings.TrimSpace(firstNonEmptyStrings(anyToString(item["text"]), anyToString(item["summary"]))), 360)
+		text := clipText(strings.TrimSpace(firstNonEmptyStrings(anyToString(item["text"]), anyToString(item["summary"]))), agentPacketEvidenceTextBytes)
 		if text == "" {
 			continue
 		}
@@ -553,6 +567,7 @@ func refreshAgentPacketDecision(packet map[string]any, promptLimit int) {
 	previous := gate["decision"]
 	surface := anyToString(packet["surface"])
 	constrainAgentPacketDecision(gate, uncertainty, surface)
+	constrainAgentPacketProof(gate, evidence)
 	if previous != gate["decision"] && len(contextPackAnyList(packet["next_actions"])) > 0 {
 		packet["next_actions"] = synthesisActionsForDecisionGate(gate, nil)
 	}

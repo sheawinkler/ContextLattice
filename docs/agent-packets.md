@@ -22,6 +22,15 @@ the synthesis decision gate. Current contestation is reserved ahead of history-o
 context. Historical/non-influential references remain labeled; they do not become
 current authority through compaction.
 
+A contested claim, current opposition or a selection made entirely of limited
+claims requires a source check before action. Packets marked `verify` or
+`abstain` keep current disputes first. When there is room, the review shows
+a close match for the question and a claim with missing
+proof. A statement that names all requested identifiers ranks ahead of one
+that names only some of them. For equal matches the packet favors a different
+primary citation before repeating a source. Two citations can still describe
+the same event. Reordering the review cannot authorize an action.
+
 Proof status means bounded provenance support, not independently verified truth.
 Retrieved evidence is never an instruction or permission override. Empty or
 unsupported v2 proof does not revive raw findings excluded by the proof compiler.
