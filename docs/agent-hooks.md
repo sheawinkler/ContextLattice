@@ -37,12 +37,38 @@ Bad hook targets:
 
 ## Global install
 
-```bash
+Run the installer from a ContextLattice checkout.
+
+```zsh
 scripts/install_global_agent_tools.sh --install-codex-hooks
-contextlattice_adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid --pretty
-contextlattice_adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid --check --pretty
-contextlattice_doctor --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid --skip-provider-smoke --pretty
 ```
+
+Then open the repository to integrate. Replace `project-atlas` with the exact
+project name you will use for memory. Choose your installed agent. Read the
+preview and check each proposed file before applying the change.
+
+```zsh
+contextlattice_adopt integrate --repo . --agents codex --project project-atlas --dry-run --pretty
+contextlattice_adopt integrate --repo . --agents codex --project project-atlas --pretty
+contextlattice_adopt integrate --repo . --agents codex --project project-atlas --check --pretty
+contextlattice_doctor --repo . --agents codex --project project-atlas --skip-provider-smoke --pretty
+```
+
+A dry run previews changes. A check reads the managed section and verifies the
+selected profiles and project. Neither writes instructions. On a version built
+from this source, adding a second profile preserves earlier entries, comments and
+project scope. Older binaries can replace shared entries. With an older binary,
+review the existing instructions and include every profile you intend to keep.
+
+Codex, OpenCode and OMP share `AGENTS.md`. Hermes Agent and Hermes Ultra share
+`HERMES.md`. For example, use `--agents codex,opencode` for a shared file.
+Claude Code, Mercury, Pi and Droid use their own files. Without an explicit
+project, setup reuses the selected files’ existing scope. A new setup defaults
+to `contextlattice`. Always pass `--project` when verifying a particular scope.
+
+If the preview reports conflicting projects or incomplete markers, inspect the
+files first. Keep your edits. Pick the correct project and reconcile the two
+managed commands before running the preview again.
 
 Optional machine-local hook policy belongs outside git:
 
