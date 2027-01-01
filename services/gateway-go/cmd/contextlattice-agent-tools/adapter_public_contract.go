@@ -28,9 +28,10 @@ var (
 )
 
 func adapterContractDefinition(contractID string) map[string]any {
-	generated := map[string]any{}
-	if json.Unmarshal([]byte(generatedAdapterPublicContractsJSON), &generated) == nil {
-		if contract := asMap(generated[contractID]); len(contract) > 0 {
+	// Decode only the selected definition. Each caller owns its nested values.
+	if raw := generatedAdapterPublicContractJSON(contractID); raw != "" {
+		var contract map[string]any
+		if json.Unmarshal([]byte(raw), &contract) == nil && len(contract) > 0 {
 			return contract
 		}
 	}
