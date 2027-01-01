@@ -79,7 +79,7 @@ def render() -> str:
         <div class="eyebrow">One file · Works offline</div>
         <h2 id="start-title">Bring your own sources</h2>
         <p>Choose Markdown files or try two sample notes. Search by date, topic or exact reference. Check each passage before sharing.</p>
-        <button type="button" class="primary" id="find-here" hidden>Search notes</button>
+        <button type="button" class="primary" id="find-here" disabled>Search notes</button>
         <p>Already use the CLI? Substitute your own project and question in this example. Paste the resulting JSON into <strong>Open handoff</strong>.</p>
       </div>
       {example}

@@ -197,12 +197,68 @@ async function auditLocalSearch(page, prefix, failures) {
   await page.keyboard.press("Escape");
 }
 
+// Hold the interactive reader so we check the document a slow connection
+// actually displays. The offline edition has inline scripts, so open that
+// copy with scripts disabled instead.
+async function auditFirstReview(page, prefix, failures) {
+  const inline = new URL(page.url()).pathname.endsWith("/contextlattice-offline.html");
+  const first = await page.context().browser().newPage({
+    viewport: page.viewportSize(), javaScriptEnabled: !inline,
+  });
+  let resume;
+  const ready = new Promise((resolve) => { resume = resolve; });
+  const read = (tab) => tab.locator(".canvas").evaluate((panel) => {
+    const rect = (id) => {
+      const { y, height } = document.getElementById(id).getBoundingClientRect();
+      return [Math.round(y + scrollY), Math.round(height)];
+    };
+    return JSON.stringify({
+      example: Array.from(panel.querySelectorAll("h2, h3, blockquote, li, dt, dd, details p"), (el) => el.textContent),
+      question: rect("question"), setup: rect("start"),
+    });
+  });
+  try {
+    if (!inline) {
+      await first.route(/\/handoff-review\.js(?:\?|$)/, async (route) => {
+        await ready;
+        await route.continue();
+      });
+    }
+    await first.goto(page.url(), { waitUntil: inline ? "load" : "commit" });
+    await first.locator("#start").waitFor();
+    const sources = first.locator("#evidence summary");
+    if (!(await first.locator('#fallback a[href="#start"]').isVisible()) ||
+        !(await first.locator("#evidence .current blockquote").isVisible()) ||
+        await first.locator("#find:enabled, #open:enabled, [data-demo]:enabled, #preview:enabled").count()) {
+      failures.push(`${prefix}: expected a readable example with local setup and inactive actions before scripts`);
+      return;
+    }
+    if (await read(first) !== await read(page)) {
+      failures.push(`${prefix}: the example or setup position changed after starting the reader`);
+    }
+    if (!inline) {
+      await sources.first().press("Enter");
+      resume();
+      await first.waitForLoadState("load");
+      if (!(await sources.first().evaluate((el) => el.parentElement.open && document.activeElement === el)) ||
+          !(await first.locator("#find").isEnabled())) {
+        failures.push(`${prefix}: starting the reader lost the open source or keyboard focus`);
+      }
+    }
+  } finally {
+    resume();
+    await first.close();
+  }
+}
+
 async function auditHandoffReview(page, prefix, failures) {
   const field = (id) => page.locator("#" + id);
   if (!(await field("workbench").isVisible())) {
     failures.push(`${prefix}: the handoff example did not load`);
     return;
   }
+  const firstExample = await field("evidence").innerText();
+  await auditFirstReview(page, prefix, failures);
   const requests = [];
   const recordRequest = (request) => requests.push(request.method());
   page.on("request", recordRequest);
@@ -215,6 +271,9 @@ async function auditHandoffReview(page, prefix, failures) {
           await field("preview").isDisabled() !== (mode === "empty")) {
         failures.push(`${prefix}: incorrect review state for ${mode}`);
       }
+    }
+    if (await field("evidence").innerText() !== firstExample) {
+      failures.push(`${prefix}: returning to the correction changed the example`);
     }
     const paste = async (button, project, text) => {
       await field(button).click();
