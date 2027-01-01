@@ -1197,7 +1197,8 @@ func buildAgentSessionPacket(session map[string]any, events []map[string]any, no
 		"output_mode": agentPacketContractID, "target_context_pack_tokens": defaultAgentPacketTargetTokens,
 		"hard_limit_tokens": defaultAgentPacketHardTokens,
 	}, "session_resume")
-	packet["prompt"] = clipText(anyToString(full["reference_prompt"]), 3000)
+	gate := anyToString(anyMap(packet["decision_gate"])["decision"])
+	packet["prompt"] = clipText("Decision gate: "+gate+". Verify current local state before acting.\n"+anyToString(full["reference_prompt"]), 3000)
 	packet["session"] = compactAgentSessionRow(session)
 	packet["session_rollup"] = map[string]any{
 		"status": rollup["status"], "objective_state": rollup["objective_state"], "next_action": rollup["next_action"],
