@@ -333,7 +333,7 @@ def render_page(docs: list[Doc], doc: Doc, stable_tag: str) -> str:
       <a href="/docs/" aria-current="page">Docs</a>
       <a href="/premium.html">Pricing</a>
       <a href="/updates.html">Updates</a>
-      <a href="https://app.contextlattice.io/console">Dashboard</a>
+      <a href="/app.html">Dashboard</a>
       <a href="https://github.com/sheawinkler/ContextLattice" target="_blank" rel="noreferrer">GitHub</a>
     </nav>
   </header>

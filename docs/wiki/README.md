@@ -52,7 +52,7 @@ The command line keeps the normal workflow explicit. Programmatic clients should
 ## Product and support links
 
 - [Public repository](https://github.com/sheawinkler/ContextLattice)
-- [Dashboard](https://app.contextlattice.io/console)
+- [Dashboard](https://contextlattice.io/app.html)
 - [Pricing](https://contextlattice.io/premium.html)
 - [Release updates](https://contextlattice.io/updates.html)
 - [Issue tracker](https://github.com/sheawinkler/ContextLattice/issues)
