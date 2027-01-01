@@ -153,10 +153,11 @@
 }
 
 .plan-card {
+  scroll-margin-top: 8rem;
   --plan-accent: var(--cl-line-strong);
   position: relative;
   display: grid;
-  grid-template-columns: minmax(110px, 0.52fr) minmax(150px, 0.62fr) minmax(250px, 1.45fr) minmax(190px, 0.7fr);
+  grid-template-columns: minmax(166px, 0.63fr) minmax(150px, 0.62fr) minmax(250px, 1.45fr) minmax(190px, 0.7fr);
   gap: 0;
   min-width: 0;
   border: 1px solid var(--plan-accent);
@@ -230,10 +231,14 @@
   text-transform: uppercase;
 }
 
+.plan-cell:first-child {
+  container-type: inline-size;
+}
+
 .plan-title {
   margin: 0;
   color: var(--cl-paper);
-  font: 400 clamp(1.8rem, 3vw, 2.65rem)/0.85 var(--cl-pixel);
+  font: 400 clamp(1.1rem, 17cqi, 2.65rem)/1 var(--cl-pixel);
   letter-spacing: 0.045em;
   overflow-wrap: normal;
   text-transform: uppercase;
@@ -241,7 +246,7 @@
 }
 
 .plan-card[data-plan="enterprise"] .plan-title {
-  font-size: clamp(1.55rem, 2.25vw, 2rem);
+  font-size: clamp(1.05rem, 14cqi, 2rem);
   letter-spacing: 0.015em;
 }
 
@@ -319,7 +324,21 @@
   font: 400 2.1rem/0.9 var(--cl-pixel);
 }
 
-.plan-cta {
+.plan-card:not([data-plan="free"]) .plan-cta {
+  grid-column: 1 / -1;
+  color: var(--cl-paper);
+  font: 0.88rem/1.4 var(--cl-mono, monospace);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  overflow-wrap: anywhere;
+}
+
+.plan-card:not([data-plan="free"]) .plan-cta:hover,
+.plan-card:not([data-plan="free"]) .plan-cta:focus-visible {
+  color: var(--plan-accent);
+}
+
+:is(.plan-card[data-plan="free"] .plan-cta, .plan-request) {
   display: inline-flex;
   min-height: 2.65rem;
   align-items: center;
@@ -330,20 +349,21 @@
   color: #070706;
   background: var(--plan-accent);
   box-shadow: 3px 3px 0 var(--cl-black);
-  font-size: 0.62rem;
+  font-size: 0.7rem;
+  line-height: 1.45;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-decoration: none;
   text-transform: uppercase;
 }
 
-.plan-cta::after {
+:is(.plan-card[data-plan="free"] .plan-cta, .plan-request)::after {
   content: "↗";
   font-size: 0.9rem;
 }
 
-.plan-cta:hover,
-.plan-cta:focus-visible {
+:is(.plan-card[data-plan="free"] .plan-cta, .plan-request):hover,
+:is(.plan-card[data-plan="free"] .plan-cta, .plan-request):focus-visible {
   color: var(--cl-paper);
   background: var(--cl-black);
   transform: translate(-1px, -1px);
