@@ -1152,6 +1152,7 @@ body,
 }
 
 .shell-header {
+  container: dashboard-header / inline-size;
   position: sticky;
   top: 0;
   z-index: 30;
@@ -1230,6 +1231,13 @@ body,
   position: absolute;
   inset: auto .65rem 3px;
   border-bottom: 2px solid;
+}
+
+/* Avoid a wide frame while the navigation observer moves links into Menu. */
+@container dashboard-header (width < 72rem) {
+  .shell-nav > .shell-nav-link {
+    display: none;
+  }
 }
 
 .shell-menu summary,

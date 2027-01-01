@@ -1,0 +1,377 @@
+.cl-console-page {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+
+.cl-console-page .cl-agent-workbench {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.15rem;
+  padding: clamp(1rem, 2.35vw, 2rem);
+  border: 1px solid var(--cl-line-strong);
+  border-top: 3px solid var(--cl-accent);
+  background:
+    linear-gradient(110deg, rgba(199, 255, 74, .045), transparent 60%),
+    var(--cl-panel);
+}
+
+.cl-question-head,
+.cl-question-state,
+.cl-runtime-state,
+.cl-review-budget div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+}
+
+.cl-question-head h2 {
+  margin: .42rem 0 0;
+  max-width: 30ch;
+  font: 800 clamp(1.65rem, 3.35vw, 3rem)/1.06 var(--cl-mono);
+  letter-spacing: -.05em;
+  text-wrap: balance;
+}
+
+.cl-console-page .cl-text-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: max(44px, 2.75rem);
+  line-height: 1.4;
+  white-space: normal;
+}
+
+.cl-question-head .cl-text-link::after {
+  content: "→";
+  padding-left: .7em;
+}
+
+.cl-console-page :is(a, summary, button):focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 4px;
+}
+
+.cl-console-page .cl-packet-form {
+  grid-template-columns: minmax(0, 1fr) minmax(12rem, .45fr) auto;
+  gap: 1rem;
+}
+
+.cl-console-page .cl-packet-form label {
+  min-width: 0;
+  font-size: .76rem;
+}
+
+.cl-console-page .cl-packet-form input,
+.cl-console-page .cl-packet-form button {
+  min-height: max(48px, 3rem);
+  min-width: 0;
+}
+
+.cl-console-page .cl-packet-form input {
+  margin: 0;
+  font: 1rem/1.4 var(--cl-mono);
+}
+
+.cl-console-page .cl-packet-form input::placeholder {
+  color: var(--cl-muted);
+  opacity: .87;
+}
+
+.cl-console-page .cl-packet-form button:enabled {
+  background: var(--cl-accent);
+  border-color: var(--cl-accent);
+  color: #11110e;
+}
+
+.cl-console-page .cl-packet-form button:enabled:hover {
+  background: var(--cl-paper);
+}
+
+.cl-console-page .cl-packet-form button:disabled {
+  color: var(--cl-muted);
+  background: transparent;
+  border: 1px solid var(--cl-line-strong);
+  box-shadow: none;
+  opacity: 1;
+}
+
+.cl-console-page .cl-question-state p,
+.cl-console-page .cl-review-reasons p,
+.cl-console-page .cl-review-summary p,
+.cl-console-page .cl-review-budget,
+.cl-console-page .cl-packet-actions .cl-panel-note {
+  margin: 0;
+  color: var(--cl-muted);
+  font: .86rem/1.5 var(--cl-mono);
+}
+
+.cl-console-page .cl-packet-result {
+  grid-template-columns: minmax(0, 1fr);
+  padding-top: 1.25rem;
+}
+
+.cl-review-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .7rem 1rem;
+}
+
+.cl-review-summary h3 {
+  color: var(--cl-paper);
+  font: 750 1.1rem/1.3 var(--cl-mono);
+  margin: 0 0 .25rem;
+}
+
+.cl-review-summary .cl-gate {
+  padding: .36rem .55rem;
+  max-width: 100%;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+}
+
+.cl-review-reasons {
+  border-left: 2px solid var(--cl-line-strong);
+  padding: .25rem 0 .25rem 1rem;
+}
+
+.cl-console-page .cl-review-reasons p,
+.cl-console-page .cl-source-warning strong {
+  color: var(--cl-paper);
+}
+
+.cl-agent-workbench summary {
+  padding: .8rem 0;
+  min-height: max(44px, 2.75rem);
+  color: var(--cl-accent);
+  font: 750 .86rem/1.4 var(--cl-mono);
+  cursor: pointer;
+}
+
+.cl-review-reasons ul {
+  padding-left: 1.2rem;
+  margin: .25rem 0;
+  font-size: .84rem;
+  line-height: 1.55;
+}
+
+.cl-console-page .cl-packet-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(17rem, 1fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.cl-console-page .cl-packet-evidence-row {
+  grid-template-columns: 1.85rem minmax(0, 1fr);
+  padding: 1rem 0;
+}
+
+.cl-console-page .cl-packet-evidence-row p {
+  font: .97rem/1.55 var(--cl-mono);
+  white-space: pre-wrap;
+}
+
+.cl-console-page .cl-packet-evidence-row small,
+.cl-console-page .cl-packet-action-row small,
+.cl-console-page .cl-packet-actions > small {
+  font: .78rem/1.5 var(--cl-mono);
+  color: var(--cl-muted);
+}
+
+.cl-console-page .cl-packet-evidence-row .cl-source-warning {
+  color: var(--cl-amber);
+  margin-top: .65rem;
+  font-size: .84rem;
+}
+
+.cl-evidence-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin-top: .5rem;
+  color: var(--cl-amber);
+  font-size: .78rem;
+}
+
+.cl-console-page .cl-packet-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .75rem;
+  border: 1px solid var(--cl-line);
+  padding: 0 1rem 1rem;
+  background: #0a0a08;
+}
+
+.cl-packet-actions > :first-child:not(details) {
+  padding-top: 1rem;
+}
+
+.cl-handoff-note {
+  border-bottom: 1px solid var(--cl-line);
+  padding: .25rem 0;
+  min-width: 0;
+}
+
+.cl-handoff-note p {
+  font-size: .84rem;
+  line-height: 1.45;
+  margin: 0 0 .65rem;
+}
+
+.cl-handoff-note textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  resize: vertical;
+  background: #050503;
+  border: 1px solid var(--cl-line-strong);
+  padding: .65rem;
+  color: var(--cl-paper);
+  line-height: 1.45;
+  font-size: 1rem;
+}
+
+.cl-handoff-note textarea:focus {
+  outline: 2px solid var(--cl-accent);
+}
+
+.cl-handoff-note .cl-button {
+  margin: .75rem 0;
+}
+
+.cl-handoff-note .cl-panel-note {
+  display: block;
+}
+
+.cl-console-page .cl-review-budget {
+  display: grid;
+  gap: .4rem;
+  border-top: 1px solid var(--cl-line);
+  padding-top: .85rem;
+}
+
+.cl-review-budget dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--cl-paper);
+}
+
+.cl-console-page button {
+  white-space: normal;
+  min-height: max(44px, 2.75rem);
+}
+
+.cl-console-page .cl-copy-button {
+  min-width: max(44px, 2.75rem);
+  cursor: pointer;
+  font-size: .76rem;
+}
+
+.cl-runtime-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem 1rem;
+  margin-top: .75rem;
+  padding: 0 0 .8rem;
+  border-bottom: 1px solid var(--cl-line-strong);
+}
+
+.cl-runtime-state h2,
+.cl-runtime-state strong {
+  margin: 0;
+  font: 750 .95rem/1.3 var(--cl-mono);
+  text-transform: uppercase;
+}
+
+.cl-runtime-state strong {
+  color: var(--cl-muted);
+}
+
+.cl-runtime-time {
+  flex: 1 1 28rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem 1rem;
+  color: var(--cl-muted);
+  font-size: .78rem;
+  line-height: 1.45;
+}
+
+.cl-console-page :is(.cl-dashboard-grid, .cl-metric-grid) > *,
+.cl-console-page .cl-section-head > *,
+.cl-console-page .cl-impact-hero > * {
+  min-width: 0;
+}
+
+.cl-console-page :is(.cl-section-head, .cl-lane-head, .cl-lane-foot, .cl-topic-row, .cl-impact-row, .cl-alert-strip) {
+  flex-wrap: wrap;
+}
+
+.cl-console-page :is(.cl-metric-value, .cl-badge, .cl-impact-hero strong, .cl-session-meta) {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.cl-console-page .cl-metric-value--compact {
+  letter-spacing: .02em;
+}
+
+.cl-preview-jump {
+  display: none;
+  border: 0;
+  padding: .5rem 0;
+  background: transparent;
+  color: var(--cl-accent);
+  cursor: pointer;
+  font: 750 .88rem/1.5 var(--cl-mono);
+}
+
+@container (max-width: 58rem) {
+  .cl-preview-jump {
+    display: block;
+    text-align: left;
+  }
+
+  .cl-console-page .cl-packet-columns,
+  .cl-console-page .cl-dashboard-grid,
+  .cl-console-page .cl-packet-form,
+  .cl-console-page .cl-dashboard-grid > .cl-panel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cl-console-page .cl-dashboard-grid > .cl-panel {
+    grid-column: 1 / -1;
+  }
+
+  .cl-console-page .cl-metric-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 36rem) {
+  .cl-console-page .cl-metric-grid,
+  .cl-console-page .cl-impact-hero,
+  .cl-console-page .cl-impact-meter-row,
+  .cl-console-page .cl-session-row,
+  .cl-console-page .cl-packet-action-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cl-console-page .cl-impact-meter-row strong {
+    justify-self: start;
+    grid-column: auto;
+  }
+
+  .cl-console-page .cl-agent-workbench {
+    gap: .8rem;
+    padding: .9rem;
+  }
+
+  .cl-question-head h2 {
+    font-size: 1.55rem;
+  }
+}

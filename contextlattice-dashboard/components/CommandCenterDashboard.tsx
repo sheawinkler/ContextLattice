@@ -175,6 +175,12 @@ export function CommandCenterDashboard({ initialState = EMPTY_STATE }: { initial
     .sort((a, b) => toNumber(asRecord(b.metrics).p95Ms) - toNumber(asRecord(a.metrics).p95Ms))
     .slice(0, 7);
   const sessions = asArray(agentRuntime.sessions).slice(0, 5);
+  const projectNames = useMemo(() => {
+    const names = asArray(asRecord(mindmap).projects)
+      .map((entry) => toText(asRecord(entry).project) || toText(entry))
+      .filter((name) => name && !/^(all|__all__)$/i.test(name));
+    return [...new Set(names)].slice(0, 100);
+  }, [mindmap]);
   const topPaths = asArray(asRecord(mindmap).topPaths).slice(0, 8);
   const statusWarnings = asArray(asRecord(asRecord(overview).status).warnings).map(String);
   const endpointErrors = Object.values(asRecord(asRecord(overview).errors)).map(String);
@@ -193,33 +199,23 @@ export function CommandCenterDashboard({ initialState = EMPTY_STATE }: { initial
       className="cl-page cl-console-page"
       data-visual-state={loading ? "loading" : "settled"}
     >
-      <section className="cl-hero">
-        <div className="cl-hero-copy">
-          <p className="cl-kicker">Lattice // live operations</p>
-          <h2>Memory that earns its tokens.</h2>
-          <p>
-            Evidence for the local memory stack: what is healthy, what is expensive,
-            what is being recalled, and where scoped context shrinks or expands.
-          </p>
-          <div className="cl-button-row">
-            <a className="cl-button" href="/setup">Try a first handoff</a>
-          </div>
+      <AgentPacketWorkbench onResultProject={setResultProject} projects={projectNames} />
+
+      <section className="cl-runtime-summary" aria-label="Live runtime summary">
+        <div className="cl-runtime-state">
+          <span className={`cl-status-dot cl-status-dot--${healthStatus === "healthy" ? "good" : "warn"}`} aria-hidden="true" />
+          <h2>Runtime</h2>
+          <strong>{healthStatus}</strong>
         </div>
-        <div className="cl-hero-panel" aria-label="Live runtime summary">
-          <span className={`cl-status-dot cl-status-dot--${healthStatus === "healthy" ? "good" : "warn"}`} />
-          <div>
-            <div className="cl-label">orchestrator</div>
-            <div className="cl-hero-stat">{healthStatus}</div>
-            <div className="cl-metric-detail">
-              last successful {formatTimestamp(snapshot.succeededAt)}; attempted {formatTimestamp(snapshot.attemptedAt)}
-              <br />runtime source {ageLabel(asRecord(asRecord(asRecord(overview).sourceFreshness).status).sourceAt)}
-              {" "}· refresh every five minutes
-            </div>
-          </div>
-          <button className="cl-button" type="button" onClick={() => void snapshot.refresh()} disabled={refreshing}>
-            {refreshing ? "Refreshing" : "Refresh"}
-          </button>
+        <div className="cl-runtime-time">
+          <span>Last successful refresh {formatTimestamp(snapshot.succeededAt)}</span>
+          {snapshot.attemptedAt !== snapshot.succeededAt && <span>Last attempt {formatTimestamp(snapshot.attemptedAt)}</span>}
+          <span>Source age {ageLabel(asRecord(asRecord(asRecord(overview).sourceFreshness).status).sourceAt)}</span>
+          <span>Checks every five minutes</span>
         </div>
+        <button className="cl-button" type="button" onClick={() => void snapshot.refresh()} disabled={refreshing}>
+          {refreshing ? "Refreshing" : "Refresh"}
+        </button>
       </section>
 
       {errors.length || (snapshot.stale && snapshot.succeededAt) ? (
@@ -309,8 +305,6 @@ export function CommandCenterDashboard({ initialState = EMPTY_STATE }: { initial
           compactValue={diskPressure.toLowerCase() === "tracked"}
         />
       </section>
-
-      <AgentPacketWorkbench onResultProject={setResultProject} />
 
       <div className="cl-dashboard-grid">
         <section className="cl-panel cl-panel--wide">
