@@ -1,0 +1,64 @@
+{
+  "format": "ContextLattice web fonts v1",
+  "subset": "Latin",
+  "notice": "Original WOFF2 files from the listed Fontsource packages. OFL notices have trailing line whitespace removed.",
+  "families": [
+    {
+      "family": "IBM Plex Mono",
+      "package": "@fontsource/ibm-plex-mono",
+      "version": "6.0.2",
+      "integrity": "sha512-V/9XUpu/iwziyfqqoXkUIaj5ZtlEqXOazKImPg9WSL2vlx4GK1zUhSgnquJuv8S4f+FGAl9YdQCBsa16OR0sig==",
+      "license": "ibm-plex-mono-ofl.txt",
+      "files": {
+        "ibm-plex-mono-latin-400-normal.woff2": "8e78b2a9c6e08d97f5a6b1a8a3d1fd6859ee314e52eb23e5097e108e41128dbc",
+        "ibm-plex-mono-latin-500-normal.woff2": "4ae77c15808b998b83d3927645b467fd8e6da04a11394f33477a37dac67a99fd",
+        "ibm-plex-mono-latin-600-normal.woff2": "a69cf55c9b6637361becbfb6b8815deb7252b7a06a5f10cb8bb73a509a68f0d2",
+        "ibm-plex-mono-latin-700-normal.woff2": "5b13e036a50426cf7c070a37451d717337b3d80b7247065113819762550e2e12"
+      }
+    },
+    {
+      "family": "IBM Plex Sans",
+      "package": "@fontsource-variable/ibm-plex-sans",
+      "version": "6.0.3",
+      "integrity": "sha512-cGp/RNqnw7k1W3qcDvsgAyYamHAWrnT3POg72DT+P5+rWi44fkWeu0WV5rOm8hbABzr8Ljwp4uXg8Eztmd+XBg==",
+      "license": "ibm-plex-sans-ofl.txt",
+      "files": {
+        "ibm-plex-sans-latin-wght-normal.woff2": "f6d5ec5fc12bd7d0f3bbb7c46efa3455646211a11335d90a56102273aef54425"
+      }
+    },
+    {
+      "family": "Chakra Petch",
+      "package": "@fontsource/chakra-petch",
+      "version": "6.0.3",
+      "integrity": "sha512-UIvy/Cs++o5UO6sWdx2iOHEZDOMUpEbUr0VniEKRl+nZcd0hzxpuaVZ19XUWuYnM5eE1owCY6qVzyAvlrg98CA==",
+      "license": "chakra-petch-ofl.txt",
+      "files": {
+        "chakra-petch-latin-400-normal.woff2": "3c6f3c5b0dfac354b6107ecf58e39d401523afa7034159e041df1423e1460cba",
+        "chakra-petch-latin-500-normal.woff2": "7c46d1255e9d7b3857bcfd2359fdb0359453ab48c567a786003d2e3c4dba7d8c",
+        "chakra-petch-latin-600-normal.woff2": "90a094d1b5d028a13a558f7ea26ffbcb28cf8313abe61d77005c77b74abbc202",
+        "chakra-petch-latin-700-normal.woff2": "8b5d218619c2fbdfb7a26cb04a37354a0bec79472e6d7f1a5edd1a811a964437"
+      }
+    },
+    {
+      "family": "Space Mono",
+      "package": "@fontsource/space-mono",
+      "version": "6.0.2",
+      "integrity": "sha512-63wmQIzU+ZUGCD3aqH4BzWTp+M14cUqiA79y1N6Hrylx7y6yXNXGeofo8ptSaouoaecvRHanasarbhnIznxcGg==",
+      "license": "space-mono-ofl.txt",
+      "files": {
+        "space-mono-latin-400-normal.woff2": "2b687c676afbfec1dd518169dc67e9f6459fabf512cc21a3e64436263e297585",
+        "space-mono-latin-700-normal.woff2": "271ed97e8756a0589252fd3c9e9bfd678972137d5b590c857c667ea2460eeceb"
+      }
+    },
+    {
+      "family": "VT323",
+      "package": "@fontsource/vt323",
+      "version": "6.0.2",
+      "integrity": "sha512-3pG8r5wGbDv3vqDlXY7Ue+HKNfsPmzSWxl4BRelyC5vfzoMhSDlDPXCpnbXlpGIcQE3fOxp2VFroihB0ji3EoA==",
+      "license": "vt323-ofl.txt",
+      "files": {
+        "vt323-latin-400-normal.woff2": "862cb6fcac77b1f2cc44e459c3fda59e5bbf4ce51a4e67f17e6236ba068b6a8d"
+      }
+    }
+  ]
+}

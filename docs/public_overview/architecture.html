@@ -254,8 +254,29 @@
       </div>
       <article class="card mermaid-card">
         <h3>Runtime lane flow</h3>
-        <div class="mermaid">
-flowchart TD
+        <div class="runtime-map">
+          <ol class="runtime-stem" aria-label="Request path">
+            <li>Caller</li>
+            <li>Go gateway on port 8075</li>
+          </ol>
+          <dl class="runtime-branches">
+            <div>
+              <dt>Rust retrieval</dt>
+              <dd><strong>First results</strong> come from topic rollups and Qdrant.</dd>
+              <dd><strong>Background searches</strong> can continue in MindsDB, MongoDB, Letta and the memory bank. Follow the continuation for later results.</dd>
+            </div>
+            <div>
+              <dt>Ownership check</dt>
+              <dd>Check which parts of the request run in Go and Rust.</dd>
+            </div>
+            <div>
+              <dt>Optional adapter lab</dt>
+              <dd>Operators review test results and telemetry before enabling a new adapter.</dd>
+            </div>
+          </dl>
+          <details class="runtime-source">
+            <summary>View Mermaid diagram source</summary>
+            <pre class="mermaid" translate="no">flowchart TD
   A["Caller"] --> B["gateway-go :8075"]
   B --> C["Rust retrieval + staged policy"]
   C --> D["Fast default: topic_rollups, qdrant"]
@@ -264,7 +285,8 @@ flowchart TD
   B --> G["Strict native ownership audit"]
   B --> H["Optional adapter lab"]
   H --> I["Bounded telemetry + operator review"]
-  I --> J["Promote only with hard gate evidence"]
+  I --> J["Promote only with hard gate evidence"]</pre>
+          </details>
         </div>
       </article>
     </section>
@@ -329,14 +351,5 @@ flowchart TD
       <span>Use this map for production troubleshooting and onboarding.</span>
     </footer>
   </main>
-  <script type="module">
-    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-    mermaid.initialize({
-      startOnLoad: true,
-      theme: "dark",
-      securityLevel: "loose",
-      flowchart: { curve: "basis" }
-    });
-  </script>
 </body>
 </html>
