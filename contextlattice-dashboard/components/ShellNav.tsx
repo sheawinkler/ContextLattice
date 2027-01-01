@@ -1,9 +1,13 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
+import type { Session } from "next-auth";
+import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 
 const PRIVATE_NAV_LINKS = [
   { href: "/console", label: "Console" },
+  { href: "/setup", label: "Handoff" },
   { href: "/overview", label: "Overview" },
   { href: "/mindmap", label: "Topics" },
   { href: "/status", label: "Status" },
@@ -16,67 +20,144 @@ const PUBLIC_NAV_LINKS = [
   { href: "/legal/terms", label: "Legal" },
 ];
 
-const BILLING_NAV_LINK = { href: "/billing", label: "Billing" };
-
 export function shellNavLinks(authEnabled: boolean, isSignedIn: boolean) {
-  if (!authEnabled) return [...PRIVATE_NAV_LINKS, ...PUBLIC_NAV_LINKS];
-  if (!isSignedIn) return [...PUBLIC_NAV_LINKS];
-  return [...PRIVATE_NAV_LINKS, ...PUBLIC_NAV_LINKS, BILLING_NAV_LINK];
+  if (authEnabled && !isSignedIn) return [...PUBLIC_NAV_LINKS];
+  return [...PRIVATE_NAV_LINKS, ...PUBLIC_NAV_LINKS];
 }
 
-function NavLinks({ links }: { links: Array<{ href: string; label: string }> }) {
-  return links.map((link) => (
-    <a key={link.href} className="shell-nav-link" href={link.href}>
-      {link.label}
+type NavLink = { href: string; label: string };
+
+export function currentNavLink(href: string, path: string) {
+  const current = path.replace(/\/+$/, "") || "/";
+  if (href === "/legal/terms" && current.startsWith("/legal/")) {
+    return current === href ? "page" : "location";
+  }
+  if (current === href) return "page";
+  return current.startsWith(href + "/") ? "location" : undefined;
+}
+
+function NavLinks({ links, path }: { links: NavLink[]; path: string }) {
+  return links.map(({ href, label }) => (
+    <a key={href} className="shell-nav-link" href={href} aria-current={currentNavLink(href, path)}>
+      {label}
     </a>
   ));
 }
 
-function displayName(session: any): string {
-  const name = session?.user?.name?.trim?.();
-  if (name) {
-    return name;
-  }
-  const email = session?.user?.email?.trim?.();
-  if (email) {
-    return email.split("@")[0] || email;
-  }
-  return "Account";
-}
+function Navigation({
+  links,
+  account,
+  signIn = false,
+}: {
+  links: NavLink[];
+  account?: Session["user"];
+  signIn?: boolean;
+}) {
+  const pathname = usePathname();
+  const rowNav = useRef<HTMLElement>(null);
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const [wide, setWide] = useState(false);
 
-function HostedNavigation() {
-  const { data: session, status } = useSession();
-  const isSignedIn = status === "authenticated" && !!session?.user;
+  const isResource = (link: NavLink) => PUBLIC_NAV_LINKS.some((item) => item.href === link.href);
+  const workspace = links.filter((link) => !isResource(link));
+  const resources = links.filter(isResource);
+  const direct = wide ? (workspace.length ? workspace : resources) : [];
+  const sections = [
+    { title: "Workspace", links: workspace },
+    { title: "Resources", links: resources },
+  ].filter((group) => group.links.length && group.links !== direct);
+  const hasMenu = sections.length > 0 || !!account;
+  const currentInMenu = sections.some((group) => group.links.some((link) => currentNavLink(link.href, pathname)));
 
-  if (isSignedIn) {
-    return (
-      <>
-        <NavLinks links={shellNavLinks(true, true)} />
-        <span className="shell-account-chip" title={session?.user?.email || undefined}>
-          {displayName(session)}
-        </span>
-        <button
-          className="shell-nav-link shell-nav-link-action"
-          type="button"
-          onClick={() => signOut({ callbackUrl: "/auth/login" })}
-        >
-          Sign out
-        </button>
-      </>
-    );
-  }
+  useEffect(() => {
+    // Page text size can change independently of the viewport. Keep a
+    // single set of links in the tab order even when the layout changes.
+    const row = rowNav.current?.parentElement;
+    if (!row || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      setWide(row.clientWidth >= 72 * rem);
+    });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, []);
 
-  return (
+  useEffect(() => {
+    const menu = disclosure.current;
+    if (!menu) return;
+    menu.open = false;
+    const dismiss = (event: Event) => {
+      if (menu.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (menu.open && event.key === "Escape") {
+        menu.open = false;
+        menu.querySelector("summary")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [wide, pathname, hasMenu]);
+
+  const name = account?.name?.trim() || account?.email?.split("@")[0] || "Account";
+  const access = signIn && (
     <>
-      <NavLinks links={shellNavLinks(true, false)} />
-      <a className="shell-nav-link" href="/auth/register">
+      <a className="shell-nav-link" href="/auth/register" aria-current={currentNavLink("/auth/register", pathname)}>
         Create account
       </a>
-      <a className="shell-nav-link shell-nav-link-primary" href="/auth/login">
+      <a className="shell-nav-link shell-nav-action" href="/auth/login" aria-current={currentNavLink("/auth/login", pathname)}>
         Sign in
       </a>
     </>
   );
+
+  return (
+    <nav ref={rowNav} className="shell-nav" aria-label="Primary">
+      <NavLinks links={direct} path={pathname} />
+      {wide && access}
+      {hasMenu && (
+        <details ref={disclosure} className="shell-menu">
+          <summary data-current={currentInMenu || undefined}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M1 3h14M1 8h14M1 13h14" />
+              <path d="m2 2 12 12M14 2 2 14" />
+            </svg>
+            Menu
+          </summary>
+          <div className="shell-menu-panel">
+            {sections.map((group) => (
+              <div className="shell-menu-group" key={group.title}>
+                <span className="shell-menu-label">{group.title}</span>
+                <NavLinks links={group.links} path={pathname} />
+              </div>
+            ))}
+            {account && (
+              <div className="shell-menu-group">
+                <span className="shell-account-chip" title={account.email || undefined}>{name}</span>
+                <button className="shell-nav-link shell-nav-action" type="button"
+                  onClick={() => signOut({ callbackUrl: "/auth/login" })}>
+                  Sign out
+                </button>
+              </div>
+            )}
+            {!wide && access && <div className="shell-menu-group">{access}</div>}
+          </div>
+        </details>
+      )}
+    </nav>
+  );
+}
+
+function HostedNavigation() {
+  const { data: session, status } = useSession();
+  const account = status === "authenticated" ? session?.user : undefined;
+  return <Navigation links={shellNavLinks(true, !!account)} account={account} signIn={status === "unauthenticated"} />;
 }
 
 export function ShellNav({
@@ -86,15 +167,6 @@ export function ShellNav({
   authEnabled: boolean;
   authResolved?: boolean;
 }) {
-  return (
-    <nav className="shell-nav" aria-label="Primary">
-      {!authResolved ? (
-        <NavLinks links={PUBLIC_NAV_LINKS} />
-      ) : authEnabled ? (
-        <HostedNavigation />
-      ) : (
-        <NavLinks links={shellNavLinks(false, false)} />
-      )}
-    </nav>
-  );
+  if (!authResolved) return <Navigation links={PUBLIC_NAV_LINKS} />;
+  return authEnabled ? <HostedNavigation /> : <Navigation links={shellNavLinks(false, false)} />;
 }

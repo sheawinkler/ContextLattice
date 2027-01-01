@@ -5,6 +5,22 @@ import { accountMode, signInIssue, signInOptions } from "../lib/signInOptions";
 import { dashboardAuthRequired } from "../lib/authMode";
 import { GET as authGET } from "../app/api/auth/[...nextauth]/route";
 import { endpointTargetsForMode } from "../lib/endpointCatalog";
+import { currentNavLink, shellNavLinks } from "../components/ShellNav";
+
+test("navigation marks only the current page or a containing route", () => {
+  assert.equal(currentNavLink("/console", "/console/"), "page");
+  assert.equal(currentNavLink("/settings", "/settings/team"), "location");
+  assert.equal(currentNavLink("/legal/terms", "/legal/privacy"), "location");
+  assert.equal(currentNavLink("/pricing", "/pricing-guide"), undefined);
+  assert.equal(currentNavLink("/legal/terms", "/legality"), undefined);
+  assert.equal(shellNavLinks(true, false).some((item) => item.href === "/setup"), false);
+  for (const auth of [true, false]) {
+    const links = shellNavLinks(auth, true).map((item) => item.href);
+    assert.ok(links.includes("/setup"));
+    assert.ok(!links.includes("/billing"));
+    assert.equal(new Set(links).size, links.length);
+  }
+});
 
 test("dashboard auth is disabled by default for local OSS mode", async () => {
   assert.equal(dashboardAuthRequired(), false);
