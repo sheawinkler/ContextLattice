@@ -14,7 +14,14 @@ import (
 func TestFullSynthesisV2CommandRegisteredBoundary(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("CONTEXTLATTICE_SESSION_ID", "")
+	// A copied executable must work outside a source checkout, without a
+	// contracts sidecar or an explicit repository override.
+	t.Chdir(t.TempDir())
+	t.Setenv("CONTEXTLATTICE_REPO_ROOT", "")
 	t.Setenv("CONTEXTLATTICE_AGENT_CONTRACTS_PATH", "")
+	if len(adapterContractDefinition(synthesisPackV2ContractID)) == 0 {
+		t.Fatal("standalone CLI is missing the full synthesis contract")
+	}
 	full := synthesisV2BoundaryTestEnvelope(t)
 	maximum := asInt(asMap(full["format_contract"])["max_total_json_bytes"])
 	if maximum <= maxContextPackResponseJSONBytes {
