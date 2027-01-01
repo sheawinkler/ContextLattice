@@ -8,7 +8,8 @@
   <link rel="canonical" href="https://contextlattice.io/premium.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
   <link rel="stylesheet" href="styles-editorial.css?v=20260724c" />
-  <link rel="stylesheet" href="styles-pricing.css?v=20261230a" />
+  <link rel="stylesheet" href="styles-pricing.css?v=20270101a" />
+  <script src="assets/plan-guide.js?v=20270101a" defer></script>
 </head>
 <body class="pricing-page">
   <a class="skip-link" href="#main-content">Skip to pricing</a>
@@ -24,7 +25,7 @@
       <a href="docs/">Docs</a>
       <a href="premium.html" aria-current="page">Pricing</a>
       <a href="updates.html">Updates</a>
-      <a href="https://app.contextlattice.io/console">Dashboard</a>
+      <a href="app.html">Dashboard</a>
       <a href="https://github.com/sheawinkler/ContextLattice">GitHub</a>
     </nav>
   </header>
@@ -33,27 +34,48 @@
     <section class="pricing-hero" aria-labelledby="pricing-title">
       <div class="pricing-hero-copy">
         <span class="badge">Pricing / plan guide</span>
-        <p class="hero-index">CL / 004.005 · PLANS</p>
-        <h1 id="pricing-title">Start local. Add a plan when you need it.</h1>
+        <p class="hero-index">Monthly and annual pricing in USD</p>
+        <h1 id="pricing-title">Start local. Find your plan.</h1>
         <p class="sub">
           Keep project decisions on your machine for free. Choose a paid plan
           for protected downloads, shared workspaces or advanced analytics.
         </p>
         <div class="pricing-release">
-          <p>Check availability before paying. If billing is unavailable, use the public GitHub link for your plan. Omit private details.</p>
+          <p>Confirm availability before paying. Ask about a pilot by email or on GitHub. Keep private details out of public requests.</p>
       <!-- BEGIN GENERATED COMMERCIAL TRUTH: premium-release -->
       <p class="muted-note">Current public release: <code>v5.2.0</code>. The CLI is the primary product interface; the dashboard is the account and visibility companion.</p>
       <!-- END GENERATED COMMERCIAL TRUTH: premium-release -->
         </div>
         <div class="hero-actions">
           <a class="cta primary" href="#plans">Compare plans</a>
+          <a class="cta secondary" href="index.html#handoff">Try a handoff</a>
           <a class="cta secondary" href="installation.html">Install free</a>
         </div>
       </div>
       <aside class="pricing-brief" aria-label="Choosing a plan">
         <div class="pricing-brief-head">
-          <span>Plan guide</span>
+          <span>Find a fit</span>
           <strong>USD</strong>
+        </div>
+        <div class="plan-guide" id="plan-guide" hidden>
+          <label for="guide-need">What do you need?</label>
+          <select id="guide-need">
+            <option value="cli_workflows">Local memory and CLI</option>
+            <option value="premium_artifact_downloads">Premium downloads</option>
+            <option value="shared_workspace_controls">Shared workspace</option>
+            <option value="frontier_agent_fit_governance">Agent profiles</option>
+            <option value="scim_token_management">SCIM tokens</option>
+          </select>
+          <label for="guide-seats">People using one workspace</label>
+          <input id="guide-seats" type="number" min="1" step="1" inputmode="numeric" value="1" aria-describedby="guide-help" />
+          <small id="guide-help">Choose 1 for individual use. A group needs shared workspace controls.</small>
+          <div class="guide-result" role="status" aria-atomic="true">
+            <strong id="guide-match"></strong>
+            <span id="guide-price"></span>
+            <small id="guide-detail"></small>
+          </div>
+          <a class="cta primary" id="guide-view" href="#plans">See plan details</a>
+          <a id="guide-email" href="mailto:hello@contextlattice.io" hidden>Draft a pilot request</a>
         </div>
         <div class="pricing-brief-grid">
           <div>
@@ -86,8 +108,8 @@
           <h2 id="plans-title">Which plan fits your project?</h2>
         </div>
         <p>
-          Open any plan to see everything it includes. Ask about a pilot on GitHub
-          before committing to a paid rollout.
+          Open a plan for the full feature list. The guide checks included seats
+          and features against monthly list prices. Confirm availability before starting a pilot.
         </p>
       </div>
       <div class="plan-stack">
@@ -98,7 +120,7 @@
                 <h3 class="plan-title">Free</h3>
               </div>
               <div class="plan-cell">
-                <p class="plan-price">$0<small>Local-first core</small></p>
+                <p class="plan-price" data-seats="1" data-monthly="0" data-annual="0" data-features="cli_workflows local_go_rust_runtime durable_memory staged_retrieval agent_session_context dashboard_visibility frontier_verified_utility_ledger frontier_aggregate_signal">$0<small>Local-first core</small></p>
               </div>
               <div class="plan-cell">
                 <p class="plan-fit">Local-first core for individual builders and evaluation.</p>
@@ -133,7 +155,7 @@
                 <h3 class="plan-title">Starter</h3>
               </div>
               <div class="plan-cell">
-                <p class="plan-price">$24<small>per month&nbsp; · &nbsp;$240 annually</small></p>
+                <p class="plan-price" data-seats="1" data-monthly="24" data-annual="240" data-features="cli_workflows local_go_rust_runtime durable_memory staged_retrieval agent_session_context dashboard_visibility premium_artifact_downloads premium_runtime_keys protected_runtime_operations frontier_delta_packet_automation frontier_verified_utility_ledger frontier_utility_analytics frontier_continuity_zero_automation frontier_aggregate_signal">$24<small>per month&nbsp; · &nbsp;$240 annually</small></p>
               </div>
               <div class="plan-cell">
                 <p class="plan-fit">Paid single-operator access to hosted artifacts and protected runtime operations.</p>
@@ -175,7 +197,7 @@
                 <h3 class="plan-title">Team</h3>
               </div>
               <div class="plan-cell">
-                <p class="plan-price">$99<small>per month&nbsp; · &nbsp;$990 annually</small></p>
+                <p class="plan-price" data-seats="5" data-monthly="99" data-annual="990" data-features="cli_workflows local_go_rust_runtime durable_memory staged_retrieval agent_session_context dashboard_visibility premium_artifact_downloads premium_runtime_keys shared_workspace_controls pro_analytics protected_runtime_operations frontier_delta_packet_automation frontier_shared_proof_timeline frontier_semantic_continuity_automation frontier_shared_objective_graph frontier_shared_decision_provenance frontier_verified_utility_ledger frontier_utility_analytics frontier_retrieval_receipt_governance frontier_causal_bridge_governance frontier_continuity_zero_automation frontier_aggregate_signal">$99<small>per month&nbsp; · &nbsp;$990 annually</small></p>
               </div>
               <div class="plan-cell">
                 <p class="plan-fit">Shared workspace and analytics access for teams shipping agent workflows.</p>
@@ -225,7 +247,7 @@
                 <h3 class="plan-title">Operator</h3>
               </div>
               <div class="plan-cell">
-                <p class="plan-price">$299<small>per month&nbsp; · &nbsp;$2990 annually</small></p>
+                <p class="plan-price" data-seats="1" data-monthly="299" data-annual="2990" data-features="cli_workflows local_go_rust_runtime durable_memory staged_retrieval agent_session_context dashboard_visibility premium_artifact_downloads premium_runtime_keys pro_analytics protected_runtime_operations frontier_delta_packet_automation frontier_shared_proof_timeline frontier_semantic_continuity_automation frontier_shared_objective_graph frontier_verified_utility_ledger frontier_utility_analytics frontier_verified_efficiency_operations frontier_retrieval_receipt_governance frontier_causal_bridge_governance frontier_continuous_counterfactual_eval frontier_evidence_reputation_activation frontier_continuous_retrieval_regression frontier_adversarial_defense_operations frontier_policy_laboratory_automation frontier_agent_fit_governance frontier_portable_continuation_governance frontier_skill_evolution_governance frontier_continuity_zero_automation recall_response_component_canary_governance frontier_aggregate_signal frontier_private_aggregate_learning">$299<small>per month&nbsp; · &nbsp;$2990 annually</small></p>
               </div>
               <div class="plan-cell">
                 <p class="plan-fit">Advanced operator lane for protected runtime operations and analytics.</p>
@@ -284,7 +306,7 @@
                 <h3 class="plan-title">Enterprise</h3>
               </div>
               <div class="plan-cell">
-                <p class="plan-price">Custom<small>Configured with sales</small></p>
+                <p class="plan-price" data-seats="100" data-monthly="" data-annual="" data-features="cli_workflows local_go_rust_runtime durable_memory staged_retrieval agent_session_context dashboard_visibility premium_artifact_downloads premium_runtime_keys shared_workspace_controls pro_analytics protected_runtime_operations frontier_delta_packet_automation frontier_shared_proof_timeline frontier_semantic_continuity_automation frontier_shared_objective_graph frontier_shared_decision_provenance frontier_verified_utility_ledger frontier_utility_analytics frontier_verified_efficiency_operations scim_token_management frontier_retrieval_receipt_governance frontier_causal_bridge_governance frontier_continuous_counterfactual_eval frontier_evidence_reputation_activation frontier_continuous_retrieval_regression frontier_adversarial_defense_operations frontier_policy_laboratory_automation frontier_agent_fit_governance frontier_portable_continuation_governance frontier_skill_evolution_governance frontier_continuity_zero_automation recall_response_component_canary_governance frontier_aggregate_signal frontier_private_aggregate_learning">Custom<small>Configured with sales</small></p>
               </div>
               <div class="plan-cell">
                 <p class="plan-fit">Custom-priced enterprise access with workspace controls and SCIM token management.</p>
@@ -712,9 +734,10 @@
         <p class="section-index">03 / Pilot requests</p>
         <h2 id="payment-title">Try a real handoff first.</h2>
         <p>
-          Save a decision, change it, then ask a second agent to resume.
-          Check the evidence it cites before choosing a plan. If your team
-          needs help, request a pilot through the plan links above.
+          <a href="index.html#handoff">Explore a recorded handoff</a> or
+          <a href="index.html#first-handoff">try the two CLI commands</a> on your machine.
+          For a pilot, <a href="mailto:hello@contextlattice.io?subject=ContextLattice%20pilot">email us</a>
+          or use the GitHub link for your plan.
         </p>
         <p>
           GitHub requests are public. Leave out personal information, project

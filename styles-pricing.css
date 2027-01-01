@@ -11,7 +11,7 @@
 
 .pricing-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.45fr) minmax(290px, 0.55fr);
+  grid-template-columns: minmax(0, 1.4fr) minmax(345px, 0.6fr);
   gap: 0.75rem;
   border: 2px solid var(--cl-line-strong);
   padding: 0.75rem;
@@ -35,6 +35,7 @@
 }
 
 .pricing-hero-copy h1 {
+  text-wrap: balance;
   max-width: 12ch;
   font-size: clamp(3rem, 7vw, 6.7rem);
 }
@@ -83,6 +84,123 @@
 
 .pricing-brief-head strong {
   color: var(--cl-green);
+}
+
+.pricing-brief [hidden] {
+  display: none;
+}
+
+.plan-guide:not([hidden]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 0.6rem;
+  padding: 1.3rem 0.3rem;
+}
+
+.plan-guide label,
+.plan-guide a:not(.cta) {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.plan-guide label:not(:first-of-type) {
+  margin-top: 0.6rem;
+}
+
+.plan-guide :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.9rem;
+  border: 1px solid var(--cl-line);
+  border-radius: 0;
+  background: var(--cl-bg);
+  color: var(--cl-paper);
+  padding: 0.6rem;
+  font: 500 1rem/1.4 var(--cl-mono);
+}
+
+.plan-guide :focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 3px;
+}
+
+.plan-guide small {
+  color: var(--cl-muted);
+  font-size: 0.77rem;
+  line-height: 1.5;
+}
+
+.guide-result {
+  display: grid;
+  gap: 0.45rem;
+  margin-block: 0.6rem;
+  padding: 1rem;
+  border: 1px solid var(--cl-line);
+  border-left: 4px solid var(--cl-accent);
+  background: var(--cl-bg);
+}
+
+.guide-result strong {
+  color: var(--cl-accent);
+  font: 700 clamp(1.3rem, 2vw, 2rem)/1.05 var(--cl-mono);
+  letter-spacing: -0.04em;
+}
+
+.guide-result span,
+.plan-guide a:not(.cta) {
+  color: var(--cl-paper);
+  line-height: 1.5;
+}
+
+.guide-result span {
+  text-wrap: balance;
+  font-size: 0.9rem;
+}
+
+.guide-result span:empty {
+  display: none;
+}
+
+.plan-guide a:not(.cta) {
+  padding-block: 0.6rem;
+  text-align: center;
+  text-decoration: underline;
+  text-underline-offset: 0.25rem;
+}
+
+.plan-guide a:not(.cta):hover {
+  color: var(--cl-accent);
+}
+
+@media (min-width: 761px) and (max-width: 1050px) {
+  .plan-guide:not([hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 1.4rem;
+    align-content: start;
+  }
+
+  .plan-guide :is(label, input, select, #guide-help) {
+    grid-column: 1;
+  }
+
+  .guide-result {
+    grid-column: 2;
+    grid-row: 1 / 4;
+    margin: 0;
+  }
+
+  .plan-guide #guide-view {
+    grid-column: 2;
+    grid-row: 4;
+    align-self: start;
+  }
+
+  .plan-guide #guide-email {
+    grid-column: 2;
+    grid-row: 5;
+  }
 }
 
 .pricing-brief-grid {
