@@ -157,7 +157,7 @@
 
   // Notes are direct quotes from selected files. A saved review carries
   // neither a gateway decision nor a trustworthy claim of verification.
-  function readNoteReview(p) {
+  function readNoteReview(p, direct = false) {
     if (p.mode !== "ask" || !bounded(p.project, 80) || !bounded(p.query, 512) ||
         !/^[\p{L}\p{Nd}][\p{L}\p{Nd}_.-]*$/u.test(p.project) || /[\t\n]/.test(p.query) ||
         !fingerprint(p.selection_sha256) || !fingerprint(p.snapshot_sha256) ||
@@ -196,14 +196,16 @@
     if (p.omitted_matches) reasons.push(p.omitted_matches === 1 ? "One more match is outside this view." :
       p.omitted_matches + " more matches are outside this view.");
     if (p.omitted_passages) reasons.push("The reader skipped " + p.omitted_passages +
-      (p.omitted_passages === 1 ? " block." : " blocks.") + " Use notes plan to see why.");
+      (p.omitted_passages === 1 ? " block." : " blocks.") + (direct ? " See the notes receipt for details." : " Use notes plan to see why."));
     return {
-      selection: p.selection_sha256, snapshot: p.snapshot_sha256, project: p.project, query: p.query,
+      selection: p.selection_sha256, snapshot: p.snapshot_sha256, project: p.project, query: p.query, sample: p.sample === true,
       sources: p.source_count, rows, citations: revisions.size, reasons, warnings: [],
       verdict: rows.length ? "Check the originals" : p.matched_passages ? "No excerpt fit" : "No matching passage",
       canShare: Boolean(rows.length), severity: rows.length ? "verify" : "stop",
       coverage: p.source_count + (p.source_count === 1 ? " file selected" : " files selected"),
       reviewNotes: [
+        ...(p.sample === true ? ["Sample notes · illustrative only"] : []),
+        ...(direct ? ["Selected files read in this tab"] : []),
         "Observed · " + p.observed_at, "Bytes read · " + p.bytes_read, "Passages searched · " + p.passages,
         "Selection SHA-256 · " + p.selection_sha256, "Snapshot SHA-256 · " + p.snapshot_sha256,
       ],
@@ -298,6 +300,7 @@
   function updatePreview(current) {
     const allowed = canPreview(current);
     byId("preview").disabled = !allowed;
+    byId("team-next").hidden = !allowed || !current.selection || current.sample;
     byId("export-note").textContent = allowed ? "Check the current excerpts before saving or copying." :
       !current.canShare ? exportError : "Check the original file again or clear the check before exporting.";
   }
@@ -450,7 +453,8 @@
     const evidence = byId("evidence");
     const reasons = byId("reasons");
     const stats = byId("stats");
-    byId("project").textContent = [current.project, current.selection ? "Selected Markdown" : current.topic].filter(Boolean).join(" / ");
+    const sourceLabel = current.sample ? "Sample notes" : current.selection ? "Selected Markdown" : current.topic;
+    byId("project").textContent = [current.project, sourceLabel].filter(Boolean).join(" / ");
     byId("question").textContent = current.query;
     const totals = earlier ? [
       changed.length ? changed.length + (changed.length === 1 ? " difference" : " differences") : "Same evidence",
@@ -471,6 +475,10 @@
       const details = node("details", undefined, "gateway");
       details.append(node("summary", current.selection ? "Notes receipt" : "Gateway review notes"));
       for (const value of current.reviewNotes) details.append(node("p", value));
+      if (current.skips?.length) {
+        details.append(node("h3", "Skipped blocks · first " + current.skips.length));
+        for (const entry of current.skips) details.append(node("p", entry));
+      }
       if (current.warnings.length) {
         details.append(node("h3", "Warnings · excluded from your brief"));
         for (const value of current.warnings) details.append(node("p", value));
@@ -493,6 +501,9 @@
       stats.append(group);
     }
     updatePreview(current);
+    byId("revise").hidden = !reader || !current.selection || current.sample ||
+      current.rows.some((row) => row.file.includes("/"));
+    byId("find").textContent = current.local ? "Search again" : "Search notes";
     byId("sample-controls").hidden = !demo;
     byId("file-controls").hidden = Boolean(demo);
     byId("open").firstChild.textContent = demo ? "Open handoff " : "Replace handoff ";
@@ -505,6 +516,151 @@
     state = next;
   }
 
+  // A draft lives only while the dialog is open. A successful search keeps
+  // the chosen File handles in the current review for a follow-up question.
+  const finder = byId("finder");
+  const reader = globalThis.ContextLatticeNotes;
+  const query = byId("note-query"), project = byId("note-project");
+  const fileInput = byId("note-files"), notice = byId("find-error");
+  let chosen = [], sample = false, revising = false, work;
+
+  function setBusy(busy) {
+    finder.setAttribute("aria-busy", String(busy));
+    for (const button of finder.querySelectorAll("form button, input")) button.disabled = busy;
+    project.readOnly = query.readOnly = revising;
+    byId("ask").firstChild.textContent = busy ? "Reading… " : revising ? "Compare notes " : "Find excerpts ";
+  }
+
+  function resetFinder() {
+    work?.abort();
+    work = undefined;
+    chosen = [];
+    sample = revising = false;
+    query.value = project.value = fileInput.value = "";
+    notice.textContent = byId("name-hint").textContent = byId("selection-count").textContent = "";
+    byId("file-list").replaceChildren();
+    byId("project-label").open = false;
+    setBusy(false);
+  }
+
+  function selection(files, example = false) {
+    notice.textContent = fileInput.value = "";
+    const list = byId("file-list");
+    list.replaceChildren();
+    chosen = [];
+    sample = false;
+    const status = byId("selection-count");
+    status.textContent = "";
+    if (files.length) {
+      try {
+        const info = reader.inspect(files);
+        chosen = files;
+        sample = example;
+        const number = files.length + (files.length === 1 ? " file" : " files");
+        status.textContent = (sample ? "Sample · " : "") + number + " · " +
+          info.size.toLocaleString() + " bytes ready";
+        for (const name of info.names.slice(0, 4)) list.append(node("li", name));
+        if (info.names.length > 4) {
+          const item = node("li");
+          const details = node("details");
+          details.append(node("summary", "Show " + (info.names.length - 4) + " other files"));
+          for (const name of info.names.slice(4)) details.append(node("div", name));
+          item.append(details);
+          list.append(item);
+        }
+      } catch (error) {
+        notice.textContent = reader.advice(error);
+      }
+    }
+    byId("picker-label").textContent = chosen.length ? "Replace selection" : "Choose .md files";
+    byId("discard-files").hidden = !chosen.length;
+  }
+
+  function openFinder(compare) {
+    resetFinder();
+    const current = state.current;
+    revising = compare;
+    byId("find-title").textContent = compare ? "Compare newer notes" : "Search your notes";
+    byId("find-help").textContent = compare ?
+      "Select the same file names again, this time from the newer version. The current review will become the earlier one." :
+      "Find matching paragraphs on this device. There’s no upload. Choose only notes you’re comfortable viewing here.";
+    byId("note-sample").hidden = compare;
+    project.value = current.selection ? current.project : "local-notes";
+    byId("name-hint").textContent = " · " + project.value;
+    query.value = current.selection ? current.query : "";
+    selection(compare ? [] : current.local?.files || [], !compare && current.sample);
+    setBusy(false);
+    show(finder);
+    finder.scrollTop = 0;
+    if (compare) fileInput.focus();
+    else query.focus();
+  }
+
+  byId("find").addEventListener("click", () => openFinder(false));
+  byId("find-here").addEventListener("click", () => openFinder(false));
+  byId("revise").addEventListener("click", () => openFinder(true));
+  project.addEventListener("input", () => {
+    byId("name-hint").textContent = project.value ? " · " + project.value : "";
+  });
+  fileInput.addEventListener("change", () => {
+    if (fileInput.files.length) selection(Array.from(fileInput.files));
+  });
+  byId("discard-files").addEventListener("click", () => {
+    selection([]);
+    fileInput.focus();
+  });
+  byId("note-sample").addEventListener("click", () => {
+    const note = (name, contents) => new File([contents], name, { type: "text/markdown" });
+    selection([
+      note("Decisions.md", "# Harbor\n\nRelease parcel 1048 after inspection. See [[Review]].\n"),
+      note("Review.md", "# Shipping review\n\nHold parcel 1048 until the weighbridge is calibrated.\n"),
+    ], true);
+    project.value = "harbor";
+    byId("name-hint").textContent = " · harbor";
+    query.value = "parcel 1048";
+    byId("ask").focus();
+  });
+
+  byId("find-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (work) return;
+    notice.textContent = "";
+    if (!chosen.length) {
+      notice.textContent = revising ? "Choose the newer files first." : "Choose Markdown files or try sample notes.";
+      fileInput.focus();
+      return;
+    }
+    const job = new AbortController();
+    work = job;
+    setBusy(true);
+    try {
+      const { review, skips } = await reader.ask(chosen, project.value.trim(), query.value.trim(), job.signal);
+      if (job.signal.aborted || !finder.open) return;
+      if (sample) review.sample = true;
+      const current = readNoteReview(review, true);
+      current.local = { files: chosen, review };
+      current.skips = skips;
+      // Only direct reads earn a local match. Reopening the saved JSON
+      // must require checking the original files again.
+      for (const row of current.rows) row.check = "matched";
+      const earlier = revising ? { ...state.current, local: undefined } : undefined;
+      render({ current, earlier });
+      hide(finder);
+      byId("question").focus();
+    } catch (error) {
+      if (job.signal.aborted) return;
+      const reason = error.message === wrongPair ? "Choose the same file names as the current review." : reader.advice(error);
+      notice.textContent = reason;
+      if (reason.includes("project name")) byId("project-label").open = true;
+      notice.scrollIntoView({ block: "nearest" });
+    } finally {
+      if (work === job) {
+        work = undefined;
+        setBusy(false);
+      }
+    }
+  });
+
   function show(dialog) {
     if (typeof dialog.showModal === "function") dialog.showModal();
     else {
@@ -514,7 +670,9 @@
   }
 
   function clean(dialog) {
-    if (dialog === loader) {
+    if (dialog === finder) {
+      resetFinder();
+    } else if (dialog === loader) {
       revision++;
       byId("paste").value = "";
       byId("file").value = "";
@@ -531,7 +689,7 @@
     else dialog.removeAttribute("open");
     clean(dialog);
   }
-  for (const dialog of [preview, loader]) {
+  for (const dialog of [preview, loader, finder]) {
     dialog.querySelector("[data-close]").addEventListener("click", () => hide(dialog));
     dialog.addEventListener("cancel", () => clean(dialog));
   }
@@ -630,33 +788,48 @@
   byId("copy-command").addEventListener("click", () => copy(byId("command"), byId("command-status")));
   byId("preview").addEventListener("click", () => {
     if (!canPreview(state.current)) return;
+    byId("download-review").hidden = !state.current.local;
     byId("brief").value = brief(state.current, state.demo);
     show(preview);
   });
   byId("copy").addEventListener("click", () => copy(byId("brief"), byId("brief-status")));
-  byId("save").addEventListener("click", () => {
-    const contents = byId("brief").value;
+  function download(contents, type, name) {
     if (!contents) return;
-    const url = URL.createObjectURL(new Blob([contents + "\n"], { type: "text/plain;charset=utf-8" }));
+    const url = URL.createObjectURL(new Blob([contents + "\n"], { type }));
     const link = node("a");
     link.href = url;
-    link.download = "contextlattice-handoff.txt";
+    link.download = name;
     document.body.append(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  byId("save").addEventListener("click", () => {
+    download(byId("brief").value, "text/plain;charset=utf-8", "contextlattice-handoff.txt");
+  });
+  byId("download-review").addEventListener("click", () => {
+    if (!preview.open || !state.current.local || !canPreview(state.current)) return;
+    download(JSON.stringify(state.current.local.review), "application/json", "contextlattice-notes.json");
   });
 
   // Do not carry a private handoff into the back/forward cache.
   window.addEventListener("pagehide", () => {
     hide(loader);
     hide(preview);
+    hide(finder);
     byId("feedback").textContent = "";
     render(example("change"), false);
   });
   render(example("change"), false);
   byId("workbench").hidden = false;
   byId("open").hidden = false;
+  byId("find").hidden = byId("find-here").hidden = !reader;
+  // Wait until the browser has placed focus for the fragment target.
+  if (reader && location.hash === "#search") {
+    window.addEventListener("load", () => requestAnimationFrame(() => {
+      if (location.hash === "#search" && !document.querySelector("dialog[open]")) openFinder(false);
+    }), { once: true });
+  }
   byId("copy-command").hidden = false;
   byId("fallback").hidden = true;
 })();
