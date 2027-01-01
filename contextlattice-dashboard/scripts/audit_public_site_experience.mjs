@@ -136,6 +136,42 @@ async function auditPlanGuide(page, prefix, failures) {
     });
     if (clipped) failures.push(`${prefix}: selected plan option is clipped for ${capability}`);
   }
+  await need.selectOption("shared_workspace_controls");
+  await seats.fill("4");
+  const pilot = page.locator("#pilot");
+  const open = page.locator("#guide-pilot");
+  await open.focus();
+  await page.keyboard.press("Enter");
+  await pilot.waitFor({ state: "visible" });
+  const count = pilot.locator("#pilot-count");
+  const content = pilot.locator("#pilot-text");
+  if (await count.inputValue() !== "4") failures.push(`${prefix}: guide lost workspace size`);
+  await pilot.locator("#pilot-term").selectOption("annual");
+  const body = await content.inputValue();
+  const annual = await page.locator("#plan-team .plan-price").getAttribute("data-annual");
+  const request = new URL(await pilot.locator("#pilot-inquiry").getAttribute("href"));
+  if (!body.includes("Team") || !body.includes("$" + annual + " per year") ||
+      !body.includes("--project handoff-empty") || !body.includes("notes/archive.md") ||
+      request.protocol !== "mailto:" || !request.searchParams.get("body")?.includes("Annual")) {
+    failures.push(`${prefix}: pilot export or request is missing its terms`);
+  }
+  if (await pilot.evaluate(el => el.scrollWidth > el.clientWidth + 1)) {
+    failures.push(`${prefix}: pilot sheet overflows the viewport`);
+  }
+  await count.fill("6");
+  if (!(await pilot.locator("#pilot-download").isDisabled()) ||
+      await content.inputValue() || await pilot.locator("#pilot-inquiry").getAttribute("href")) {
+    failures.push(`${prefix}: pilot kept an invalid offer`);
+  }
+  await page.keyboard.press("Escape");
+  if (!await open.evaluate(el => el === document.activeElement)) {
+    failures.push(`${prefix}: closing a pilot did not restore keyboard focus`);
+  }
+  await page.locator("#plan-enterprise .plan-draft").click();
+  if (await pilot.locator("#pilot-term").isVisible() || !/quote/.test(await content.inputValue())) {
+    failures.push(`${prefix}: enterprise should use custom pricing`);
+  }
+  await pilot.locator("#pilot-close").click();
 }
 
 async function audit() {

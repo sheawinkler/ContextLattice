@@ -13,6 +13,7 @@ class PlanLinks(HTMLParser):
         super().__init__()
         self.links = {}
         self.requests = {}
+        self.drafts = {}
         self.anchors = {}
         self.plan = None
 
@@ -23,6 +24,10 @@ class PlanLinks(HTMLParser):
             self.anchors[self.plan] = attrs.get("id")
         if tag == "a" and attrs.get("class") == "plan-cta":
             self.links[self.plan] = attrs["href"]
+        if tag == "a" and attrs.get("class") == "plan-draft":
+            if self.plan in self.drafts:
+                raise ValueError("duplicate pilot draft")
+            self.drafts[self.plan] = attrs["href"]
         if tag == "a" and attrs.get("class") == "plan-request":
             if self.plan in self.requests:
                 raise ValueError("duplicate plan request link")
@@ -41,6 +46,20 @@ class PricingPlanLinkTests(unittest.TestCase):
         for plan in contract["plans"]:
             plan_id = plan["id"]
             self.assertEqual(parser.anchors[plan_id], "plan-" + plan_id)
+            terms = generator["render_plan_terms"](plan)
+            capacity = plan["limits"]["included_seats"]
+            self.assertIn(f"{capacity} included seat", terms)
+            if plan["self_serve_purchasable"]:
+                pricing = plan["pricing"]
+                savings = 12 * pricing["monthly_usd"] - pricing["annual_usd"]
+                self.assertIn(f"Save ${savings:g}", terms)
+            self.assertIn(terms, rendered)
+            if plan["paid"]:
+                draft = urlsplit(parser.drafts[plan_id])
+                self.assertEqual((draft.scheme, draft.path), ("mailto", "hello@contextlattice.io"))
+                self.assertEqual(parse_qs(draft.query), {"subject": [f"ContextLattice {plan['buyer_label']} pilot"]})
+            else:
+                self.assertNotIn(plan_id, parser.drafts)
             target = urlsplit(parser.links[plan_id])
             if not plan["paid"]:
                 self.assertEqual(target.path, "installation.html")

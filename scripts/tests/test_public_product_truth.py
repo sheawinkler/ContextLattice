@@ -827,13 +827,22 @@ class PublicProductTruthTests(unittest.TestCase):
                 super().__init__()
                 self.prices = []
                 self.options = []
+                self.intervals = []
+                self.field = None
 
             def handle_starttag(self, tag, attrs) -> None:
                 attributes = dict(attrs)
                 if tag == "p" and attributes.get("class") == "plan-price":
                     self.prices.append(attributes)
+                if tag == "select":
+                    self.field = attributes.get("id")
                 if tag == "option":
-                    self.options.append(attributes["value"])
+                    field = {"guide-need": self.options, "pilot-term": self.intervals}[self.field]
+                    field.append(attributes["value"])
+
+            def handle_endtag(self, tag) -> None:
+                if tag == "select":
+                    self.field = None
 
         site = ROOT / "docs/public_overview"
         parser = GuideTerms()
@@ -841,6 +850,7 @@ class PublicProductTruthTests(unittest.TestCase):
         plans = json.loads((ROOT / "config/commercial_truth.v1.json").read_text(encoding="utf-8"))["plans"]
         self.assertEqual(len(parser.prices), len(plans))
         self.assertTrue(parser.options)
+        self.assertEqual(parser.intervals, ["monthly", "annual"])
         for data, plan in zip(parser.prices, plans, strict=True):
             self.assertEqual(data["data-seats"], str(plan["limits"]["included_seats"]))
             self.assertEqual(data["data-features"].split(), plan["feature_ids"])
@@ -873,6 +883,7 @@ class PublicProductTruthTests(unittest.TestCase):
             ('data-plan="free"', 'data-plan="starter"'),
             ('class="plan-card"', 'class="not-plan-card"'),
             ('class="plan-cta"', 'class="missing-cta"'),
+            ('class="plan-draft"', 'class="missing-draft"'),
             ('class="plan-request"', 'class="missing-request"'),
             ('class="plan-entitlements"', 'class="missing-entitlements"'),
         ):
@@ -887,11 +898,13 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertEqual([attrs.get("data-plan") for attrs, _ in cards], [plan["id"] for plan in contract["plans"]])
         self.assertNotIn('class="lane-table"', premium)
         self.assertIn('href="styles-editorial.css?v=20260724c"', premium)
-        self.assertIn('href="styles-pricing.css?v=20270101a"', premium)
+        self.assertIn('href="styles-pricing.css?v=20270101b"', premium)
+        self.assertIn('src="assets/plan-guide.js?v=20270101b"', premium)
 
         for plan, (attrs, card) in zip(contract["plans"], cards, strict=True):
             self.assertEqual(attrs.get("id"), f"plan-{plan['id']}")
             self.assertEqual(card.count('class="plan-cta"'), 1)
+            self.assertEqual(card.count('class="plan-draft"'), 0 if plan["id"] == "free" else 1)
             self.assertEqual(card.count('class="plan-request"'), 0 if plan["id"] == "free" else 1)
             self.assertEqual(card.count('class="plan-entitlements"'), 1)
             details = re.search(
