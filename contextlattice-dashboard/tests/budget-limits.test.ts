@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+test("budget edits preserve zero, sub-cent values and explicit removals", () => {
+  const { parseBudgetDraft, decimalAmount, sameLimits, removedLimits } = require("../lib/usage/budgetLimits");
+  const saved = { tokenLimit: 0, costLimitUsd: 0.00000025 };
+  assert.deepEqual(parseBudgetDraft("0", "0.00000025").limits, saved);
+  assert.equal(decimalAmount(saved.costLimitUsd), "0.00000025");
+  assert.equal(sameLimits(saved, parseBudgetDraft("00", "00.000000250").limits), true);
+  assert.deepEqual(removedLimits(saved, parseBudgetDraft("", "0").limits), ["token"]);
+  assert.deepEqual(removedLimits(saved, parseBudgetDraft("", "").limits), ["token", "cost"]);
+  assert.deepEqual(removedLimits(null, parseBudgetDraft("", "").limits), []);
+  assert.deepEqual(parseBudgetDraft("2147483647", ".25").limits, { tokenLimit: 2147483647, costLimitUsd: 0.25 });
+});
+
+test("a failed conversion cannot masquerade as removing a cap", () => {
+  const { parseBudgetDraft, isBudgetLimits, isSavedBudget } = require("../lib/usage/budgetLimits");
+  const valid = { id: "revision", workspaceId: "a", tokenLimit: 0, costLimitUsd: 100 };
+  for (const text of [" ", "-1", "1.2", "1e4", "10,000", "2147483648"]) {
+    assert.equal(parseBudgetDraft(text, "9").field, "tokens");
+  }
+  for (const text of ["NaN", "Infinity", " ", "-1", "$4", "1e9", "1.2.3", "1,000", "1.0000000000000000001"]) {
+    assert.equal(parseBudgetDraft("2", text).field, "cost");
+  }
+  for (const value of [null, {}, { tokenLimit: 10 }, { costLimitUsd: 75 }, { ...valid, tokenLimit: 0.5 },
+    { ...valid, costLimitUsd: Infinity }, { ...valid, costLimitUsd: "5" }, { ...valid, tokenLimit: -1 }]) {
+    assert.equal(isBudgetLimits(value), false);
+  }
+  assert.equal(isSavedBudget(valid, "a"), true);
+  assert.equal(isSavedBudget(valid, "b"), false);
+});
