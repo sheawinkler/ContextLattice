@@ -2826,6 +2826,19 @@ type reconciledVectorCandidate struct {
 	order    int
 }
 
+// Keep legacy rows without lifecycle metadata. Only use status as a
+// fallback when it explicitly identifies a withdrawn or retired record.
+func projectedVectorLifecycle(row map[string]any) string {
+	if life := strings.TrimSpace(anyToString(row["lifecycle"])); life != "" {
+		return normalizeMemoryLifecycle(life)
+	}
+	switch life := normalizeMemoryLifecycle(anyToString(row["status"])); life {
+	case "retired", "retracted", "superseded":
+		return life
+	}
+	return ""
+}
+
 // reconcileVectorRows performs one bounded in-memory authority pass over an
 // already-bounded vector result set. Vector projections never become authority.
 func (s *server) reconcileVectorRows(request map[string]any, rows []map[string]any) ([]map[string]any, int) {
@@ -2843,13 +2856,25 @@ func (s *server) reconcileVectorRowsDetailed(request map[string]any, rows []map[
 		stats.MissingAuthority = len(rows)
 		return []map[string]any{}, stats
 	}
-	// Explicit vector-only deployments have no local lifecycle authority to
-	// reconcile. Missing authority in an enabled deployment still fails closed.
-	if !s.memoryStore.isEnabled() {
-		return rows, stats
-	}
+	// Where the local store is disabled there is no authority to rehydrate
+	// candidates. Still honor explicit exclusions from the vector projection.
+	// With a local store the current entry below remains authoritative.
 	includeCold := requestIncludesColdMemory(request)
 	includeEphemeral := requestIncludesEphemeralMemory(request)
+	if !s.memoryStore.isEnabled() {
+		filtered := make([]map[string]any, 0, len(rows))
+		for _, row := range rows {
+			tier := normalizeMemoryStorageTier(anyToString(row["storage_tier"]))
+			if !shouldSurfaceMemoryLifecycle(projectedVectorLifecycle(row), includeEphemeral) ||
+				(!includeCold && (tier == "deep" || tier == "retired")) {
+				stats.Suppressed++
+				stats.LifecycleHidden++
+				continue
+			}
+			filtered = append(filtered, row)
+		}
+		return filtered, stats
+	}
 	chosen := map[string]reconciledVectorCandidate{}
 	s.memoryStore.mu.RLock()
 	defer s.memoryStore.mu.RUnlock()

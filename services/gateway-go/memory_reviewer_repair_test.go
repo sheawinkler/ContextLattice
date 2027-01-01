@@ -277,3 +277,41 @@ func TestCanonicalMemoryContentHashMatchesOwnerWrite(t *testing.T) {
 		t.Fatalf("canonical hash changed when content already ended in newline")
 	}
 }
+
+func TestVectorRowsKeepLifecycleInVectorOnlyMode(t *testing.T) {
+	s := &server{memoryStore: &memoryStore{policy: memoryStorePolicy{enabled: false}}}
+	rows := []map[string]any{
+		{"file": "legacy"},
+		{"file": "durable", "lifecycle": "durable", "status": "withdrawn"},
+		{"file": "working", "lifecycle": "working"},
+		{"file": "job", "status": "failed"},
+		{"file": "temporary", "lifecycle": "temp"},
+		{"file": "synthetic", "lifecycle": "test"},
+		{"file": "replaced", "status": "replaced"},
+		{"file": "withdrawn", "lifecycle": "withdrawn"},
+		{"file": "inactive", "lifecycle": "retired"},
+		{"file": "archive", "storage_tier": "cold"},
+		{"file": "both", "lifecycle": "superseded", "storage_tier": "retired"},
+	}
+	for _, tc := range []struct {
+		query     map[string]any
+		filenames string
+	}{
+		{nil, "legacy durable working job"},
+		{map[string]any{"retrieval_mode": "deep"}, "legacy durable working job archive"},
+		{map[string]any{"include_ephemeral": true}, "legacy durable working job temporary synthetic replaced withdrawn inactive"},
+		{map[string]any{"include_ephemeral": true, "include_cold": true}, "legacy durable working job temporary synthetic replaced withdrawn inactive archive both"},
+	} {
+		got, stats := s.reconcileVectorRowsDetailed(tc.query, rows)
+		actual := ""
+		for i, row := range got {
+			if i > 0 {
+				actual += " "
+			}
+			actual += anyToString(row["file"])
+		}
+		if stats.Suppressed != len(rows)-len(got) || stats.LifecycleHidden != stats.Suppressed || stats.MissingAuthority != 0 || actual != tc.filenames {
+			t.Fatalf("query=%v order=%q stats=%+v", tc.query, actual, stats)
+		}
+	}
+}
