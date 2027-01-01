@@ -866,6 +866,17 @@ def update_index(text: str, contract: dict[str, Any], page_key: str) -> str:
     description = contract["product"]["canonical_description"]
     escaped_description = html.escape(description, quote=True)
     title = "Context Lattice | Local-first agent intelligence layer"
+    hero_description = (
+        "Switch tools or start a fresh chat. Your next agent can pick up the last decision, "
+        "see what’s blocked and cite the note that explains why."
+        if page_key == "index" else description
+    )
+    interface_line = (
+        "Local CLI · Free core · Optional team workspaces"
+        if page_key == "index"
+        else "CLI first + durable continuity + evidence receipts + portable context + verified learning"
+    )
+    install_label = "Install free" if page_key == "index" else "Give your agents continuity"
     identity_replacements = (
         (r"<title>.*?</title>", f"<title>{title}</title>", "document title", 0),
         (
@@ -930,19 +941,19 @@ def update_index(text: str, contract: dict[str, Any], page_key: str) -> str:
         ),
         (
             r'        <p class="sub">.*?</p>',
-            f'        <p class="sub">\n          {html.escape(description)}\n        </p>',
+            f'        <p class="sub">\n          {html.escape(hero_description)}\n        </p>',
             "hero description",
             re.DOTALL,
         ),
         (
             r'        <div class="hero-local">.*?</div>',
-            "        <div class=\"hero-local\">CLI first + durable continuity + evidence receipts + portable context + verified learning</div>",
+            f'        <div class="hero-local">{html.escape(interface_line)}</div>',
             "hero interface line",
             0,
         ),
         (
             r'          <a class="cta primary" href="installation\.html">.*?</a>',
-            '          <a class="cta primary" href="installation.html">Give your agents continuity</a>',
+            f'          <a class="cta primary" href="installation.html">{install_label}</a>',
             "primary call to action",
             0,
         ),

@@ -53,6 +53,55 @@ function routeName(route) {
     : route.replace(/^\/|\/$|\.html$/g, "").replaceAll("/", "-");
 }
 
+async function auditHandoff(page, prefix, failures) {
+  const trial = page.locator('.hero-actions a[href="#handoff"]');
+  const controls = page.locator('#handoff input[type="radio"]');
+  if (await trial.count() !== 1 || await controls.count() !== 3) {
+    failures.push(`${prefix}: missing handoff preview or history controls`);
+    return;
+  }
+  await trial.click();
+  const clearHeader = await page.evaluate(() => {
+    const header = document.querySelector(".site-header");
+    const offset = getComputedStyle(header).position === "sticky" ? header.getBoundingClientRect().bottom : 0;
+    return document.querySelector("#handoff-title").getBoundingClientRect().top >= offset;
+  });
+  if (!clearHeader) failures.push(`${prefix}: navigation obscures the handoff question`);
+
+  await controls.first().focus();
+  for (const [index, scenario] of ["blocker", "decision", "empty"].entries()) {
+    if (index) await page.keyboard.press("ArrowRight");
+    const selected = page.locator('#handoff input:checked');
+    const panel = page.locator("#handoff article:visible");
+    if (await panel.count() !== 1 || await selected.count() !== 1
+      || await selected.getAttribute("aria-controls") !== `result-${scenario}`
+      || await panel.getAttribute("id") !== `result-${scenario}`) {
+      failures.push(`${prefix}: keyboard selection for ${scenario} did not show its result`);
+      continue;
+    }
+    const empty = scenario === "empty";
+    const excerpts = await panel.locator(".handoff-source pre code").count();
+    const sources = await panel.locator(".handoff-source small code").count();
+    const action = await panel.locator(".handoff-action .section-index").textContent();
+    if (excerpts !== (empty ? 0 : 1) || sources !== excerpts || !action.endsWith(empty ? "Abstain" : "Verify")) {
+      failures.push(`${prefix}: ${scenario} has inconsistent evidence or action`);
+    }
+    const overflow = await panel.evaluate((node) => node.scrollWidth > node.clientWidth + 1);
+    if (overflow) failures.push(`${prefix}: ${scenario} overflows`);
+  }
+  await page.locator('label[for="history-blocker"]').click();
+  if (!await controls.first().isChecked()) failures.push(`${prefix}: pointer selection failed`);
+
+  const commands = await page.locator("#first-handoff [data-copy-id]").evaluateAll((buttons) =>
+    buttons.map((button) => document.getElementById(button.dataset.copyId)?.textContent || ""),
+  );
+  if (commands.length !== 2 || !commands[0].startsWith("contextlattice remember ")
+    || !commands[0].includes("--file notes/archive.md") || !commands[1].startsWith("contextlattice context ")
+    || !commands.every((line) => line.includes("--project handoff-demo"))) {
+    failures.push(`${prefix}: the handoff commands must write and recall the same demo note`);
+  }
+}
+
 async function audit() {
   await mkdir(outputDir, { recursive: true });
   const browser = await chromium.launch({ headless: true, executablePath: browserExecutable });
@@ -305,6 +354,7 @@ async function audit() {
           failures.push(`${prefix}: browser errors ${consoleErrors.join(" | ")}`);
         }
 
+        if (route === "/") await auditHandoff(page, prefix, failures);
         captures.push({
           route,
           profile,
