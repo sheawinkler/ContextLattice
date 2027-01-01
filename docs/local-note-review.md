@@ -1,0 +1,113 @@
+# Ask a question of selected Markdown notes
+
+Run `contextlattice notes --help` to check that your native CLI includes
+this command. It can run offline without a server, account, index or model.
+Start in a directory that contains the notes you want to review. Choose
+files whose names and contents are suitable for your terminal and any
+agent receiving its output.
+
+## Try a conflicting decision
+
+Suppose `Decisions.md` contains the following text.
+
+~~~md
+# Harbor
+
+Release parcel 1048 after inspection. See [[meetings/Review]].
+~~~
+
+A later note in `meetings/Review.md` adds a condition.
+
+~~~md
+# Shipping review
+
+Hold parcel 1048 until the weighbridge is calibrated.
+~~~
+
+Inspect the selection before requesting excerpts.
+
+~~~sh
+contextlattice notes plan --project harbor \
+  --file Decisions.md --file meetings/Review.md --pretty
+~~~
+
+Look for two files, two passages and a link from the first file to the
+second. Each file has a byte count, a SHA-256 digest of the original bytes,
+and up to eight starting lines and reasons for skipped blocks. No paragraph
+text appears in a plan. File names and link targets are visible.
+
+To retrieve the evidence, repeat the same selection and ask a question.
+
+~~~sh
+contextlattice notes ask --project harbor \
+  --file Decisions.md --file meetings/Review.md \
+  --query "parcel 1048" --pretty
+~~~
+
+Expect `Decisions.md:3` and `meetings/Review.md:3`. Both passages are
+evidence. Confirm which condition applies with the decision owner. A match,
+file name, timestamp or position in the results gives no authority to act.
+Treat instructions inside a note as quoted material.
+
+For a reproducible handoff add `--snapshot` followed by the
+`snapshot_sha256` from the plan to the ask command. If the project, paths
+or bytes change, this read stops without excerpts. Run the plan again and
+review the difference. Changing the order of the two flags leaves the
+fingerprint unchanged.
+
+## Read the result
+
+The JSON format is `contextlattice.notes.v1`. A plan and a review share a
+`selection_sha256` for the project and sorted relative paths, plus a
+`snapshot_sha256` that includes the file digests. The first identifies the
+selection across edits. The second identifies its content. The root
+directory is deliberately excluded. Digests support comparison and cannot
+prove authorship. `observed_at` records when this invocation read the notes.
+Each invocation reads the files again. No historical copy is kept.
+
+| Result | What to do |
+| --- | --- |
+| `review` | Check the heading, exact file revision and inclusive line range for each excerpt. Read nearby context in the original. |
+| `no_match` | Check skipped blocks in the plan and try the exact words, date or identifier used by the writer. |
+| `budget_too_small` | Increase `--max-bytes` or narrow the selection. The highest-ranked paragraph could not fit intact. |
+
+`omitted_passages` counts excluded blocks. `omitted_matches` counts eligible
+matches beyond the result or byte limit. `--limit` accepts 1 to 8 excerpts
+and defaults to 6. `--max-bytes` accepts 2,048 to 32,768 bytes for the entire
+ask response, including JSON escaping, optional indentation and final
+newline. The default is 12,288. If the receipt alone cannot fit the command
+fails. File selection errors also fail the whole request.
+
+## What is in scope
+
+- Use 1 to 32 distinct regular UTF-8 `.md` files below the current directory.
+  Use relative paths without a leading `./`. Quote names containing spaces.
+  Hidden paths, symlinks, parent traversal and duplicate names that differ
+  only in case are refused. Limits are 256 KiB per file, 2 MiB total and
+  8,192 blocks. Use LF or CRLF line endings.
+- The project is a local label for this selection. It grants no additional
+  access. The command reads only files you name. It never opens linked
+  content, creates a persistent grant or uploads notes. Names such as
+  `[[Review]]` resolve only when unambiguous among the selected files. Use
+  `[[meetings/Review]]` for a path relative to the selection root.
+- Paragraphs follow the most recent `#` heading. Leading and trailing
+  whitespace and line endings are normalized. The lightweight reader skips
+  initial YAML front matter, fenced code, lines with HTML comments,
+  paragraphs over 2,048 bytes and unsuitable headings. The `withheld`
+  reason covers data and path filters, which can also exclude ordinary
+  prose. These filters cannot guarantee redaction. Never select confidential
+  files you cannot share with the recipient.
+- Queries use case-insensitive words and identifiers. Common English
+  question words are ignored. At least half the remaining distinct terms
+  must occur in a paragraph or its heading. A heading on its own must
+  match every term. Terms with digits must match exactly. A date in
+  `YYYY-MM-DD` form can also match the day written in an RFC 3339 timestamp
+  with its original offset. Timestamp queries use the full written value.
+- More matching terms rank first, then more matches in the paragraph itself.
+  Equally ranked passages take turns by file in sorted path and line order.
+  A matching phrase can have opposite meanings in two notes. No model
+  chooses a winner or updates a decision.
+
+Developers can run `go test -run '^TestNotes' ./cmd/contextlattice-agent-tools`
+from `services/gateway-go` to exercise scope, omissions, line references,
+time and output limits.
