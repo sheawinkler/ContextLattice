@@ -4761,6 +4761,7 @@ func (c *cli) sessionStart(kind string, args []string) error {
 	if objective == "" {
 		return errors.New("objective is required")
 	}
+	owner := adapterOwnership(parsed)
 	defaults := map[string]any{
 		"session_id":        parsed.string("session_id", ""),
 		"agent":             parsed.string("agent", envString("CONTEXTLATTICE_AGENT", "")),
@@ -4769,10 +4770,10 @@ func (c *cli) sessionStart(kind string, args []string) error {
 		"objective":         objective,
 		"mission":           parsed.string("mission", ""),
 		"goal":              parsed.string("goal", ""),
-		"repo":              parsed.string("repo", gitValue("config", "--get", "remote.origin.url")),
-		"branch":            parsed.string("branch", gitValue("branch", "--show-current")),
-		"cwd":               parsed.string("cwd", currentWorkingDir()),
-		"worktree":          parsed.string("worktree", currentWorkingDir()),
+		"repo":              owner["repo"],
+		"branch":            owner["branch"],
+		"cwd":               owner["cwd"],
+		"worktree":          owner["worktree"],
 		"task_id":           parsed.string("task_id", ""),
 		"task_identity_id":  parsed.string("task_identity_id", ""),
 		"execution_lane_id": parsed.string("execution_lane_id", ""),
@@ -7568,6 +7569,10 @@ func sessionStatusForAgentState(state string) string {
 }
 
 func buildAgentLifecycleState(parsed parsedArgs, profile adapterProfile, fallbackState string) map[string]any {
+	return lifecycleStateWithOwner(parsed, profile, fallbackState, adapterOwnership(parsed))
+}
+
+func lifecycleStateWithOwner(parsed parsedArgs, profile adapterProfile, fallbackState string, owner map[string]any) map[string]any {
 	state := normalizeAgentLifecycleState(parsed.string("state", fallbackState))
 	authority := normalizeAgentStateAuthority(parsed.string("authority", profile.stateAuthority))
 	if authority == "" {
@@ -7585,7 +7590,7 @@ func buildAgentLifecycleState(parsed parsedArgs, profile adapterProfile, fallbac
 		out["ttl_seconds"] = ttl
 		out["expires_at"] = time.Now().UTC().Add(time.Duration(ttl) * time.Second).Format(time.RFC3339)
 	}
-	for key, value := range adapterOwnership(parsed) {
+	for key, value := range owner {
 		if firstString(value) != "" {
 			out[key] = value
 		}
@@ -7605,7 +7610,7 @@ func adapterOwnership(parsed parsedArgs) map[string]any {
 	if worktree == "" {
 		worktree = cwd
 	}
-	repo := parsed.string("repo", gitValueInDir(worktree, "config", "--get", "remote.origin.url"))
+	repo := parsed.string("repo", sessionGitOrigin(worktree))
 	branch := parsed.string("branch", gitValueInDir(worktree, "branch", "--show-current"))
 	return dropEmpty(map[string]any{
 		"task_id":           parsed.string("task_id", ""),
@@ -7785,17 +7790,13 @@ func (c *cli) adapterCheckpoint(args []string, compactDefault bool) error {
 	parsed := parseArgs(args, mergeStringFlags(adapterStringFlags(), map[string]string{"model": "model"}), adapterBoolFlags())
 	if parsed.bool("help") {
 		if compactDefault {
-			return c.emitUsage("contextlattice remember '<checkpoint>' [--session-id <id>] [--project <project>] [--full] [--pretty]")
+			return c.emitUsage("contextlattice remember '<checkpoint>' [--next-action '<step>'] [--session-id <id>] [--project <project>] [--full] [--pretty]")
 		}
-		return c.emitUsage("contextlattice_agent_adapter checkpoint --session-id <id> --content '<summary>' [--file notes/agent-adapters/checkpoint.md] --pretty")
+		return c.emitUsage("contextlattice_agent_adapter checkpoint --session-id <id> --content '<summary>' [--next-action '<step>'] [--file notes/agent-adapters/checkpoint.md] --pretty")
 	}
 	c.applyBaseURL(parsed)
 	project := parsed.string("project", envString("CONTEXTLATTICE_PROJECT", "contextlattice"))
 	profile := resolveNativeLifecycleProfile(parsed)
-	sessionID, err := c.lifecycleCallerSession(parsed, project, parsed.string("objective", profile.query), profile)
-	if err != nil {
-		return err
-	}
 	content := parsed.string("content", "")
 	if parsed.bool("stdin") {
 		data, err := io.ReadAll(os.Stdin)
@@ -7810,6 +7811,18 @@ func (c *cli) adapterCheckpoint(args []string, compactDefault bool) error {
 	content = strings.TrimSpace(content)
 	if content == "" {
 		return errors.New("checkpoint content is required")
+	}
+	owner := adapterOwnership(parsed)
+	action, commit, err := checkpointNextAction(parsed, owner)
+	if err != nil {
+		return err
+	}
+	sessionID, err := c.lifecycleCallerSession(parsed, project, parsed.string("objective", profile.query), profile)
+	if err != nil {
+		return err
+	}
+	if action != "" && sessionID == "" {
+		return errors.New("checkpoint needs an active session for --next-action")
 	}
 	topicPath := parsed.string("topic_path", profile.topicPath)
 	if topicPath == "" {
@@ -7844,9 +7857,9 @@ func (c *cli) adapterCheckpoint(args []string, compactDefault bool) error {
 		"agent_id":    profile.agentID,
 		"session_id":  sessionID,
 		"task_id":     parsed.string("task_id", ""),
-		"repo":        adapterOwnership(parsed)["repo"],
-		"branch":      adapterOwnership(parsed)["branch"],
-		"worktree":    adapterOwnership(parsed)["worktree"],
+		"repo":        owner["repo"],
+		"branch":      owner["branch"],
+		"worktree":    owner["worktree"],
 		"tags":        profile.caller.writeTags("agent-writeback", "checkpoint", "universal-agent-adapter", "go-native-cli"),
 	}, parsed.float("timeout", 30))
 	findings := []map[string]any{}
@@ -7857,6 +7870,21 @@ func (c *cli) adapterCheckpoint(args []string, compactDefault bool) error {
 	}
 	event := map[string]any{}
 	if len(findings) == 0 {
+		metadata := map[string]any{
+			"adapter":            "contextlattice-agent-adapter",
+			"file":               fileName,
+			"topic_path":         topicPath,
+			"go_native_cli":      true,
+			"agent_state":        lifecycleStateWithOwner(parsed, profile, "working", owner),
+			"ownership":          owner,
+			"caller_attribution": profile.caller.metadata(),
+		}
+		if action != "" {
+			metadata["next_action"] = action
+		}
+		if commit != "" {
+			metadata["commit"] = commit
+		}
 		var eventErr error
 		event, _, eventErr = c.requestJSON(context.Background(), http.MethodPost, "/v1/agents/sessions/event", map[string]any{
 			"session_id": sessionID,
@@ -7865,15 +7893,7 @@ func (c *cli) adapterCheckpoint(args []string, compactDefault bool) error {
 			"project":    project,
 			"type":       "writeback.completed",
 			"summary":    truncate(content, 240),
-			"metadata": map[string]any{
-				"adapter":            "contextlattice-agent-adapter",
-				"file":               fileName,
-				"topic_path":         topicPath,
-				"go_native_cli":      true,
-				"caller_attribution": profile.caller.metadata(),
-				"agent_state":        buildAgentLifecycleState(parsed, profile, "working"),
-				"ownership":          adapterOwnership(parsed),
-			},
+			"metadata":   metadata,
 		}, parsed.float("timeout", 10))
 		if eventErr != nil || event["ok"] != true {
 			findings = append(findings, map[string]any{"reason": "writeback_event_failed"})
