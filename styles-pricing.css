@@ -270,6 +270,45 @@
   line-height: 1.6;
 }
 
+.plan-period:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  align-items: center;
+}
+
+.plan-period [role="group"] {
+  display: inline-flex;
+  flex-wrap: wrap;
+}
+
+.plan-period button {
+  min-height: 44px;
+  border: 1px solid var(--cl-muted);
+  background: var(--cl-panel);
+  color: var(--cl-paper);
+  padding: 0.65rem 1rem;
+  font: 700 0.85rem/1.3 var(--cl-mono);
+  cursor: pointer;
+}
+
+.plan-period button[aria-pressed="true"] {
+  background: var(--cl-accent);
+  border-color: var(--cl-accent);
+  color: var(--cl-black);
+}
+
+.plan-period button:is(:hover, :focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--cl-paper);
+  outline-offset: 2px;
+}
+
+.plan-period [role="status"] {
+  color: var(--cl-muted);
+  font: 500 0.8rem/1.55 var(--cl-mono);
+}
+
 .plan-stack {
   display: grid;
   gap: 0.85rem;
