@@ -201,6 +201,9 @@ export function CommandCenterDashboard({ initialState = EMPTY_STATE }: { initial
             Evidence for the local memory stack: what is healthy, what is expensive,
             what is being recalled, and where scoped context shrinks or expands.
           </p>
+          <div className="cl-button-row">
+            <a className="cl-button" href="/setup">Try a first handoff</a>
+          </div>
         </div>
         <div className="cl-hero-panel" aria-label="Live runtime summary">
           <span className={`cl-status-dot cl-status-dot--${healthStatus === "healthy" ? "good" : "warn"}`} />
