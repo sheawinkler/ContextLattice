@@ -161,6 +161,41 @@ async function auditSelectedNotes(page, prefix, failures) {
   }
 }
 
+async function auditLocalSearch(page, prefix, failures) {
+  const field = (id) => page.locator("#" + id);
+  const useNote = async (text) => {
+    await field("note-files").setInputFiles({
+      name: "Log.md", mimeType: "text/markdown", buffer: Buffer.from("# Dispatch\n\n" + text + "\n"),
+    });
+    await field("ask").click();
+    await field("finder").waitFor({ state: "hidden", timeout: 4000 });
+  };
+  await field("find").click();
+  await field("note-query").fill("parcel 1048");
+  await useNote("Release parcel 1048 after inspection.");
+  if (!(await field("evidence").textContent()).includes("Log.md:3") ||
+      !(await field("evidence").textContent()).includes("File and lines match")) {
+    failures.push(`${prefix}: the selected note must cite its exact passage`);
+  }
+  await field("revise").click();
+  await useNote("Hold parcel 1048. Review the weighbridge.");
+  if (!(await field("delta").textContent()).includes("1 difference")) {
+    failures.push(`${prefix}: changed notes must be compared with their prior version`);
+  }
+  await field("preview").click();
+  const text = await field("brief").inputValue();
+  if (text.includes("Release parcel") || !text.includes("Hold parcel") || !text.includes("Log.md:3")) {
+    failures.push(`${prefix}: only the current revision belongs in the new brief`);
+  }
+  await page.keyboard.press("Escape");
+  await field("reset").click();
+  await field("find").click();
+  if (await field("note-query").inputValue() || await field("file-list").textContent()) {
+    failures.push(`${prefix}: a cleared search retained a file or question`);
+  }
+  await page.keyboard.press("Escape");
+}
+
 async function auditHandoffReview(page, prefix, failures) {
   const field = (id) => page.locator("#" + id);
   if (!(await field("workbench").isVisible())) {
@@ -214,6 +249,7 @@ async function auditHandoffReview(page, prefix, failures) {
       failures.push(`${prefix}: Clear files retained review text`);
     }
     await auditSelectedNotes(page, prefix, failures);
+    await auditLocalSearch(page, prefix, failures);
     if (requests.length) failures.push(`${prefix}: unexpected network request during local review`);
   } finally {
     page.off("request", recordRequest);

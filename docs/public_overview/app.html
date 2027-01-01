@@ -6,11 +6,12 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'" />
   <meta name="referrer" content="no-referrer" />
   <title>Review a handoff | ContextLattice Dashboard</title>
-  <meta name="description" content="Compare two saved ContextLattice handoffs in your browser. Inspect changes, conflicts and missing sources, then prepare a cited brief." />
+  <meta name="description" content="Search selected Markdown files or compare saved ContextLattice handoffs in your browser. Check the sources and prepare a cited brief." />
   <link rel="canonical" href="https://contextlattice.io/app.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
-  <link rel="stylesheet" href="assets/handoff-review.css?v=20270101b" />
-  <script defer src="assets/handoff-review.js?v=20270101b"></script>
+  <link rel="stylesheet" href="assets/handoff-review.css?v=20270101c" />
+  <script defer src="assets/note-finder.js?v=20270101c"></script>
+  <script defer src="assets/handoff-review.js?v=20270101c"></script>
 </head>
 <body>
   <a class="skip" href="#review">Skip to review</a>
@@ -33,12 +34,15 @@
       <div class="heading">
         <div>
           <h1 id="title">Review a handoff</h1>
-          <p>Compare what two agents saw. Check the sources before you pass it on.</p>
+          <p>Find a decision in your notes or compare what two agents saw. Your files stay in this tab.</p>
         </div>
-        <button type="button" id="open" class="primary" hidden>Open handoff <span aria-hidden="true">↗</span></button>
+        <div id="search" class="review-actions">
+          <button type="button" id="find" class="primary" hidden>Search notes</button>
+          <button type="button" id="open" hidden>Open handoff <span aria-hidden="true">↗</span></button>
+        </div>
       </div>
       <p id="fallback">The interactive viewer needs JavaScript. You can also follow the <a href="#start">local setup steps</a> below.</p>
-      <div id="workbench" hidden>
+      <div id="workbench" hidden translate="no">
         <div class="bar">
           <div class="example" id="sample-controls" role="group" aria-label="Example handoffs">
             <span class="eyebrow">Example</span>
@@ -48,6 +52,7 @@
           </div>
           <div class="example" id="file-controls" hidden>
             <span class="eyebrow">Your handoff</span>
+            <button type="button" id="revise" hidden>Compare newer notes</button>
             <button type="button" id="compare">Add earlier handoff</button>
             <button type="button" id="remove" hidden>Remove earlier</button>
             <button type="button" id="reset">Clear files</button>
@@ -61,10 +66,10 @@
                 <div class="eyebrow" id="project"></div>
                 <a id="jump" href="#summary"></a>
               </div>
-              <h2 id="question" tabindex="-1"></h2>
+              <h2 id="question" translate="no" tabindex="-1"></h2>
               <p id="delta"></p>
             </div>
-            <div id="evidence"></div>
+            <div id="evidence" translate="no"></div>
           </div>
           <aside id="summary" tabindex="-1" aria-label="Review summary">
             <div class="rail">
@@ -74,6 +79,10 @@
               <dl id="stats"></dl>
               <button id="preview" class="secondary" type="button">Preview brief <span aria-hidden="true">→</span></button>
               <p id="export-note"></p>
+              <div id="team-next" hidden>
+                <a href="premium.html#plan-team" target="_blank" rel="noopener noreferrer">Plan a team pilot <span aria-hidden="true">↗</span><span class="sr"> (opens a new tab)</span></a>
+                <p>Compare shared workspace limits. Your notes stay here.</p>
+              </div>
             </div>
           </aside>
         </div>
@@ -98,6 +107,8 @@
 
     <details class="notes-start" id="notes">
       <summary>Review local Markdown notes</summary>
+      <p>Choose <strong>Search notes</strong> to search selected Markdown files in this tab. Use a date, topic or exact reference. Check all excerpts before sharing, especially if two sources disagree.</p>
+      <button type="button" class="primary" id="find-here" hidden>Search notes</button>
       <p>If your CLI has <code>contextlattice notes --help</code>, choose files in your current directory. Use the <a href="https://github.com/sheawinkler/ContextLattice/blob/main/docs/local-note-review.md">two-note example</a> or replace the paths and question below. Use only notes suitable for the intended reader.</p>
       <code>contextlattice notes plan --project harbor --file Decisions.md --file meetings/Review.md</code>
       <p>Check the file list and skipped blocks. Then run the query and paste the full JSON from this second command into <strong>Open handoff</strong>.</p>
@@ -135,6 +146,38 @@
       <a href="https://github.com/sheawinkler/ContextLattice">GitHub</a>
     </footer>
   </main>
+  <dialog id="finder" aria-labelledby="find-title" aria-describedby="find-help">
+    <div class="dialog-heading">
+      <h2 id="find-title">Search your notes</h2>
+      <button type="button" data-close>Close</button>
+    </div>
+    <p id="find-help">Find matching paragraphs on this device. There’s no upload. Choose only notes you’re comfortable viewing here.</p>
+    <form id="find-form" autocomplete="off" novalidate>
+      <label for="note-query">Question or keywords</label>
+      <input id="note-query" type="text" placeholder="Try parcel 1048" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" translate="no" required />
+      <div class="note-controls">
+        <label class="file-picker" for="note-files">
+          <span id="picker-label">Choose .md files</span>
+          <input type="file" id="note-files" accept=".md,text/markdown" multiple aria-describedby="limits" />
+        </label>
+        <button type="button" id="note-sample">Try sample notes</button>
+      </div>
+      <p id="limits">Up to 32 files · 256 KiB each · 2 MiB total</p>
+      <p id="selection-count" role="status"></p>
+      <ul id="file-list" aria-label="Selected files" translate="no"></ul>
+      <details id="project-label">
+        <summary>Project label <span id="name-hint"></span></summary>
+        <label for="note-project">Use the same label when comparing reviews.</label>
+        <input type="text" id="note-project" value="local-notes" maxlength="80" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" translate="no" required />
+      </details>
+      <p id="find-error" role="alert"></p>
+      <div class="dialog-buttons">
+        <button type="button" id="discard-files">Clear selection</button>
+        <button type="submit" id="ask" class="primary">Find excerpts <span aria-hidden="true">→</span></button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="import-dialog" aria-labelledby="import-title" aria-describedby="import-help">
     <div class="dialog-heading">
       <h2 id="import-title">Open handoff</h2>
@@ -162,6 +205,7 @@
     <textarea readonly rows="12" id="brief" aria-label="Cited handoff brief" autocomplete="off" spellcheck="false"></textarea>
     <p id="brief-status" role="status"></p>
     <div class="dialog-buttons">
+      <button type="button" id="download-review" hidden>Save review JSON</button>
       <button type="button" id="save">Save text file</button>
       <button type="button" id="copy" class="primary">Copy brief</button>
     </div>

@@ -230,6 +230,52 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
   .entry { padding-left: 1.25rem; }
   textarea { font-size: 1rem; }
 }
+.review-actions, .note-controls {
+  display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; min-width: 0;
+}
+.heading > div:first-child { max-width: 36rem; }
+.review-actions { max-width: 100%; }
+.note-controls { margin-top: 1rem; }
+.file-picker {
+  position: relative; padding: .85rem 1rem; margin: 0; display: flex; align-items: center;
+  min-height: 50px; border: 1px dashed var(--edge); border-radius: 3px;
+  background: var(--bg); flex: 1; min-width: min(100%, 10rem); color: var(--lime);
+}
+.file-picker:hover { border-color: var(--lime); }
+.file-picker:focus-within { outline: 3px solid var(--amber); outline-offset: 3px; }
+.file-picker input[type="file"] {
+  opacity: 0; position: absolute; margin: 0; padding: 0; inset: 0; height: 100%; cursor: pointer;
+}
+#finder { overscroll-behavior: contain; }
+#note-query::placeholder { color: var(--muted); opacity: 1; }
+#team-next { padding-top: .65rem; border-top: 1px solid var(--rule); margin-top: 1.4rem; }
+#team-next a { display: inline-flex; gap: .45rem; min-height: 44px; align-items: center; color: var(--lime); font-weight: 600; }
+#team-next p { font-size: .84rem; margin-top: .15rem; }
+#finder [role="alert"] { color: var(--red); }
+#finder p:empty, #file-list:empty { display: none; }
+#finder input[readonly] { color: var(--muted); }
+#limits, #selection-count, #file-list, #finder details label { font-size: .88rem; }
+#limits { margin: .45rem 0; }
+#selection-count { color: var(--ink); margin: .9rem 0 .35rem; font-weight: 600; }
+#file-list { margin: .35rem 0 .8rem; padding: 0; list-style: none; font-family: var(--mono); }
+#file-list li { border-inline-start: 2px solid var(--lime); padding-left: .65rem; margin: .35rem 0; }
+#file-list summary, #project-label summary { font-size: .91rem; }
+#name-hint { color: var(--muted); font-weight: normal; }
+#project-label { margin-top: .6rem; }
+#finder .dialog-buttons { padding-top: .9rem; border-top: 1px solid var(--rule); margin-top: .6rem; }
+#finder .dialog-buttons button { flex: 1 0 auto; max-width: 100%; }
+#note-sample { padding: .65rem .8rem; min-height: 50px; }
+#find-here { margin: 0 0 .5rem; }
+#finder[aria-busy="true"] form { pointer-events: none; }
+@media (max-width: 540px) {
+  .heading .review-actions { width: 100%; gap: .5rem; }
+  .heading .review-actions button { justify-content: center; flex: 1 0 auto; width: auto; max-width: 100%; }
+  .review-actions #open span { display: none; }
+  #finder .dialog-heading h2 { font-size: 1.28rem; }
+  #note-sample, .note-controls label { flex: 1 auto; min-height: 48px; justify-content: center; padding: .65rem; }
+  #finder .dialog-buttons button { padding-inline: .6rem; }
+}
+
 @media print {
   body { background: white; color: black; }
   .topbar, .bar, .heading, .section, .notes-start, .footer, dialog, button, .original, .privacy { display: none !important; }
