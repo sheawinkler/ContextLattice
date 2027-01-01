@@ -38,7 +38,7 @@
     <section class="section section-tight">
       <article class="card architecture-board">
         <figure class="arch-diagram-panel">
-          <img class="arch-diagram-image" src="assets/contextlattice-architecture-web-v2-2026-04-28.png?v=20260428a" alt="Context Lattice architecture overview poster for web viewing" loading="eager" decoding="async" />
+          <img class="arch-diagram-image" width="1672" height="941" src="assets/contextlattice-architecture-web-v2-2026-04-28.png?v=20260428a" alt="Context Lattice architecture overview poster for web viewing" loading="eager" decoding="async" />
           <figcaption class="arch-diagram-caption"><strong>Architecture Poster (Web):</strong> high-level map of ingress, control, memory, evolution, event stream, and egress lanes.</figcaption>
         </figure>
       </article>
@@ -150,19 +150,19 @@
       <article class="card architecture-board">
         <div class="arch-diagram-grid">
           <figure class="arch-diagram-panel">
-            <img class="arch-diagram-image" src="assets/architecture-service-map.svg?v=20260319a" alt="Service map showing orchestrator, memory plane, and external dependencies" loading="lazy" decoding="async" />
+            <img class="arch-diagram-image" width="1700" height="980" src="assets/architecture-service-map.svg?v=20260319a" alt="Service map showing orchestrator, memory plane, and external dependencies" loading="lazy" decoding="async" />
             <figcaption class="arch-diagram-caption"><strong>Service Map:</strong> the single control plane and every core system it coordinates.</figcaption>
           </figure>
           <figure class="arch-diagram-panel">
-            <img class="arch-diagram-image" src="assets/architecture-write-flow.svg?v=20260319a" alt="Write flow showing ingest, validation, persistence, outbox, and async fanout" loading="lazy" decoding="async" />
+            <img class="arch-diagram-image" width="1700" height="1080" src="assets/architecture-write-flow.svg?v=20260319a" alt="Write flow showing ingest, validation, persistence, outbox, and async fanout" loading="lazy" decoding="async" />
             <figcaption class="arch-diagram-caption"><strong>Write Flow:</strong> reliable writes under burst load via durable outbox and worker fanout.</figcaption>
           </figure>
           <figure class="arch-diagram-panel">
-            <img class="arch-diagram-image" src="assets/architecture-retrieval-flow.svg?v=20260319a" alt="Retrieval flow showing parallel recall, rerank, response, and learning loop" loading="lazy" decoding="async" />
+            <img class="arch-diagram-image" width="1700" height="1080" src="assets/architecture-retrieval-flow.svg?v=20260319a" alt="Retrieval flow showing parallel recall, rerank, response, and learning loop" loading="lazy" decoding="async" />
             <figcaption class="arch-diagram-caption"><strong>Retrieval + Learning Loop:</strong> faster context recall that improves quality over time.</figcaption>
           </figure>
           <figure class="arch-diagram-panel">
-            <img class="arch-diagram-image" src="assets/architecture-task-coordination.svg?v=20260319a" alt="Task coordination workflow showing orchestrator planning, agent worker fanout, and messaging communication surfaces" loading="lazy" decoding="async" />
+            <img class="arch-diagram-image" width="1700" height="1080" src="assets/architecture-task-coordination.svg?v=20260319a" alt="Task coordination workflow showing orchestrator planning, agent worker fanout, and messaging communication surfaces" loading="lazy" decoding="async" />
             <figcaption class="arch-diagram-caption"><strong>Task Coordination + Communication:</strong> orchestrator-managed task routing, agent execution, and bidirectional human messaging.</figcaption>
           </figure>
         </div>
@@ -254,8 +254,29 @@
       </div>
       <article class="card mermaid-card">
         <h3>Runtime lane flow</h3>
-        <div class="mermaid">
-flowchart TD
+        <div class="runtime-map">
+          <ol class="runtime-stem" aria-label="Request path">
+            <li>Caller</li>
+            <li>Go gateway on port 8075</li>
+          </ol>
+          <dl class="runtime-branches">
+            <div>
+              <dt>Rust retrieval</dt>
+              <dd><strong>First results</strong> come from topic rollups and Qdrant.</dd>
+              <dd><strong>Background searches</strong> can continue in MindsDB, MongoDB, Letta and the memory bank. Follow the continuation for later results.</dd>
+            </div>
+            <div>
+              <dt>Ownership check</dt>
+              <dd>Check which parts of the request run in Go and Rust.</dd>
+            </div>
+            <div>
+              <dt>Optional adapter lab</dt>
+              <dd>Operators review test results and telemetry before enabling a new adapter.</dd>
+            </div>
+          </dl>
+          <details class="runtime-source">
+            <summary>View Mermaid diagram source</summary>
+            <pre class="mermaid" translate="no">flowchart TD
   A["Caller"] --> B["gateway-go :8075"]
   B --> C["Rust retrieval + staged policy"]
   C --> D["Fast default: topic_rollups, qdrant"]
@@ -264,7 +285,8 @@ flowchart TD
   B --> G["Strict native ownership audit"]
   B --> H["Optional adapter lab"]
   H --> I["Bounded telemetry + operator review"]
-  I --> J["Promote only with hard gate evidence"]
+  I --> J["Promote only with hard gate evidence"]</pre>
+          </details>
         </div>
       </article>
     </section>
@@ -329,14 +351,5 @@ flowchart TD
       <span>Use this map for production troubleshooting and onboarding.</span>
     </footer>
   </main>
-  <script type="module">
-    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-    mermaid.initialize({
-      startOnLoad: true,
-      theme: "dark",
-      securityLevel: "loose",
-      flowchart: { curve: "basis" }
-    });
-  </script>
 </body>
 </html>

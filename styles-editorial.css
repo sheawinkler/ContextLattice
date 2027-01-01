@@ -1,4 +1,42 @@
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=VT323&display=swap");
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("assets/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("assets/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("assets/fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("assets/fonts/ibm-plex-mono-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "VT323";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("assets/fonts/vt323-latin-400-normal.woff2") format("woff2");
+}
 
 :root {
   color-scheme: dark;
@@ -96,6 +134,7 @@ main,
 
 .site-brand {
   display: inline-flex;
+  min-height: 2.75rem;
   align-items: center;
   gap: 0.7rem;
   min-width: max-content;
@@ -136,6 +175,10 @@ main,
 }
 
 .site-nav a {
+  display: inline-grid;
+  place-items: center;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
   border: 1px solid var(--cl-line);
   padding: 0.43rem 0.58rem;
   color: var(--cl-paper);
@@ -257,7 +300,7 @@ h1 {
 
 .cta {
   display: inline-flex;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--cl-line-strong);
@@ -1127,31 +1170,27 @@ h1 {
 
   .site-header {
     display: grid;
-    gap: 0.8rem;
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+    gap: 0.35rem;
+    padding: 0.45rem 0 0.6rem;
   }
 
   .site-nav {
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0;
     width: 100%;
+    gap: 1px;
     border: 1px solid var(--cl-line);
+    background: var(--cl-line);
   }
 
   .site-nav a {
-    display: grid;
-    place-items: center;
-    min-width: 0;
+    flex: 1 0 auto;
+    padding: 0.4rem 0.25rem;
     border: 0;
-    border-right: 1px solid var(--cl-line);
-    padding: 0.5rem 0.18rem;
     box-shadow: none;
-    font-size: clamp(0.45rem, 2.5vw, 0.58rem);
+    font-size: clamp(0.625rem, 2.7vw, 0.75rem);
+    letter-spacing: 0.055em;
     text-align: center;
-  }
-
-  .site-nav a:last-child {
-    border-right: 0;
   }
 
   main {
