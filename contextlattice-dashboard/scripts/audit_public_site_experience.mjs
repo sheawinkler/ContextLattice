@@ -102,6 +102,42 @@ async function auditHandoff(page, prefix, failures) {
   }
 }
 
+async function auditPlanGuide(page, prefix, failures) {
+  if (!await page.locator("#plan-guide").isVisible()) {
+    failures.push(`${prefix}: the interactive plan guide is unavailable`);
+    return;
+  }
+  const need = page.locator("#guide-need");
+  const seats = page.locator("#guide-seats");
+  // A single-operator plan cannot satisfy a shared workspace request.
+  for (const [capability, count, plan] of [
+    ["cli_workflows", "1", "free"],
+    ["premium_artifact_downloads", "1", "starter"],
+    ["shared_workspace_controls", "5", "team"],
+    ["shared_workspace_controls", "6", "enterprise"],
+    ["frontier_agent_fit_governance", "1", "operator"],
+    ["frontier_agent_fit_governance", "2", "enterprise"],
+    ["scim_token_management", "1", "enterprise"],
+    ["shared_workspace_controls", "101", null],
+    ["shared_workspace_controls", "1.5", null],
+  ]) {
+    await need.selectOption(capability);
+    await seats.fill(count);
+    const href = await page.locator("#guide-view").getAttribute("href");
+    const mail = await page.locator("#guide-email").getAttribute("href");
+    const expectedEmail = plan !== "free" && count !== "1.5";
+    if (href !== (plan ? `#plan-${plan}` : "#plans") || expectedEmail !== Boolean(mail?.startsWith("mailto:"))) {
+      failures.push(`${prefix}: plan or contact mismatch for ${capability} with ${count} seats`);
+    }
+    const clipped = await need.evaluate((select) => {
+      const context = document.createElement("canvas").getContext("2d");
+      context.font = getComputedStyle(select).font;
+      return context.measureText(select.selectedOptions[0].text).width > select.clientWidth - 40;
+    });
+    if (clipped) failures.push(`${prefix}: selected plan option is clipped for ${capability}`);
+  }
+}
+
 async function audit() {
   await mkdir(outputDir, { recursive: true });
   const browser = await chromium.launch({ headless: true, executablePath: browserExecutable });
@@ -355,6 +391,7 @@ async function audit() {
         }
 
         if (route === "/") await auditHandoff(page, prefix, failures);
+        if (route === "/premium.html") await auditPlanGuide(page, prefix, failures);
         captures.push({
           route,
           profile,

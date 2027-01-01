@@ -678,6 +678,20 @@ def render_plan_request(plan: dict[str, Any]) -> str:
     )
 
 
+def plan_guide_attributes(plan: dict[str, Any]) -> str:
+    pricing = plan["pricing"]
+    values = {
+        "seats": plan["limits"]["included_seats"],
+        "monthly": pricing["monthly_usd"],
+        "annual": pricing["annual_usd"],
+        "features": " ".join(plan["feature_ids"]),
+    }
+    return " ".join(
+        f'data-{key}="{html.escape(str(value), quote=True) if value is not None else ""}"'
+        for key, value in values.items()
+    )
+
+
 def render_plan_rows(contract: dict[str, Any]) -> str:
     labels = feature_labels(contract)
     free_plan = next(plan for plan in contract["plans"] if plan["id"] == "free")
@@ -724,7 +738,7 @@ def render_plan_rows(contract: dict[str, Any]) -> str:
                 f'    <h3 class="plan-title">{buyer_label}</h3>',
                 "  </div>",
                 '  <div class="plan-cell">',
-                f'    <p class="plan-price">{render_plan_price(plan)}</p>',
+                f'    <p class="plan-price" {plan_guide_attributes(plan)}>{render_plan_price(plan)}</p>',
                 "  </div>",
                 '  <div class="plan-cell">',
                 f'    <p class="plan-fit">{html.escape(plan["description"])}</p>',

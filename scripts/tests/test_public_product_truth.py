@@ -821,6 +821,35 @@ class PublicProductTruthTests(unittest.TestCase):
                 self.assertFalse(target.exists())
                 self.assertIn(f"missing required deployment file: {missing_file}", result.stderr)
 
+    def test_plan_guide_uses_the_same_terms_as_the_plan_cards(self) -> None:
+        class GuideTerms(HTMLParser):
+            def __init__(self) -> None:
+                super().__init__()
+                self.prices = []
+                self.options = []
+
+            def handle_starttag(self, tag, attrs) -> None:
+                attributes = dict(attrs)
+                if tag == "p" and attributes.get("class") == "plan-price":
+                    self.prices.append(attributes)
+                if tag == "option":
+                    self.options.append(attributes["value"])
+
+        site = ROOT / "docs/public_overview"
+        parser = GuideTerms()
+        parser.feed((site / "premium.html").read_text(encoding="utf-8"))
+        plans = json.loads((ROOT / "config/commercial_truth.v1.json").read_text(encoding="utf-8"))["plans"]
+        self.assertEqual(len(parser.prices), len(plans))
+        self.assertTrue(parser.options)
+        for data, plan in zip(parser.prices, plans, strict=True):
+            self.assertEqual(data["data-seats"], str(plan["limits"]["included_seats"]))
+            self.assertEqual(data["data-features"].split(), plan["feature_ids"])
+            for interval in ("monthly", "annual"):
+                price = plan["pricing"][f"{interval}_usd"]
+                self.assertEqual(data[f"data-{interval}"], "" if price is None else str(price))
+        for feature in parser.options:
+            self.assertTrue(any(feature in plan["feature_ids"] for plan in plans), feature)
+
     def test_pricing_uses_generated_hyperframe_cards(self) -> None:
         premium = (ROOT / "docs/public_overview/premium.html").read_text(encoding="utf-8")
         contract = json.loads((ROOT / "config/commercial_truth.v1.json").read_text(encoding="utf-8"))
@@ -858,7 +887,7 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertEqual([attrs.get("data-plan") for attrs, _ in cards], [plan["id"] for plan in contract["plans"]])
         self.assertNotIn('class="lane-table"', premium)
         self.assertIn('href="styles-editorial.css?v=20260724c"', premium)
-        self.assertIn('href="styles-pricing.css?v=20261230a"', premium)
+        self.assertIn('href="styles-pricing.css?v=20270101a"', premium)
 
         for plan, (attrs, card) in zip(contract["plans"], cards, strict=True):
             self.assertEqual(attrs.get("id"), f"plan-{plan['id']}")
