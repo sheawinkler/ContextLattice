@@ -1,4 +1,10 @@
 import type { ReactNode } from "react";
+// Keep the dashboard independent of external font servers, including at build time.
+import "@fontsource/ibm-plex-mono/400.css";
+import "@fontsource/ibm-plex-mono/500.css";
+import "@fontsource/ibm-plex-mono/600.css";
+import "@fontsource/ibm-plex-mono/700.css";
+import "@fontsource/vt323/400.css";
 import "./globals.css";
 import { DashboardShell } from "@/components/DashboardShell";
 import { COMMERCIAL_TRUTH } from "@/lib/billing/commercial.generated";
