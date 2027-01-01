@@ -20,7 +20,7 @@
   <meta name="twitter:description" content="The local-first intelligence layer that gives AI agents durable continuity, explainable retrieval, portable context, and verified learning across harnesses." />
   <meta name="twitter:image" content="https://contextlattice.io/assets/social/contextlattice-architecture-social-v2-2026-04-28.png?v=20260428a" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
-  <link rel="stylesheet" href="styles-editorial.css?v=20260724c" />
+  <link rel="stylesheet" href="styles-editorial.css?v=20270101a" />
   <link rel="stylesheet" href="styles-hero-lattice.css?v=20260724a" />
   <script type="application/ld+json">
     {
@@ -53,7 +53,7 @@
       <a href="docs/">Docs</a>
       <a href="premium.html">Pricing</a>
       <a href="updates.html">Updates</a>
-      <a href="https://app.contextlattice.io/console">Dashboard</a>
+      <a href="app.html">Dashboard</a>
       <a href="https://github.com/sheawinkler/ContextLattice">GitHub</a>
     </nav>
   </header>
@@ -62,21 +62,21 @@
     <section class="editorial-hero" aria-labelledby="hero-title">
       <div class="hero-copy">
         <span class="badge">Local-first agent intelligence layer</span>
-        <p class="hero-index">CL / 004.005 · MEMORY OPERATIONS</p>
+        <p class="hero-index">Project memory for AI agents</p>
         <h1 id="hero-title">Stop giving your agents amnesia.</h1>
         <p class="sub">
-          The local-first intelligence layer that gives AI agents durable continuity, explainable retrieval, portable context, and verified learning across harnesses.
+          Switch tools or start a fresh chat. Your next agent can pick up the last decision, see what’s blocked and cite the note that explains why.
         </p>
-        <div class="hero-local">CLI first + durable continuity + evidence receipts + portable context + verified learning</div>
+        <div class="hero-local">Local CLI · Free core · Optional team workspaces</div>
         <div class="hero-actions">
-          <a class="cta primary" href="installation.html">Give your agents continuity</a>
-          <a class="cta secondary" href="docs/">Read the docs</a>
+          <a class="cta primary" href="installation.html">Install free</a>
+          <a class="cta secondary" href="#handoff">Try a handoff</a>
         </div>
       </div>
 
       <aside class="signal-board" aria-label="ContextLattice operating model">
         <div class="signal-board-head">
-          <span>LIVE CONTEXT FIELD</span>
+          <span>CONTEXT FLOW</span>
           <span class="signal-state"><i aria-hidden="true"></i> LOCAL</span>
         </div>
         <div class="signal-lattice hero-art" aria-hidden="true">
@@ -307,6 +307,13 @@
           <div><dt>Evidence</dt><dd>Ranked</dd></div>
           <div><dt>Lineage</dt><dd>Provable</dd></div>
         </dl>
+        <div class="handoff-receipt">
+          <p class="section-index">Recorded handoff / Demo project</p>
+          <p class="handoff-question">What is the archive publication decision?</p>
+          <blockquote>Decision: pause archive publication pending review.</blockquote>
+          <p class="handoff-file"><code>notes/archive.md</code> <span>Verify</span></p>
+          <a class="text-link" href="#first-handoff">Reproduce this result →</a>
+        </div>
       </aside>
     </section>
 
@@ -316,6 +323,76 @@
       <span><strong>03</strong> CLI is the primary interface</span>
       <span><strong>04</strong> Dashboard-visible proof</span>
       <span><strong>5</strong> Current public: v5.2.0</span>
+    </section>
+
+    <section class="editorial-section handoff" id="handoff" aria-labelledby="handoff-title" tabindex="-1">
+      <div class="section-heading">
+        <div>
+          <p class="section-index">Try a handoff / Archive restore</p>
+          <h2 id="handoff-title">Can we publish the archive?</h2>
+        </div>
+        <p>Same question, three project histories. Choose what the last agent left behind to see what the next one can safely do.</p>
+      </div>
+
+      <fieldset class="handoff-example">
+        <legend>Choose a project history</legend>
+        <div class="handoff-switch">
+          <input type="radio" name="history" id="history-blocker" aria-controls="result-blocker" aria-describedby="blocker-title" checked />
+          <label for="history-blocker"><span>01</span> Missing check</label>
+          <input type="radio" name="history" id="history-decision" aria-controls="result-decision" aria-describedby="decision-title" />
+          <label for="history-decision"><span>02</span> Prior decision</label>
+          <input type="radio" name="history" id="history-empty" aria-controls="result-empty" aria-describedby="empty-title" />
+          <label for="history-empty"><span>03</span> No evidence</label>
+
+          <div class="handoff-results" aria-live="polite" aria-atomic="true">
+            <article id="result-blocker" aria-labelledby="blocker-title">
+              <div class="handoff-source">
+                <p class="section-index">Retrieved note</p>
+                <pre><code>- blockers: missing archive readback
+- next_action: compare the restored files</code></pre>
+                <small>Source <code>notes/compaction/example-0003.md</code></small>
+              </div>
+              <div class="handoff-action">
+                <p class="section-index">Next agent / Verify</p>
+                <h3 id="blocker-title">Check the restored files.</h3>
+                <p>The restore still needs a readback. Compare the restored files with the originals before publishing.</p>
+              </div>
+            </article>
+            <article id="result-decision" aria-labelledby="decision-title">
+              <div class="handoff-source">
+                <p class="section-index">Retrieved note</p>
+                <pre><code>Decision: pause archive publication pending review.</code></pre>
+                <small>Source <code>notes/compaction/example-0012.md</code></small>
+              </div>
+              <div class="handoff-action">
+                <p class="section-index">Next agent / Verify</p>
+                <h3 id="decision-title">Keep publication on hold.</h3>
+                <p>The previous agent recorded a pause. Look for a later approval or ask the reviewer before releasing the archive.</p>
+              </div>
+            </article>
+            <article id="result-empty" aria-labelledby="empty-title">
+              <div class="handoff-source">
+                <p class="section-index">No matching note</p>
+                <p>No source in this handoff establishes whether anyone reviewed the archive.</p>
+                <small>0 citations returned</small>
+              </div>
+              <div class="handoff-action">
+                <p class="section-index">Next agent / Abstain</p>
+                <h3 id="empty-title">Ask for the review record.</h3>
+                <p>A missing note leaves the answer open. Ask whoever reviewed the restore for the result before deciding.</p>
+              </div>
+            </article>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="handoff-footer">
+        <p>Recorded CLI results from a development build using synthetic notes. The suggested next steps are examples.</p>
+        <div class="hero-actions">
+          <a class="cta primary" href="#first-handoff">Try it in the CLI</a>
+          <a class="cta secondary" href="premium.html#plans">Compare plans</a>
+        </div>
+      </div>
     </section>
 
     <section class="editorial-section" id="intelligence-loop" aria-labelledby="loop-title">
@@ -361,38 +438,31 @@
       </div>
     </section>
 
-    <section class="editorial-section workflow-section" aria-labelledby="workflow-title">
+    <section class="editorial-section workflow-section" id="first-handoff" aria-labelledby="workflow-title" tabindex="-1">
       <div class="workflow-copy">
-        <p class="section-index">FIRST RUN / UNDER FIVE MINUTES</p>
-        <h2 id="workflow-title">One command. One memory contract.</h2>
-        <p>Install locally, verify the runtime, then give every detected agent the same durable context spine.</p>
-        <div class="audience-ledger">
-          <div>
-            <span>BUILDERS</span>
-            <strong>Stop replaying the brief.</strong>
-            <p>Codex, Claude, Cursor, OpenCode, and custom MCP clients reopen the same mission.</p>
-          </div>
-          <div>
-            <span>OPERATORS</span>
-            <strong>See what the system knows.</strong>
-            <p>Inspect source health, retrieval pressure, token economics, and proof in the dashboard.</p>
-          </div>
+        <p class="section-index">First run / Two terminals</p>
+        <h2 id="workflow-title">One note. A fresh start.</h2>
+        <p>Install the CLI and start your local gateway. Then save a decision in one terminal and ask about it from a second terminal connected to the same gateway.</p>
+        <p>The first command writes <code>notes/archive.md</code> in <code>handoff-demo</code>. If that project already exists, use a fresh project name in both commands.</p>
+        <div class="hero-actions">
+          <a class="cta primary" href="installation.html#install-quickstart">Install free</a>
+          <a class="cta secondary" href="cli.html">CLI reference</a>
         </div>
       </div>
 
       <div class="command-console">
         <div class="command-console-head">
-          <span>QUICKSTART.ZSH</span>
-          <button type="button" data-copy="gmake quickstart">Copy</button>
+          <span>01 / Save the decision</span>
+          <button hidden type="button" data-copy-id="write-example" aria-label="Copy the command to save the decision">Copy</button>
         </div>
-        <pre><code><span>$</span> gmake quickstart</code></pre>
-        <ol>
-          <li><span>01</span> Secure local bootstrap</li>
-          <li><span>02</span> Runtime health proof</li>
-          <li><span>03</span> Agent integration</li>
-          <li><span>04</span> Write + recall check</li>
-        </ol>
-        <a class="text-link" href="cli.html">Open the CLI reference →</a>
+        <pre><code id="write-example">contextlattice remember "Decision: pause archive publication pending review." <span>--project handoff-demo</span> <span>--file notes/archive.md</span></code></pre>
+        <div class="command-console-head">
+          <span>02 / Ask from a new terminal</span>
+          <button hidden type="button" data-copy-id="read-example" aria-label="Copy the command to recall the decision">Copy</button>
+        </div>
+        <pre><code id="read-example">contextlattice context "What is the archive publication decision?" <span>--project handoff-demo</span></code></pre>
+        <p class="command-check"><strong>Check the citation.</strong> Look for the pause decision and <code>notes/archive.md</code> in the evidence. If either is missing, check the project name and gateway in both terminals.</p>
+        <span class="copy-feedback" role="status"></span>
       </div>
     </section>
 
@@ -416,10 +486,10 @@
           <strong>Shipped means tested.</strong>
           <small>Read chronological behavior and gate results →</small>
         </a>
-        <a href="https://app.contextlattice.io/console">
+        <a href="app.html">
           <span>OPERATIONS</span>
           <strong>Watch the lattice work.</strong>
-          <small>Open the brutalist proof cockpit →</small>
+          <small>Check a decision in Console or the CLI →</small>
         </a>
       </div>
 
@@ -503,14 +573,22 @@
   </footer>
 
   <script>
-    for (const button of document.querySelectorAll("[data-copy]")) {
+    for (const button of document.querySelectorAll("[data-copy-id]")) {
+      const command = document.getElementById(button.dataset.copyId);
+      const feedback = button.closest(".command-console")?.querySelector(".copy-feedback");
+      if (!command || !feedback) continue;
+      button.hidden = false;
       button.addEventListener("click", async () => {
+        const label = button.dataset.copyId === "write-example" ? "Save" : "Recall";
         try {
-          await navigator.clipboard.writeText(button.dataset.copy || "");
-          button.textContent = "Copied";
-          window.setTimeout(() => { button.textContent = "Copy"; }, 1600);
+          await navigator.clipboard.writeText(command.textContent);
+          feedback.textContent = label + " command copied.";
         } catch {
-          button.textContent = "Select command";
+          const selection = window.getSelection();
+          selection?.selectAllChildren(command);
+          feedback.textContent = selection?.toString() === command.textContent
+            ? label + " command selected. Copy it manually."
+            : "Select the command and copy it manually.";
         }
       });
     }

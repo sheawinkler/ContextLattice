@@ -175,6 +175,7 @@ main {
 
 .hero-copy {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   min-width: 0;
   border: 1px solid rgba(216, 207, 184, 0.26);
@@ -197,6 +198,9 @@ main {
 
 .badge {
   width: max-content;
+  max-width: 100%;
+  line-height: 1.45;
+  text-wrap: balance;
   border: 1px solid var(--cl-accent);
   padding: 0.28rem 0.42rem;
   color: #0a0a08;
@@ -488,6 +492,194 @@ h1 {
   line-height: 1.55;
 }
 
+.handoff,
+#first-handoff {
+  scroll-margin-top: 6rem;
+}
+
+.handoff-example {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--cl-line-strong);
+  padding: 0;
+  background: var(--cl-panel);
+  box-shadow: 6px 6px 0 var(--cl-black);
+}
+
+.handoff-example legend,
+.handoff-switch input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.handoff-switch {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.handoff-switch label {
+  display: flex;
+  gap: 0.9em;
+  align-items: center;
+  justify-content: center;
+  padding: 1.1rem 0.35rem;
+  color: var(--cl-paper);
+  font-weight: 600;
+  font-size: clamp(0.82rem, 1.4vw, 1rem);
+  cursor: pointer;
+  text-align: center;
+}
+
+.handoff-switch label:not(:first-of-type) {
+  border-left: 1px solid var(--cl-line);
+}
+
+.handoff-switch label span {
+  font-size: 0.78em;
+  font-weight: 500;
+}
+
+.handoff-switch label:hover {
+  background: var(--cl-panel-raised);
+  text-decoration: underline;
+}
+
+.handoff-switch input:checked + label {
+  color: var(--cl-black);
+  background: var(--cl-accent);
+  box-shadow: inset 0 -4px var(--cl-black);
+  font-weight: 700;
+}
+
+@media (forced-colors: active) {
+  .handoff-switch input:checked + label {
+    border-bottom: 4px solid Highlight;
+    text-decoration: underline;
+  }
+}
+
+.handoff-switch input:focus-visible + label {
+  outline: 2px dashed currentColor;
+  outline-offset: -6px;
+}
+
+.handoff-results {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--cl-line-strong);
+}
+
+.handoff-results article {
+  display: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#history-blocker:checked ~ .handoff-results #result-blocker,
+#history-decision:checked ~ .handoff-results #result-decision,
+#history-empty:checked ~ .handoff-results #result-empty {
+  display: grid;
+}
+
+.handoff-source,
+.handoff-action {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+  padding: clamp(1.1rem, 3.4vw, 2.7rem);
+}
+
+.handoff-source {
+  grid-template-rows: auto 1fr auto;
+  background: var(--cl-bg);
+  border-right: 1px solid var(--cl-line);
+}
+
+.handoff-source .section-index {
+  color: var(--cl-amber);
+}
+
+.handoff-results :is(h3, pre, p) {
+  margin: 0;
+}
+
+.handoff-source pre,
+.handoff-source p:not(.section-index) {
+  font: 500 clamp(0.86rem, 1.3vw, 1.06rem)/1.65 var(--cl-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.handoff-source code {
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.handoff-source small,
+.handoff-footer p {
+  color: var(--cl-muted);
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.handoff-action h3 {
+  color: var(--cl-paper);
+  font-size: clamp(1.3rem, 2.2vw, 2.3rem);
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.handoff-action p:not(.section-index) {
+  max-width: 54ch;
+  font-size: 0.93rem;
+  line-height: 1.6;
+}
+
+.handoff-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  justify-content: space-between;
+  margin-top: 1.25rem;
+}
+
+.handoff-footer p {
+  margin: 0;
+  max-width: 72ch;
+}
+
+.handoff-footer .hero-actions {
+  margin-top: 0;
+}
+
+@media (max-width: 760px) {
+  .handoff-switch label {
+    flex-direction: column;
+    gap: 0.25rem;
+    padding-block: 0.75rem;
+    font-size: 0.79rem;
+  }
+
+  .handoff-results article {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .handoff-source {
+    border-right: 0;
+    border-bottom: 1px solid var(--cl-line);
+  }
+
+  .handoff-footer .hero-actions {
+    width: 100%;
+  }
+}
+
 .pillar-ledger {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -525,8 +717,7 @@ h1 {
 
 .pillar > span,
 .pillar small,
-.proof-grid span,
-.audience-ledger span {
+.proof-grid span {
   color: var(--cl-accent);
   font-size: 0.61rem;
   font-weight: 800;
@@ -575,39 +766,51 @@ h1 {
   gap: 0.85rem;
 }
 
-.audience-ledger {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 0.65rem;
-  border: 1px solid var(--cl-line);
+.handoff-receipt {
+  border-top: 1px solid var(--cl-line);
+  margin-top: 1.4rem;
+  padding: 1.2rem 0.25rem 0.35rem;
 }
 
-.audience-ledger > div {
-  display: grid;
-  gap: 0.5rem;
-  border-right: 1px solid var(--cl-line);
-  padding: 0.85rem;
+.handoff-question {
+  margin: 1rem 0;
+  font-size: clamp(1rem, 1.5vw, 1.3rem);
+  line-height: 1.2;
+  letter-spacing: -0.045em;
+  font-weight: 700;
 }
 
-.audience-ledger > div:last-child {
-  border-right: 0;
-}
-
-.audience-ledger strong {
-  color: var(--cl-paper);
-  font-size: 0.88rem;
-  text-transform: uppercase;
-}
-
-.audience-ledger p {
+.handoff-receipt blockquote {
   margin: 0;
+  padding-left: 0.8rem;
+  border-left: 3px solid var(--cl-amber);
+  color: var(--cl-paper);
+  line-height: 1.55;
+  font-size: 0.9rem;
+}
+
+.handoff-file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0.85rem 0 1.25rem;
+  font-size: 0.75rem;
   color: var(--cl-muted);
-  font-size: 0.72rem;
-  line-height: 1.5;
+}
+
+.handoff-file span {
+  color: var(--cl-amber);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-weight: 600;
 }
 
 .command-console {
+  min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: space-between;
   gap: 1rem;
   border-color: var(--cl-line-strong);
@@ -616,6 +819,8 @@ h1 {
 
 .command-console-head {
   display: flex;
+  align-items: center;
+  gap: 0.5rem;
   justify-content: space-between;
   color: var(--cl-accent);
   font-size: 0.62rem;
@@ -624,9 +829,11 @@ h1 {
 }
 
 .command-console button {
+  min-height: 2.25rem;
+  cursor: pointer;
   border: 1px solid var(--cl-line);
   border-radius: 0;
-  padding: 0.3rem 0.48rem;
+  padding: 0.3rem 0.8rem;
   color: var(--cl-paper);
   background: transparent;
   font: 800 0.58rem var(--cl-mono);
@@ -639,44 +846,41 @@ h1 {
 }
 
 .command-console pre {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   margin: 0;
   border: 1px solid var(--cl-line);
   padding: 1rem;
   overflow-x: auto;
   color: var(--cl-paper);
   background: #050504;
-  font: 700 clamp(0.82rem, 2vw, 1.05rem)/1.4 var(--cl-mono);
+  font: 500 clamp(0.82rem, 1.15vw, 0.94rem)/1.5 var(--cl-mono);
 }
 
-.command-console pre span {
+.command-console code {
+  font: inherit;
+}
+
+.command-console code span {
+  white-space: nowrap;
+}
+
+.command-check,
+.copy-feedback {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--cl-muted);
+  line-height: 1.55;
+}
+
+.command-check strong,
+.copy-feedback {
   color: var(--cl-accent);
 }
 
-.command-console ol {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--cl-line);
-}
-
-.command-console li {
-  display: grid;
-  grid-template-columns: 2rem minmax(0, 1fr);
-  border-bottom: 1px solid var(--cl-line);
-  padding: 0.65rem;
-  color: var(--cl-muted);
-  font-size: 0.7rem;
-  text-transform: uppercase;
-}
-
-.command-console li:last-child {
-  border-bottom: 0;
-}
-
-.command-console li span {
-  color: var(--cl-amber);
+.copy-feedback {
+  min-height: 1.55em;
 }
 
 .text-link {
@@ -865,6 +1069,11 @@ h1 {
 }
 
 @media (max-width: 980px) {
+  .handoff,
+  #first-handoff {
+    scroll-margin-top: 1.5rem;
+  }
+
   .site-header {
     position: relative;
     align-items: flex-start;
@@ -1013,7 +1222,6 @@ h1 {
 
   .pillar-ledger,
   .proof-grid,
-  .audience-ledger,
   .release-detail-grid,
   .deployment-grid {
     grid-template-columns: 1fr;
@@ -1031,7 +1239,6 @@ h1 {
     border-bottom: 0;
   }
 
-  .audience-ledger > div,
   .proof-grid a,
   .release-detail-grid article,
   .deployment-grid article {
@@ -1039,7 +1246,6 @@ h1 {
     border-bottom: 1px solid var(--cl-line);
   }
 
-  .audience-ledger > div:last-child,
   .proof-grid a:last-child,
   .release-detail-grid article:last-child,
   .deployment-grid article:last-child {
