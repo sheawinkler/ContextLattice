@@ -60,12 +60,17 @@ export function planHighlights(plan: Plan): string[] {
   return ordered.slice(0, 6).map((id) => featureLabels.get(id) || id);
 }
 
-export function planSelectionHref(planId: string, localBillingEnabled: boolean): string {
+export function planSelectionHref(
+  planId: string,
+  localBillingEnabled: boolean,
+  interval: "monthly" | "annual" = "monthly",
+): string {
   const plan = ALL_PLANS.find((entry) => entry.id === planId);
   if (!plan) return "/pricing";
   if (!plan.paid) return "/downloads";
   if (!plan.purchasable) return "mailto:hello@contextlattice.io?subject=ContextLattice%20Enterprise";
-  return localBillingEnabled
-    ? `/billing?plan=${encodeURIComponent(plan.id)}`
-    : `https://contextlattice.io/premium.html#plan-${encodeURIComponent(plan.id)}`;
+  const id = encodeURIComponent(plan.id);
+  const annual = interval === "annual" && plan.annual !== null;
+  if (localBillingEnabled) return `/billing?plan=${id}${annual ? "&interval=annual" : ""}`;
+  return `https://contextlattice.io/premium.html${annual ? "?interval=annual" : ""}#plan-${id}`;
 }

@@ -11,14 +11,13 @@ type Props = {
 
 export function priceForInterval(plan: Plan, annual: boolean, localBillingEnabled: boolean) {
   const amount = annual ? plan.annual : plan.monthly;
-  const base = planSelectionHref(plan.id, localBillingEnabled);
   const fixed = plan.purchasable && plan.paid && !plan.customPricing && amount !== null;
   const savings = plan.monthly && plan.annual ? Math.max(0, 12 * plan.monthly - plan.annual) : 0;
   return {
     amount: plan.customPricing ? null : amount,
     unit: !plan.paid ? "local" : fixed ? (annual ? "per year" : "per month") : "contract",
     savings: fixed ? savings : 0,
-    href: fixed && annual && localBillingEnabled ? base + "&interval=annual" : base,
+    href: planSelectionHref(plan.id, localBillingEnabled, fixed && annual ? "annual" : "monthly"),
   };
 }
 
