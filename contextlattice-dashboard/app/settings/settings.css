@@ -1,0 +1,104 @@
+.settings-hosted,
+.settings-hosted :is(.cl-settings-grid, .cl-settings-card, .cl-field, .cl-form-grid, .cl-panel, .cl-section-head, .cl-section-head > *, .cl-settings-list) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-hosted .cl-settings-card,
+.settings-hosted .cl-field {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.settings-hosted :is(input, select, textarea, button, .cl-button) {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.settings-hosted :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 2px;
+}
+
+
+.settings-hosted .cl-settings-card {
+  align-content: start;
+}
+
+.settings-hosted .cl-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+}
+
+@media (max-width: 1080px) {
+  .settings-hosted .cl-settings-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 760px) {
+  .settings-hosted :is(.cl-field, .cl-form-grid, .cl-settings-row, .cl-definition-grid) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: .6rem;
+  }
+
+  .settings-hosted .cl-field input {
+    font-size: 1rem;
+  }
+}
+
+.settings-hosted .budget :is(p, dl, dd) {
+  margin: 0;
+}
+
+.settings-hosted .budget-totals,
+.settings-hosted .budget-form {
+  display: grid;
+  gap: .9rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.settings-hosted .budget-totals div {
+  display: grid;
+  align-content: start;
+  gap: .25rem;
+  padding-block: .8rem;
+  border-block: 1px solid var(--cl-line);
+  color: var(--cl-muted);
+  font: .84rem/1.4 var(--cl-mono);
+}
+
+.settings-hosted .budget-totals dd:first-of-type {
+  color: var(--cl-accent);
+  font-size: 1.25rem;
+}
+
+.settings-hosted :is(.budget-actions, .budget-confirm) {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .4rem 1rem;
+}
+
+.settings-hosted .budget-confirm {
+  padding: .75rem;
+  border: 1px solid var(--cl-amber);
+}
+
+.settings-hosted .budget-confirm p {
+  flex-basis: 100%;
+}
+
+.settings-hosted .budget :is([role="alert"], [role="status"]) {
+  color: var(--cl-amber);
+  line-height: 1.45;
+}
+
+.settings-hosted .budget :disabled {
+  opacity: .68;
+  cursor: default;
+}

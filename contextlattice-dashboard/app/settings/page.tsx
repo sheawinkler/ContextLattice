@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import WorkspaceBudget from "@/components/WorkspaceBudget";
+import "./settings.css";
 import { useDashboardAuthRequired } from "@/lib/useDashboardAuthMode";
 
 type Workspace = {
@@ -18,16 +20,6 @@ type ApiKey = {
   scopes?: string | null;
   createdAt: string;
   lastUsedAt?: string | null;
-};
-
-type Budget = {
-  tokenLimit?: number | null;
-  costLimitUsd?: number | null;
-};
-
-type UsageSummary = {
-  tokens: number;
-  costUsd: number;
 };
 
 type AuditLog = {
@@ -63,22 +55,19 @@ export default function SettingsPage() {
   const [newKeyValue, setNewKeyValue] = useState<string | null>(null);
   const [keyLimit, setKeyLimit] = useState<number | null>(null);
   const [planId, setPlanId] = useState<string | null>(null);
-  const [budget, setBudget] = useState<Budget | null>(null);
-  const [usage, setUsage] = useState<UsageSummary | null>(null);
-  const [tokenLimit, setTokenLimit] = useState<string>("");
-  const [costLimit, setCostLimit] = useState<string>("");
   const [message, setMessage] = useState<string | null>(null);
-  const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLog[] | null>(null);
+  const [checking, setChecking] = useState(true);
 
   async function loadWorkspace() {
-    const res = await fetch("/api/workspace/current");
+    const res = await fetch("/api/workspace/current", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return;
     const data = await res.json();
     setWorkspace(data.workspace);
   }
 
   async function loadKeys() {
-    const res = await fetch("/api/workspace/api-keys");
+    const res = await fetch("/api/workspace/api-keys", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return;
     const data = await res.json();
     setKeys(data.keys || []);
@@ -88,27 +77,19 @@ export default function SettingsPage() {
     setPlanId(typeof data.planId === "string" ? data.planId : null);
   }
 
-  async function loadBudget() {
-    const res = await fetch("/api/workspace/budget");
-    if (!res.ok) return;
-    const data = await res.json();
-    setBudget(data.budget || null);
-    setUsage(data.usage || null);
-  }
-
   async function loadAuditLogs() {
-    const res = await fetch("/api/workspace/audit?limit=20");
-    if (!res.ok) return;
-    const data = await res.json();
-    setAuditLogs(data.logs || []);
+    try {
+      const res = await fetch("/api/workspace/audit?limit=20", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+      const data = res.ok ? await res.json() : null;
+      setAuditLogs(Array.isArray(data?.logs) ? data.logs : null);
+    } catch {
+      setAuditLogs(null);
+    }
   }
 
   useEffect(() => {
     if (authRequired === true) {
-      void loadWorkspace();
-      void loadKeys();
-      void loadBudget();
-      void loadAuditLogs();
+      void Promise.allSettled([loadWorkspace(), loadKeys(), loadAuditLogs()]).then(() => setChecking(false));
     }
   }, [authRequired]);
 
@@ -133,7 +114,7 @@ export default function SettingsPage() {
     setNewKeyValue(data.key?.apiKey || null);
     setNewKeyName("");
     setNewKeyScopes("");
-    void loadKeys();
+    void loadKeys().catch(() => setMessage("Reload to check the current API keys."));
   }
 
   async function revokeKey(id: string) {
@@ -143,29 +124,7 @@ export default function SettingsPage() {
       setMessage("Failed to revoke key");
       return;
     }
-    void loadKeys();
-  }
-
-  async function saveBudget() {
-    setMessage(null);
-    const tokenLimitNum = tokenLimit ? Number(tokenLimit) : null;
-    const costLimitNum = costLimit ? Number(costLimit) : null;
-    const res = await fetch("/api/workspace/budget", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        tokenLimit: Number.isFinite(tokenLimitNum) ? tokenLimitNum : null,
-        costLimitUsd: Number.isFinite(costLimitNum) ? costLimitNum : null,
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setMessage(data?.error || "Failed to save budget");
-      return;
-    }
-    setBudget(data.budget);
-    setTokenLimit("");
-    setCostLimit("");
+    void loadKeys().catch(() => setMessage("Reload to check the current API keys."));
   }
 
   async function exportWorkspace() {
@@ -202,7 +161,7 @@ export default function SettingsPage() {
     }
     setMessage("Deletion request submitted.");
     void loadWorkspace();
-    void loadKeys();
+    void loadKeys().catch(() => setMessage("Reload to check the current API keys."));
     void loadAuditLogs();
   }
 
@@ -253,16 +212,28 @@ export default function SettingsPage() {
     );
   }
 
+  if (checking || !workspace || workspace.status !== "active") {
+    return (
+      <div className="cl-page cl-settings-page">
+        <section className="cl-panel cl-settings-state" role="status">
+          {checking ? <p>Checking workspace settings…</p> : (
+            <>
+              <p>Could not verify an active workspace.</p>
+              <button className="cl-button" type="button" onClick={() => window.location.reload()}>Reload settings</button>
+            </>
+          )}
+        </section>
+      </div>
+    );
+  }
+
   return (
-    <div className="cl-page cl-settings-page">
+    <div className="cl-page cl-settings-page settings-hosted">
       <section className="cl-hero cl-hero--compact">
         <div className="cl-hero-copy">
-          <p className="cl-kicker">Settings // control surface</p>
-          <h2>Keys, limits, exports, and audit truth.</h2>
-          <p>
-            Account controls without filler: issue explicit keys, set budget rails, export workspace state,
-            and inspect the trail of administrative actions.
-          </p>
+          <p className="cl-kicker">Workspace settings</p>
+          <h2>{workspace?.name || "Workspace"}</h2>
+          <p>Manage access and usage limits, export workspace data and review recent activity.</p>
         </div>
         <div className="cl-overview-stamp">
           <span>workspace</span>
@@ -328,31 +299,9 @@ export default function SettingsPage() {
           </div>
         </article>
 
-        <article className="cl-panel cl-settings-card">
-          <div className="cl-section-head">
-            <div>
-              <p className="cl-kicker">budget rails</p>
-              <h3>Usage budgets</h3>
-            </div>
-            <span className="cl-badge">monthly</span>
-          </div>
-          <p className="cl-panel-note">Budget inputs are explicit. Blank fields remove that limit.</p>
-          <div className="cl-form-grid">
-            <label className="cl-field">
-              <span>Token limit</span>
-              <input inputMode="numeric" value={tokenLimit} onChange={(e) => setTokenLimit(e.target.value)} placeholder="blank = no token cap" />
-            </label>
-            <label className="cl-field">
-              <span>Cost limit USD</span>
-              <input inputMode="decimal" value={costLimit} onChange={(e) => setCostLimit(e.target.value)} placeholder="blank = no cost cap" />
-            </label>
-            <button className="cl-button cl-button--secondary" onClick={saveBudget} type="button">Save budget</button>
-          </div>
-          <div className="cl-definition-grid">
-            <span>Active</span><strong>{budget ? `${budget.tokenLimit ?? "no token cap"} / ${budget.costLimitUsd ?? "no cost cap"} USD` : "none"}</strong>
-            <span>Month to date</span><strong>{usage ? `${usage.tokens} tokens / $${usage.costUsd.toFixed(2)}` : "--"}</strong>
-          </div>
-        </article>
+        {workspace && (workspace.role === "owner" || workspace.role === "admin") ? (
+          <WorkspaceBudget key={workspace.id} workspaceId={workspace.id} onChange={() => void loadAuditLogs()} />
+        ) : null}
 
         <article className="cl-panel cl-settings-card">
           <div className="cl-section-head">
@@ -383,10 +332,12 @@ export default function SettingsPage() {
             <p className="cl-kicker">audit</p>
             <h3>Administrative trail</h3>
           </div>
-          <span className="cl-badge">{auditLogs.length} events</span>
+          {auditLogs && <span className="cl-badge">{auditLogs.length} events</span>}
         </div>
         <div className="cl-settings-list cl-settings-list--audit">
-          {auditLogs.length === 0 ? <p className="cl-empty">No audit events yet.</p> : auditLogs.map((log) => (
+          {!auditLogs ? <button className="cl-text-button" type="button" onClick={() => void loadAuditLogs()}>
+            Activity unavailable. Retry
+          </button> : auditLogs.length === 0 ? <p className="cl-empty">No audit events yet.</p> : auditLogs.map((log) => (
             <div className="cl-settings-row" key={log.id}>
               <div>
                 <strong>{log.action}</strong>

@@ -5,10 +5,10 @@ function startOfCurrentMonth() {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1, 0, 0, 0));
 }
 
-export async function getActiveBudget(workspaceId: string) {
-  return prisma.usageBudget.findFirst({
+export async function getActiveBudget(workspaceId: string, db: Pick<typeof prisma, "usageBudget"> = prisma) {
+  return db.usageBudget.findFirst({
     where: { workspaceId, active: true },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
   });
 }
 
@@ -38,7 +38,7 @@ export async function checkUsageLimits(
   const costDelta = Number.isFinite(delta?.costUsd) ? Number(delta?.costUsd) : 0;
   const projectedTokens = summary.tokens + tokensDelta;
   const projectedCost = summary.costUsd + costDelta;
-  if (budget.tokenLimit && projectedTokens > budget.tokenLimit) {
+  if (budget.tokenLimit !== null && projectedTokens > budget.tokenLimit) {
     return {
       ok: false,
       budget,
@@ -46,7 +46,7 @@ export async function checkUsageLimits(
       reason: "Token budget exceeded",
     } as const;
   }
-  if (budget.costLimitUsd && projectedCost > budget.costLimitUsd) {
+  if (budget.costLimitUsd !== null && projectedCost > budget.costLimitUsd) {
     return {
       ok: false,
       budget,
