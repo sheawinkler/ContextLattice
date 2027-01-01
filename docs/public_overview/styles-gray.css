@@ -1,4 +1,26 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap');
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: optional;
+  src: url("assets/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 600;
+  font-display: optional;
+  src: url("assets/fonts/ibm-plex-mono-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 100 700;
+  font-display: optional;
+  src: url("assets/fonts/ibm-plex-sans-latin-wght-normal.woff2") format("woff2");
+}
 
 :root {
   color-scheme: dark;
@@ -2075,5 +2097,160 @@ pre code {
 
   .scale-ladder {
     grid-template-columns: 1fr;
+  }
+}
+
+.runtime-map {
+  margin-top: 1.4rem;
+  min-width: 0;
+  --wire: var(--line, #716f67);
+  --label: var(--ink, #f1efe7);
+  --mark: var(--accent, #cdc7b9);
+}
+
+.runtime-stem {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.runtime-stem li {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.75rem 1rem;
+  margin: 0;
+  color: var(--label);
+  font: 600 1rem/1.5 "IBM Plex Mono", monospace;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--wire);
+}
+
+.runtime-stem li + li {
+  border-left: 0;
+  background: var(--paper-soft, #1b1b19);
+}
+
+.runtime-stem li + li::before {
+  content: "→";
+  color: var(--mark);
+}
+
+.runtime-branches {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: clamp(1rem, 2vw, 2rem);
+  position: relative;
+  margin: 2.4rem 0 0;
+}
+
+.runtime-branches::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  border-top: 1px solid var(--wire);
+}
+
+.runtime-branches::after {
+  content: "";
+  position: absolute;
+  top: -2.4rem;
+  left: 50%;
+  height: 2.4rem;
+  border-left: 1px solid var(--wire);
+}
+
+.runtime-branches > div {
+  min-width: 0;
+  padding-top: 1rem;
+  position: relative;
+}
+
+.runtime-branches > div::before {
+  content: "";
+  position: absolute;
+  top: -0.25rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  left: calc(50% - 0.225rem);
+  background: var(--mark);
+}
+
+.runtime-branches dt {
+  color: var(--mark);
+  font: 600 1rem/1.45 "IBM Plex Mono", monospace;
+}
+
+.runtime-branches dd {
+  margin: 0.65rem 0 0;
+  font-size: 1rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.runtime-source {
+  margin-top: 1.5rem;
+  border-top: 1px solid var(--wire);
+}
+
+.runtime-source summary {
+  padding-block: 0.85rem;
+  font: 600 0.92rem/1.5 "IBM Plex Mono", monospace;
+  cursor: pointer;
+  color: var(--mark);
+}
+
+.runtime-source summary:focus-visible {
+  outline: 3px solid var(--mark);
+  outline-offset: 2px;
+}
+
+.runtime-source .mermaid {
+  margin: 0.5rem 0;
+  padding: 1rem;
+  font: 400 0.9rem/1.6 "IBM Plex Mono", monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 860px) {
+  .runtime-branches {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 1.2rem;
+    padding-left: 1.1rem;
+    border-left: 1px solid var(--wire);
+  }
+
+  .runtime-branches::before,
+  .runtime-branches::after {
+    display: none;
+  }
+
+  .runtime-branches > div {
+    border-top: 0;
+    padding: 0;
+  }
+
+  .runtime-branches > div::before {
+    left: -1.35rem;
+    top: 0.5rem;
+  }
+}
+
+@media (max-width: 540px) {
+  .runtime-stem {
+    flex-direction: column;
+  }
+
+  .runtime-stem li + li {
+    border-top: 0;
+    border-left: 1px solid var(--wire);
+  }
+
+  .runtime-stem li + li::before {
+    content: "↓";
   }
 }

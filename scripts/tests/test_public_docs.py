@@ -136,6 +136,45 @@ class PublicDocsTests(unittest.TestCase):
         self.assertIn('cp -R "$PUBLIC_SOURCE_DIR/docs" "$PUBLIC_DIR/docs"', sync)
         self.assertIn("styles-hero-lattice.css", sync)
 
+    def test_public_web_fonts_are_local_and_attested(self) -> None:
+        import hashlib
+
+        root = PUBLIC_ROOT / "assets/fonts"
+        catalog = json.loads((root / "sources.json").read_text(encoding="utf-8"))
+        declared: set[str] = set()
+        for family in catalog["families"]:
+            notice = (root / family["license"]).read_text(encoding="utf-8")
+            self.assertIn("SIL OPEN FONT LICENSE", notice.upper())
+            self.assertIn("Copyright", notice)
+            self.assertTrue(family["integrity"].startswith("sha512-"))
+            for filename, sha256 in family["files"].items():
+                self.assertEqual(Path(filename).name, filename)
+                content = (root / filename).read_bytes()
+                self.assertEqual(content[:4], b"wOF2")
+                self.assertEqual(hashlib.sha256(content).hexdigest(), sha256)
+                declared.add(filename)
+        self.assertTrue(declared)
+        self.assertEqual(declared, {p.name for p in root.glob("*.woff2")})
+        used: set[str] = set()
+        for css in PUBLIC_ROOT.rglob("*.css"):
+            text = css.read_text(encoding="utf-8")
+            self.assertNotRegex(text, r"(?i)fonts\.(?:googleapis|gstatic)\.com")
+            for face in re.findall(r"@font-face\s*\{([^}]+)\}", text):
+                sources = re.findall(r"""url\(["']?([^"')]+)""", face)
+                self.assertTrue(sources)
+                for path in sources:
+                    self.assertEqual((css.parent / path).resolve().parent, root.resolve())
+                    used.add(Path(path).name)
+        self.assertEqual(used, declared)
+
+    def test_flow_maps_need_no_external_renderer(self) -> None:
+        for filename in ("architecture.html", "index-orb-white.html"):
+            text = (PUBLIC_ROOT / filename).read_text(encoding="utf-8")
+            self.assertIn('class="runtime-branches"', text)
+            self.assertIn('<pre class="mermaid"', text)
+            self.assertNotIn("cdn.jsdelivr.net", text)
+            self.assertNotIn("mermaid.initialize", text)
+
     def test_documentation_assets_keep_editorial_contract(self) -> None:
         css = (DOCS_ROOT / "docs.css").read_text(encoding="utf-8")
         self.assertIn("--docs-sidebar", css)
