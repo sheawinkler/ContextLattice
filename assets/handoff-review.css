@@ -63,6 +63,12 @@ button, a, summary { touch-action: manipulation; }
   display: inline-flex; align-items: center; min-height: 44px; font-size: .9rem;
 }
 .nav a { min-width: 44px; justify-content: center; text-decoration: none; color: var(--muted); }
+.topbar [download] {
+  display: inline-flex; align-items: center; gap: .35rem; min-height: 44px;
+  color: var(--lime); font-weight: 600; font-size: .9rem; text-decoration: none;
+}
+.topbar [download]:hover { text-decoration: underline; }
+#offline-help { margin-top: .7rem; font-size: .9rem; max-width: 68ch; }
 .nav .active, .nav a:hover { color: var(--ink); text-decoration: underline 2px var(--lime); text-underline-offset: 8px; }
 h1, h2, h3, p, dl, dd, blockquote { margin: 0; }
 h1, h2, h3 { line-height: 1.13; font-weight: 560; letter-spacing: -.032em; text-wrap: balance; }
@@ -209,12 +215,12 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
   .heading { margin-bottom: 1.1rem; }
   .nav { gap: 0 .95rem; }
   .heading > div { max-width: 30rem; }
-  .local { display: none; }
+  .bar .local { display: none; }
 }
 @media (max-width: 540px) {
   .topbar { gap: .3rem; padding: .7rem 0 .2rem; }
   .nav { width: 100%; gap: 0 .25rem; justify-content: space-between; }
-  .nav a { font-size: .82rem; }
+  .nav a, .topbar [download] { font-size: .82rem; }
   .heading p { font-size: .94rem; }
   .heading button { width: 100%; justify-content: space-between; }
   .example { width: 100%; gap: .25rem; }
@@ -278,7 +284,7 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
 
 @media print {
   body { background: white; color: black; }
-  .topbar, .bar, .heading, .section, .notes-start, .footer, dialog, button, .original, .privacy { display: none !important; }
+  .topbar, .bar, .heading, .section, .notes-start, .footer, dialog, button, .original, .privacy, #offline-help { display: none !important; }
   .canvas { display: block; }
   .canvas, .canvas * { color: black !important; background: white !important; }
   .entry, article { break-inside: avoid; }
