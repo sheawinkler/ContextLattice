@@ -794,7 +794,7 @@ func (s *server) queryQdrantSource(
 		if score <= 0 {
 			continue
 		}
-		rows = append(rows, map[string]any{
+		row := map[string]any{
 			"project":      project,
 			"file":         fileName,
 			"summary":      summary,
@@ -804,7 +804,14 @@ func (s *server) queryQdrantSource(
 			"created_at":   entry["created_at"],
 			"event_id":     entry["event_id"],
 			"content_hash": entry["content_hash"],
-		})
+		}
+		if life := projectedVectorLifecycle(entry); life != "" {
+			row["lifecycle"] = life
+		}
+		if tier := strings.TrimSpace(anyToString(entry["storage_tier"])); tier != "" {
+			row["storage_tier"] = normalizeMemoryStorageTier(tier)
+		}
+		rows = append(rows, row)
 	}
 	observation.terminalStage = "authority_reconciliation"
 	reconcileStarted := time.Now()
