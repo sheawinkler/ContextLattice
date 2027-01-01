@@ -29,3 +29,16 @@ test("a failed conversion cannot masquerade as removing a cap", () => {
   assert.equal(isSavedBudget(valid, "a"), true);
   assert.equal(isSavedBudget(valid, "b"), false);
 });
+
+test("usage reports never turn invalid values into credits or free events", () => {
+  const { readUsageAmounts } = require("../lib/usage/budgetLimits");
+  assert.deepEqual(readUsageAmounts({ tokens: 0, costUsd: 0 }), { tokens: 0, costUsd: 0 });
+  assert.deepEqual(readUsageAmounts({ tokens: "30", costUsd: "0.25" }), { tokens: 30, costUsd: 0.25 });
+  assert.deepEqual(readUsageAmounts({ costUsd: 0.00000008 }), { tokens: null, costUsd: 0.00000008 });
+  assert.deepEqual(readUsageAmounts({ tokens: 123 }), { tokens: 123, costUsd: null });
+  for (const row of [undefined, null, 4, [], {}, { tokens: null }, { tokens: 2, costUsd: -5 },
+    { tokens: false }, { tokens: 0.25 }, { tokens: 2147483648 }, { tokens: "" }, { costUsd: " " },
+    { tokens: "4", costUsd: "unknown" }, { tokens: -1 }, { costUsd: Infinity }]) {
+    assert.equal(readUsageAmounts(row), null);
+  }
+});

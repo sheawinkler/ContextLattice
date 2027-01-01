@@ -57,3 +57,19 @@ export function removedLimits(budget: BudgetLimits | null, next: BudgetLimits) {
   if (budget?.costLimitUsd != null && next.costLimitUsd === null) removed.push("cost");
   return removed;
 }
+
+export function readUsageAmounts(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const { tokens, costUsd } = value as { tokens?: unknown; costUsd?: unknown };
+  if (tokens == null && costUsd == null) return null;
+  // Older clients send decimal strings. An empty, signed or malformed amount
+  // cannot count as an absent dimension or subtract from previous usage.
+  if (tokens != null && !validTokenCount(tokens) && !(typeof tokens === "string" && tokens.length)) return null;
+  if (costUsd != null && !validCost(costUsd) && !(typeof costUsd === "string" && costUsd.length)) return null;
+  const parsed = parseBudgetDraft(
+    String(tokens ?? ""),
+    typeof costUsd === "number" ? decimalAmount(costUsd) : String(costUsd ?? ""),
+  );
+  if (!parsed.limits) return null;
+  return { tokens: parsed.limits.tokenLimit, costUsd: parsed.limits.costLimitUsd };
+}

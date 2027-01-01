@@ -1,9 +1,9 @@
 import { getDashboardSession } from "@/lib/dashboardSession";
 import { recordUsageEvent } from "@/lib/usage/events";
-import { checkUsageLimits, getUsageSummary } from "@/lib/usage/budgets";
+import { pendingWrite } from "@/lib/usage/budgets";
+import { readUsageAmounts } from "@/lib/usage/budgetLimits";
 import { extractApiKey, authenticateApiKey, hasScope } from "@/lib/auth/apiKeys";
 import { ensureWorkspaceActive, requireActiveWorkspaceId } from "@/lib/workspace";
-import { recordAuditLog } from "@/lib/audit";
 
 export async function POST(request: Request) {
   const rawKey = extractApiKey(request);
@@ -39,59 +39,27 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = await request.json();
-  const tokens = body?.tokens ? Number(body.tokens) : null;
-  const costUsd = body?.costUsd ? Number(body.costUsd) : null;
-
-  const anomalyTokenThreshold = Number(
-    process.env.USAGE_ANOMALY_TOKEN_THRESHOLD || "0",
-  );
-  const anomalyCostThreshold = Number(
-    process.env.USAGE_ANOMALY_COST_THRESHOLD || "0",
-  );
-
-  const enforceBudgets = process.env.ENFORCE_BUDGETS !== "false";
-  const limitCheck = await checkUsageLimits(workspaceId, {
-    tokens: Number.isFinite(tokens) ? tokens : 0,
-    costUsd: Number.isFinite(costUsd) ? costUsd : 0,
-  });
-  if (enforceBudgets && !limitCheck.ok) {
-    return Response.json(
-      { ok: false, error: limitCheck.reason || "Budget exceeded" },
-      { status: 402 },
-    );
+  const body = await request.json().catch(() => null);
+  const amounts = readUsageAmounts(body);
+  const source = body?.source ?? null;
+  if (!amounts || (source !== null && typeof source !== "string") || source === pendingWrite) {
+    return Response.json({ ok: false, error: "Provide non-negative usage amounts and a valid source." }, { status: 400 });
   }
+  const { tokens, costUsd } = amounts;
+  const tokenThreshold = Number(process.env.USAGE_ANOMALY_TOKEN_THRESHOLD || "0");
+  const costThreshold = Number(process.env.USAGE_ANOMALY_COST_THRESHOLD || "0");
+  const anomaly = (tokenThreshold > 0 && (tokens ?? 0) >= tokenThreshold) ||
+    (costThreshold > 0 && (costUsd ?? 0) >= costThreshold);
 
-  if (
-    workspaceId &&
-    ((Number.isFinite(anomalyTokenThreshold) && anomalyTokenThreshold > 0 && (tokens || 0) >= anomalyTokenThreshold) ||
-      (Number.isFinite(anomalyCostThreshold) && anomalyCostThreshold > 0 && (costUsd || 0) >= anomalyCostThreshold))
-  ) {
-    await recordAuditLog({
-      workspaceId,
-      userId,
-      action: "usage.anomaly",
-      targetType: "usage_event",
-      metadata: JSON.stringify({
-        tokens,
-        costUsd,
-        model: body?.model || null,
-        source: body?.source || null,
-      }),
-    });
+  try {
+    const result = await recordUsageEvent({
+      workspaceId, userId, source, tokens, costUsd,
+      model: body.model ? String(body.model) : null,
+      metadata: body.metadata ? JSON.stringify(body.metadata) : null,
+    }, anomaly);
+    if (!result.ok) return Response.json({ ok: false, error: result.reason }, { status: 402 });
+    return Response.json({ ok: true, summary: result.summary });
+  } catch {
+    return Response.json({ ok: false, error: "Could not record usage." }, { status: 503 });
   }
-
-  await recordUsageEvent({
-    workspaceId,
-    userId,
-    source: body?.source ? String(body.source) : null,
-    model: body?.model ? String(body.model) : null,
-    tokens: Number.isFinite(tokens) ? tokens : null,
-    costUsd: Number.isFinite(costUsd) ? costUsd : null,
-    metadata: body?.metadata ? JSON.stringify(body.metadata) : null,
-  });
-
-  const summary = await getUsageSummary(workspaceId);
-
-  return Response.json({ ok: true, summary });
 }
