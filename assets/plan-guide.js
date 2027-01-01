@@ -41,6 +41,53 @@
   const guidePilot = guide.querySelector("#guide-pilot");
   let recommended = null;
 
+  const period = document.getElementById("plan-period");
+  const summary = document.getElementById("period-summary");
+  const currentInterval = () => {
+    const values = new URLSearchParams(location.search).getAll("interval");
+    return values.length === 1 && values[0] === "annual" ? "annual" : "monthly";
+  };
+  let interval = currentInterval();
+
+  function showPrices() {
+    const annual = interval === "annual";
+    for (const button of period.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button.value === interval));
+    }
+    for (const plan of plans) {
+      if (!plan.monthly || !Number.isFinite(plan.monthly)) continue;
+      const card = document.getElementById(plan.id);
+      const other = document.createElement("small");
+      other.textContent = annual
+        ? "per year or " + money.format(plan.monthly) + " monthly"
+        : "per month or " + money.format(plan.annual) + " annually";
+      card.querySelector(".plan-price").replaceChildren(money.format(plan[interval]), other);
+      const link = card.querySelector(".plan-cta");
+      const billing = new URL(link.href);
+      if (annual) billing.searchParams.set("interval", "annual");
+      else billing.searchParams.delete("interval");
+      link.href = billing.href;
+    }
+    summary.textContent = annual
+      ? "Annual totals in USD. Savings compare 12 monthly payments."
+      : "Monthly totals in USD. Each price covers the included seats.";
+    update();
+  }
+
+  function chooseInterval(next) {
+    if (interval === next) return;
+    interval = next;
+    showPrices();
+    const page = new URL(location.href);
+    if (interval === "annual") page.searchParams.set("interval", interval);
+    else page.searchParams.delete("interval");
+    try {
+      history.replaceState(history.state, "", page);
+    } catch {
+      // Embedded previews may restrict history. The visible selection still works.
+    }
+  }
+
   function initPilot() {
     const title = pilot.querySelector("#pilot-title");
     const people = pilot.querySelector("#pilot-count");
@@ -92,7 +139,7 @@
         "",
         size + " · " + price + " · " + capacity,
         "Check availability before paying. Prices are in USD. A pilot request creates no order.",
-        "Plan details: https://contextlattice.io/premium.html#" + selected.id,
+        "Plan details: https://contextlattice.io/premium.html" + (annual && !custom ? "?interval=annual" : "") + "#" + selected.id,
         "",
         "## Local evaluation",
         "",
@@ -136,7 +183,7 @@
       title.textContent = plan.name + " pilot brief";
       people.max = String(plan.capacity);
       people.value = String(count);
-      term.value = "monthly";
+      term.value = interval;
       terms.hidden = plan.monthly === Infinity;
       preview.open = false;
       refresh();
@@ -146,7 +193,10 @@
     }
 
     people.addEventListener("input", refresh);
-    term.addEventListener("change", refresh);
+    term.addEventListener("change", () => {
+      if (selected && Number.isFinite(selected.monthly)) chooseInterval(term.value);
+      refresh();
+    });
     pilot.querySelector("#pilot-close").addEventListener("click", () => pilot.close());
     pilot.addEventListener("close", () => { revision++; });
     copy.addEventListener("click", async () => {
@@ -234,6 +284,7 @@
       "Can you confirm availability and pricing for a pilot?",
       "The workspace would have " + count + (count === 1 ? " person." : " people."),
       "We are interested in " + need.selectedOptions[0].textContent + ".",
+      ...(plan && Number.isFinite(plan.monthly) ? ["Billing preference: " + (interval === "annual" ? "Annual" : "Monthly")] : []),
     ].join("\r\n");
     email.href = mailbox + "?subject=" + encodeURIComponent(subject) + "&body=" + encodeURIComponent(body);
     email.textContent = plan ? "Draft a pilot email for " + plan.name : "Draft a capacity inquiry";
@@ -242,8 +293,18 @@
 
   if (canPreview && guidePilot) initPilot();
   guide.addEventListener("input", update);
-  window.addEventListener("pageshow", update);
-  update();
+  for (const button of period.querySelectorAll("button")) {
+    button.addEventListener("click", () => chooseInterval(button.value));
+  }
+  const restore = () => {
+    if (pilot?.open) pilot.close();
+    interval = currentInterval();
+    showPrices();
+  };
+  window.addEventListener("pageshow", restore);
+  window.addEventListener("popstate", restore);
+  showPrices();
+  period.hidden = false;
   document.querySelector(".pricing-brief-grid").hidden = true;
   guide.hidden = false;
 })();
