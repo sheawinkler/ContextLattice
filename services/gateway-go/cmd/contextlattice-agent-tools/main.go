@@ -550,7 +550,7 @@ Primary workflow:
   update --check                 check a managed public install; --apply delegates a full upgrade
   context <task>                  compact proof-carrying context for the task
   resume [--session-id id]        compact task/session state for continuation
-  remember <checkpoint>           durable checkpoint bound to the current session
+  remember <checkpoint>           save progress, add --next-action to bind a Git step
   finish <summary>                complete the session and report retrieval outcome
 	  correct <note> --category kind  record useful/wrong/stale/superseded feedback
 	  utility [status|analytics|gate] inspect verified utility economics and advisory gates
@@ -4781,6 +4781,13 @@ func (c *cli) sessionStart(kind string, args []string) error {
 		"tags":              []string{"go-native-cli", kind},
 		"metadata":          parseJSONObject(parsed.string("metadata_json", "")),
 	}
+	if parsed.string("payload_file", "") == "" {
+		// A session started without an explicit actor must be resumable by
+		// the same native caller. Keep file-supplied identities unchanged.
+		caller := resolveNativeCaller(parsed, loadAgentProfiles())
+		defaults["agent"], defaults["agent_id"] = caller.agent, caller.agentID
+		defaults["project"] = parsed.string("project", envString("CONTEXTLATTICE_PROJECT", "contextlattice"))
+	}
 	overlaySessionDefaults(payload, defaults, parsed)
 	payload["objective"] = objective
 	if parsed.has("metadata_json") {
@@ -7790,7 +7797,7 @@ func (c *cli) adapterCheckpoint(args []string, compactDefault bool) error {
 	parsed := parseArgs(args, mergeStringFlags(adapterStringFlags(), map[string]string{"model": "model"}), adapterBoolFlags())
 	if parsed.bool("help") {
 		if compactDefault {
-			return c.emitUsage("contextlattice remember '<checkpoint>' [--next-action '<step>'] [--session-id <id>] [--project <project>] [--full] [--pretty]")
+			return c.emitUsage("contextlattice remember '<checkpoint>' [--project <project>] [--objective '<goal>'] [--next-action '<step>'] [--session-id <id>] [--full] [--pretty]\nFor a Git handoff, use the same --project with continuity-zero. An ordinary checkpoint does not advance the recorded revision.")
 		}
 		return c.emitUsage("contextlattice_agent_adapter checkpoint --session-id <id> --content '<summary>' [--next-action '<step>'] [--file notes/agent-adapters/checkpoint.md] --pretty")
 	}
@@ -7818,7 +7825,7 @@ func (c *cli) adapterCheckpoint(args []string, compactDefault bool) error {
 		return err
 	}
 	scope := checkpointWriteScope(owner, commit)
-	sessionID, err := c.lifecycleSessionForWrite(parsed, project, parsed.string("objective", profile.query), profile, scope)
+	sessionID, err := c.lifecycleSessionForWrite(parsed, project, parsed.string("objective", firstNonEmpty(action, profile.query)), profile, scope)
 	if err != nil {
 		return err
 	}

@@ -4,15 +4,38 @@ Open an agent. Already there.
 
 Continuity Zero turns the current repository and one unambiguous active objective into a bounded `continuity_zero.v1` manifest. It binds the session packet, latest checkpoint, effective Agent Fit profile, eligible preparation artifact, ownership scope, repository and commit identity, Context Passport provenance, optional Context Mesh grant, known risks, and the next useful move.
 
-## Primary CLI
+## Save the next step
 
-Run from the repository you want to resume:
+Use a source build whose `contextlattice remember --help` lists `--next-action`, with a running gateway. Older versions can accept the flag without recording it. Run these commands in the same directory on a checked-out branch with a commit. Replace the sample project, goal, decision and next step with your own.
 
-```bash
+```zsh
+contextlattice remember "The owner paused the export." \
+  --project harbor \
+  --objective "Review the harbor manifest." \
+  --next-action "Check the owner's revised delivery date."
+contextlattice continuity-zero --project harbor --output "$HOME/harbor-handoff.json"
+```
+
+`remember` writes the note and records a checkpoint on a matching session. With no session selected, it can start one for the stated goal. Set `CONTEXTLATTICE_AUTO_SESSION_DISABLED=1` to prevent automatic creation. To choose a session, run `contextlattice session start "Review the harbor manifest." --project harbor` once and pass its returned `--session-id` to both commands. Keep the caller identity consistent. Use `--file` to give independent notes distinct names. The default checkpoint file is updated in place.
+
+Use the same `--project` in both commands or set `CONTEXTLATTICE_PROJECT`. Without either, the note defaults to the `contextlattice` project and the export derives a project from Git. A repository without a remote uses its directory name. Check the project and session explicitly if names repeat.
+
+Keep the owner-only export outside version control. A successful file write alone says nothing about the decision. Read the exported file and confirm `decision` is `ready`, the selected session and Git revision match, the checkpoint is present and the next step is what you wrote. Review any risks. Check local edits separately.
+
+- Use one line of up to 720 UTF-8 bytes for the next step. A plain note never advances the revision evidence. After a new commit, verify the decision before recording a fresh step. An explicit session pin still applies.
+- If you changed directory, branch, origin or task, select the right session before writing. A preflight checks retained ownership. The write and event are separate requests. After an interrupted write, check both the note and the session before retrying.
+- When more than one retained objective fits, use an explicit session ID. The file lists at most 128 choices and indicates when there are more.
+- The checkpoint view compares ownership without including paths, objectives or history. Older gateways may return a full authorized session instead. Session writes can include local ownership details. Use only your trusted gateway.
+
+## Export an existing session
+
+Run this from the repository you want to resume.
+
+```zsh
 contextlattice_continuity_zero \
   --project contextlattice \
   --agent codex \
-  --output continuity-zero.json \
+  --output "$HOME/continuity-zero.json" \
   --pretty
 ```
 

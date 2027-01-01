@@ -195,6 +195,9 @@ func (c *cli) lifecycleSessionForWrite(parsed parsedArgs, project, objective str
 		}
 		return cached, nil
 	}
+	if scope != nil && autoSessionDisabled() {
+		return "", errors.New("automatic session creation is disabled. Start a session explicitly or select one with --session-id")
+	}
 	ownership := adapterOwnership(parsed)
 	ownership["native_session_id"] = caller.nativeSessionID
 	id := c.ensureSessionForAgent(project, objective, caller.agent, caller.agentID, ownership, profile, parsed.float("timeout", 30))

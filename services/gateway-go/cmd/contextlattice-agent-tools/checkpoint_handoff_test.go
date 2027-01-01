@@ -227,3 +227,42 @@ func TestCheckpointHandoffBranchChangeDoesNotWrite(t *testing.T) {
 func testCheckpointIdentity(id, actor string) map[string]any {
 	return map[string]any{"ok": true, "session": map[string]any{"id": id, "project": "alpha", "status": "active", "agent_id": actor}, "checkpoint_scope": map[string]any{"version": "checkpoint_scope.v1"}}
 }
+
+func TestCheckpointHandoffNativeDefaultsAndDisabledAutoSession(t *testing.T) {
+	useDefaultLifecycleCaller(t)
+	t.Setenv("CONTEXTLATTICE_AUTO_SESSION_DISABLED", "1")
+	t.Setenv("CONTEXTLATTICE_PROJECT", "harbor")
+	root := frontierT9CLITestGit(t)
+	inputs := make(chan map[string]any, 2)
+	g := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/agents/sessions/start" {
+			t.Error("unexpected request")
+			http.Error(w, "unexpected", http.StatusConflict)
+			return
+		}
+		var row map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&row)
+		inputs <- row
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": true})
+	}))
+	defer g.Close()
+	c := newCLI(io.Discard, io.Discard)
+	c.baseURL = g.URL
+	if err := c.run([]string{"contextlattice", "remember", "Unassigned note.", "--cwd", root, "--next-action", "Confirm delivery."}); err == nil || !strings.Contains(err.Error(), "disabled") || len(inputs) != 0 {
+		t.Fatalf("unexpected auto-session: %v", err)
+	}
+	for _, args := range [][]string{nil, {"--agent", "codex"}} {
+		cmd := []string{"contextlattice", "session", "start", "Review delivery.", "--cwd", root}
+		if err := c.run(append(cmd, args...)); err != nil {
+			t.Fatal(err)
+		}
+		caller := resolveNativeCaller(parseArgs(args, commonStringFlags(), commonBoolFlags()), loadAgentProfiles())
+		if len(inputs) != 1 {
+			t.Fatal("expected one explicit start")
+		}
+		row := <-inputs
+		if row["project"] != "harbor" || row["agent"] != caller.agent || row["agent_id"] != caller.agentID {
+			t.Fatal("start and remember used different defaults")
+		}
+	}
+}
