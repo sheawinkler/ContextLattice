@@ -7817,16 +7817,13 @@ func (c *cli) adapterCheckpoint(args []string, compactDefault bool) error {
 	if err != nil {
 		return err
 	}
-	var scope map[string]any
-	if action != "" {
-		scope = checkpointWriteScope(owner, commit)
-	}
+	scope := checkpointWriteScope(owner, commit)
 	sessionID, err := c.lifecycleSessionForWrite(parsed, project, parsed.string("objective", profile.query), profile, scope)
 	if err != nil {
 		return err
 	}
-	if action != "" && sessionID == "" {
-		return errors.New("checkpoint needs an active session for --next-action")
+	if sessionID == "" {
+		return errors.New("checkpoint needs an active session")
 	}
 	topicPath := parsed.string("topic_path", profile.topicPath)
 	if topicPath == "" {
@@ -7886,7 +7883,7 @@ func (c *cli) adapterCheckpoint(args []string, compactDefault bool) error {
 		if action != "" {
 			metadata["next_action"] = action
 		}
-		if commit != "" {
+		if action != "" && commit != "" {
 			metadata["commit"] = commit
 		}
 		var eventErr error

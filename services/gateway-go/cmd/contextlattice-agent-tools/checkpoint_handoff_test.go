@@ -213,10 +213,17 @@ func TestCheckpointHandoffBranchChangeDoesNotWrite(t *testing.T) {
 	defer g.Close()
 	c := newCLI(io.Discard, io.Discard)
 	c.baseURL = g.URL
-	if err := c.run([]string{"contextlattice", "remember", "example", "--project", "alpha", "--agent", "codex", "--agent-id", "codex_demo", "--session-id", "sess_active", "--cwd", root, "--next-action", "Ask the owner."}); err == nil || !strings.Contains(err.Error(), "checkpoint scope") {
-		t.Fatalf("expected a scope conflict, got %v", err)
+	for _, extra := range [][]string{nil, {"--next-action", "Ask the owner."}} {
+		args := []string{"contextlattice", "remember", "example", "--project", "alpha", "--agent", "codex", "--agent-id", "codex_demo", "--session-id", "sess_active", "--cwd", root}
+		if err := c.run(append(args, extra...)); err == nil || !strings.Contains(err.Error(), "checkpoint scope") {
+			t.Fatalf("expected a scope conflict, got %v", err)
+		}
 	}
-	if reads.Load() != 1 || writes.Load() != 0 {
+	if reads.Load() != 2 || writes.Load() != 0 {
 		t.Fatalf("reads=%d mutations=%d", reads.Load(), writes.Load())
 	}
+}
+
+func testCheckpointIdentity(id, actor string) map[string]any {
+	return map[string]any{"ok": true, "session": map[string]any{"id": id, "project": "alpha", "status": "active", "agent_id": actor}, "checkpoint_scope": map[string]any{"version": "checkpoint_scope.v1"}}
 }

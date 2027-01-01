@@ -209,7 +209,7 @@ func (c *cli) lifecycleSessionForWrite(parsed parsedArgs, project, objective str
 	return id, nil
 }
 
-// checkpointWriteScope is supplied only for a requested next action.
+// checkpointWriteScope binds a write to the selected session before saving content.
 func checkpointWriteScope(owner map[string]any, commit string) map[string]any {
 	values := map[string]any{"commit": commit}
 	for k, v := range owner {

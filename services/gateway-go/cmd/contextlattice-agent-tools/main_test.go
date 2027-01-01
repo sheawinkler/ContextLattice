@@ -1568,7 +1568,7 @@ func TestAdapterCheckpointRejectsWriteWithoutCompletionEvent(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/v1/agents/sessions/session-checkpoint-rejected":
-			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "session": map[string]any{"id": "session-checkpoint-rejected", "agent_id": "agent-safe", "project": "alpha", "status": "active"}})
+			_ = json.NewEncoder(w).Encode(testCheckpointIdentity("session-checkpoint-rejected", "agent-safe"))
 		case "/memory/write":
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": false})
 		case "/v1/agents/sessions/event":
@@ -1623,6 +1623,8 @@ func TestUnifiedCheckpointAndFinishPreflightTheirExactBoundedReceipts(t *testing
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"ok": true, "event": map[string]any{"id": strings.Repeat("e", 900), "type": payload["type"]},
 			})
+		case "/v1/agents/sessions/session-lifecycle-preflight":
+			_ = json.NewEncoder(w).Encode(testCheckpointIdentity("session-lifecycle-preflight", resolveNativeCaller(parsedArgs{}, loadAgentProfiles()).agentID))
 		case "/v1/agents/sessions/session-lifecycle-preflight/rollup":
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "rollup": map[string]any{"agent_inbox": map[string]any{"items": []any{}}}})
 		default:
@@ -1772,6 +1774,8 @@ func TestUnifiedLifecycleReceiptsStayCompactAndFullAdapterOutputRemainsAvailable
 				},
 				"rollup": map[string]any{"internal": huge},
 			})
+		case "/v1/agents/sessions/sess-compact":
+			_ = json.NewEncoder(w).Encode(testCheckpointIdentity("sess-compact", resolveNativeCaller(parsedArgs{}, loadAgentProfiles()).agentID))
 		case "/v1/agents/sessions/sess-compact/rollup":
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "rollup": map[string]any{"agent_inbox": map[string]any{"items": []any{}}}})
 		default:
