@@ -821,6 +821,19 @@ class PublicProductTruthTests(unittest.TestCase):
                 self.assertFalse(target.exists())
                 self.assertIn(f"missing required deployment file: {missing_file}", result.stderr)
 
+    def test_dashboard_navigation_has_a_local_option_before_sign_in(self) -> None:
+        site = ROOT / "docs/public_overview"
+        for page in site.rglob("*.html"):
+            with self.subTest(page=page.relative_to(site)):
+                markup = page.read_text(encoding="utf-8")
+                if page.name == "app.html":
+                    self.assertIn('href="https://app.contextlattice.io/console"', markup)
+                    self.assertIn('href="index.html#handoff"', markup)
+                    self.assertIn('href="installation.html"', markup)
+                    self.assertIn('href="#account"', markup)
+                else:
+                    self.assertNotIn('href="https://app.contextlattice.io/console"', markup)
+
     def test_plan_guide_uses_the_same_terms_as_the_plan_cards(self) -> None:
         class GuideTerms(HTMLParser):
             def __init__(self) -> None:
