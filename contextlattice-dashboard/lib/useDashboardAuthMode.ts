@@ -1,5 +1,6 @@
 "use client";
 
+import { accountMode } from "@/lib/signInOptions";
 import {
   createContext,
   createElement,
@@ -29,17 +30,22 @@ export function useDashboardAuthRequired(): DashboardAuthMode {
   useEffect(() => {
     if (inherited !== undefined) return;
     let active = true;
-    fetch("/api/public/auth-mode", { cache: "no-store" })
+    const controller = new AbortController();
+    fetch("/api/public/auth-mode", {
+      cache: "no-store",
+      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+    })
       .then(async (response) => {
         if (!response.ok) throw new Error("auth mode unavailable");
         const payload = await response.json();
-        if (active) setAuthRequired(payload?.authRequired === true);
+        if (active) setAuthRequired(accountMode(payload));
       })
       .catch(() => {
         if (active) setAuthRequired("unavailable");
       });
     return () => {
       active = false;
+      controller.abort();
     };
   }, [inherited]);
 

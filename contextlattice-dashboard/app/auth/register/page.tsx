@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useState } from "react";
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AccountAccess, AccountDestination, useSignInOptions } from "@/components/AccountAccess";
+import { signInIssue } from "@/lib/signInOptions";
+import { sanitizeCallbackUrl } from "@/lib/callback-url";
 
 function GithubMark() {
   return (
@@ -26,26 +29,30 @@ function GoogleMark() {
   );
 }
 
-export default function RegisterPage() {
+function ContextLatticeMark() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="auth-brand-mark">
+      <path
+        fill="currentColor"
+        d="M12 1.8 20.5 6.7v10.6L12 22.2 3.5 17.3V6.7L12 1.8Zm0 2.2L5.4 7.7v8.6l6.6 3.8 6.6-3.8V7.7L12 4Zm0 2.3 4.5 2.6v5.2L12 16.7 7.5 14V8.9L12 6.3Zm-1 2.4L9.5 9.5V13l1.5.9V8.7Zm2 0v5.2l1.5-.9V9.5L13 8.7Z"
+      />
+    </svg>
+  );
+}
+
+function RegisterPageContent() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [oauthProviders, setOauthProviders] = useState<
-    Array<{ id: string; name: string }>
-  >([]);
-  const fallbackProviders = [
-    { id: "github", name: "GitHub" },
-    { id: "google", name: "Google" },
-  ];
+  const options = useSignInOptions();
   const router = useRouter();
+  const params = useSearchParams();
+  const callbackUrl = sanitizeCallbackUrl(params.get("callbackUrl"));
 
-  function providerClass(providerId: string, enabled: boolean) {
+  function providerClass(providerId: string) {
     const id = providerId.toLowerCase();
-    if (!enabled) {
-      return "auth-provider auth-provider--disabled";
-    }
     if (id === "github") {
       return "auth-provider auth-provider--github";
     }
@@ -66,58 +73,57 @@ export default function RegisterPage() {
     return null;
   }
 
-  useEffect(() => {
-    fetch("/api/auth/providers")
-      .then((res) => res.json())
-      .then((providers) => {
-        const list = Object.values(providers || {})
-          .filter((provider: any) => provider.id !== "credentials")
-          .map((provider: any) => ({ id: provider.id, name: provider.name }));
-        setOauthProviders(list);
-      })
-      .catch(() => undefined);
-  }, []);
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
     setLoading(true);
     setError(null);
-
-    const res = await fetch("/api/auth/register", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name, email, password }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setError(data?.error || "Registration failed.");
+    let created = false;
+    try {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, email, password }),
+        signal: AbortSignal.timeout(30000),
+      });
+      if (response.status === 409) {
+        setError("An account already exists. Sign in to continue.");
+        return;
+      }
+      if (response.status === 400) {
+        setError("Check your email address and use at least eight characters for the password.");
+        return;
+      }
+      if (!response.ok || (await response.json())?.ok !== true) throw new Error();
+      created = true;
+      const result = await signIn("credentials", {
+        redirect: false, email, password, callbackUrl,
+      });
+      const issue = signInIssue(result);
+      if (issue) {
+        setError("Account created. " + issue);
+        return;
+      }
+      router.push(callbackUrl);
+    } catch {
+      setError(created ? "Account created. Sign in to continue." :
+        "We could not confirm account creation. Check your connection and try signing in first.");
+    } finally {
       setLoading(false);
-      return;
     }
-
-    const login = await signIn("credentials", {
-      redirect: false,
-      email,
-      password,
-      callbackUrl: "/console",
-    });
-    if (login?.error) {
-      setError("Account created, but login failed. Try signing in.");
-      setLoading(false);
-      return;
-    }
-    router.push("/console");
   }
 
   return (
     <section className="auth-shell">
       <div className="auth-panel">
         <header className="auth-header">
+          <div className="auth-brand-row" aria-label="ContextLattice">
+            <ContextLatticeMark />
+            <span className="auth-brand-text">ContextLattice</span>
+          </div>
           <p className="auth-kicker">Create workspace access</p>
           <h2 className="auth-title">Create your account</h2>
-          <p className="auth-subtitle">
-            Set up billing and start using private context at scale.
-          </p>
+          <AccountDestination callbackUrl={callbackUrl} />
         </header>
 
         <form onSubmit={handleSubmit} className="auth-form">
@@ -125,6 +131,7 @@ export default function RegisterPage() {
             <span className="auth-label">Name</span>
             <input
               className="auth-input"
+              autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
             />
@@ -133,71 +140,67 @@ export default function RegisterPage() {
             <span className="auth-label">Email</span>
             <input
               className="auth-input"
-              type="email"
+              type="email" autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
           </label>
           <label className="auth-field">
-            <span className="auth-label">Password</span>
+            <span className="auth-label">Password · 8 characters minimum</span>
             <input
               className="auth-input"
-              type="password"
+              type="password" autoComplete="new-password" minLength={8}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
             />
           </label>
 
-          {error ? <p className="auth-error">{error}</p> : null}
+          {error ? <p role="alert" className="auth-error">{error}</p> : null}
 
           <button type="submit" className="auth-submit" disabled={loading}>
             {loading ? "Creating..." : "Create account"}
           </button>
         </form>
 
-        <div className="auth-divider">
-          <span>or continue with</span>
-        </div>
-        <div className="auth-provider-grid">
-          {(oauthProviders.length > 0 ? oauthProviders : fallbackProviders).map(
-            (provider) => {
-              const enabled = oauthProviders.length > 0;
-              return (
-                <button
-                  key={provider.id}
-                  className={providerClass(provider.id, enabled)}
-                  onClick={
-                    enabled
-                      ? () => signIn(provider.id, { callbackUrl: "/console" })
-                      : undefined
-                  }
-                  disabled={!enabled}
-                  type="button"
-                >
+        {options.providers.length > 0 && (
+          <>
+            <div className="auth-divider"><span>or continue with</span></div>
+            <div className="auth-provider-grid">
+              {options.providers.map((provider) => (
+                <button key={provider.id} className={providerClass(provider.id)} type="button"
+                  disabled={loading} onClick={() => {
+                    void signIn(provider.id, { callbackUrl }).catch(() =>
+                      setError("We could not open this sign-in option. Try again or use email."));
+                  }}>
                   {providerIcon(provider.id)}
                   <span>Sign in with {provider.name}</span>
                 </button>
-              );
-            },
-          )}
-        </div>
-
-        {oauthProviders.length === 0 ? (
-          <p className="auth-inline-warning">
-            Social sign-in is not configured on this deployment yet.
-          </p>
-        ) : null}
+              ))}
+            </div>
+          </>
+        )}
+        {options.unavailable && (
+          <p role="status" className="auth-inline-warning">Other sign-in options are unavailable. You can still try email.</p>
+        )}
 
         <p className="auth-meta">
           Already have an account?{" "}
-          <a className="auth-link" href="/auth/login">
+          <a className="auth-link" href={`/auth/login?callbackUrl=${encodeURIComponent(callbackUrl)}`}>
             Sign in
           </a>
           .
         </p>
       </div>
     </section>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<section className="auth-shell"><div className="auth-panel">Loading registration...</div></section>}>
+      <AccountAccess><RegisterPageContent /></AccountAccess>
+    </Suspense>
   );
 }
