@@ -63,7 +63,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--wait",
         action="store_true",
-        help="Block for async completion when continuation is queued.",
+        help="Ask for slow sources. Check wait.results_from and wait.status. A status-only response keeps the initial rows.",
     )
     parser.add_argument(
         "--raw",
