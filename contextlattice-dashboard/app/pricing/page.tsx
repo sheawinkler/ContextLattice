@@ -12,7 +12,9 @@ export default function PricingPage() {
           <p>Save decisions and pick up work across agents for free. Upgrade for protected downloads, shared workspaces or analytics.</p>
         </div>
         <div className="cl-pricing-release">
-          <span>Local CLI · {COMMERCIAL_TRUTH.product.stable_tag}</span>
+          <a className="cl-text-link" href={COMMERCIAL_TRUTH.product.official_urls.repository + "/releases/latest"}>
+            Get the local CLI ↗
+          </a>
           <a className="cl-text-link" href="/setup">Try a first handoff →</a>
         </div>
       </section>
