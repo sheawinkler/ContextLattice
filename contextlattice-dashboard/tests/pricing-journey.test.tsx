@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ALL_PLANS, planHighlights, planSelectionHref } from "../lib/billing/plans";
 import { sanitizeCallbackUrl } from "../lib/callback-url";
+import { priceForInterval } from "../components/PlanComparison";
 import PricingPage from "../app/pricing/page";
 
 test("paid highlights describe included differences, not the free baseline", () => {
@@ -52,5 +53,28 @@ test("account-free pricing renders selected hosted links without a local billing
   } finally {
     if (before === undefined) delete process.env.AUTH_REQUIRED;
     else process.env.AUTH_REQUIRED = before;
+  }
+});
+
+test("interval comparison uses plan totals and preserves the selected paid destination", () => {
+  const offers = ALL_PLANS.filter((p) => p.paid && p.purchasable);
+  for (const plan of offers) {
+    const monthly = priceForInterval(plan, false, true);
+    const annual = priceForInterval(plan, true, true);
+    assert.equal(monthly.amount, plan.monthly);
+    assert.equal(annual.amount, plan.annual);
+    assert.equal(annual.savings, 12 * plan.monthly! - plan.annual!);
+    assert.equal(monthly.href, planSelectionHref(plan.id, true));
+    assert.equal(annual.href, monthly.href + "&interval=annual");
+    assert.equal(priceForInterval(plan, true, false).href, planSelectionHref(plan.id, false));
+  }
+  const html = renderToStaticMarkup(PricingPage());
+  assert.ok(html.includes("Billing interval"));
+  assert.ok(html.includes("Up to 5 projects"));
+  assert.equal((html.match(/<summary>/g) || []).length, ALL_PLANS.length);
+  for (const plan of ALL_PLANS.filter((p) => !p.purchasable)) {
+    const offer = priceForInterval(plan, true, true);
+    assert.equal(offer.savings, 0);
+    assert.equal(offer.href, planSelectionHref(plan.id, true));
   }
 });
