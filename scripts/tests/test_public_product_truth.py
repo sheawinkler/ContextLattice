@@ -911,8 +911,8 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertEqual([attrs.get("data-plan") for attrs, _ in cards], [plan["id"] for plan in contract["plans"]])
         self.assertNotIn('class="lane-table"', premium)
         self.assertIn('href="styles-editorial.css?v=20260724c"', premium)
-        self.assertIn('href="styles-pricing.css?v=20270101b"', premium)
-        self.assertIn('src="assets/plan-guide.js?v=20270101b"', premium)
+        self.assertIn('href="styles-pricing.css?v=20270101c"', premium)
+        self.assertIn('src="assets/plan-guide.js?v=20270101c"', premium)
 
         for plan, (attrs, card) in zip(contract["plans"], cards, strict=True):
             self.assertEqual(attrs.get("id"), f"plan-{plan['id']}")

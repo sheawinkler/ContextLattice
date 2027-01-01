@@ -8,8 +8,8 @@
   <link rel="canonical" href="https://contextlattice.io/premium.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
   <link rel="stylesheet" href="styles-editorial.css?v=20260724c" />
-  <link rel="stylesheet" href="styles-pricing.css?v=20270101b" />
-  <script src="assets/plan-guide.js?v=20270101b" defer></script>
+  <link rel="stylesheet" href="styles-pricing.css?v=20270101c" />
+  <script src="assets/plan-guide.js?v=20270101c" defer></script>
 </head>
 <body class="pricing-page">
   <a class="skip-link" href="#main-content">Skip to pricing</a>
@@ -111,6 +111,13 @@
         <p>
           Each paid plan has a pilot brief you can share with your team. Use it to check the sample workflow locally. Existing customers can use the billing links for their accounts.
         </p>
+      </div>
+      <div class="plan-period" id="plan-period" hidden>
+        <div role="group" aria-label="Billing interval">
+          <button type="button" value="monthly" aria-pressed="true">Monthly</button>
+          <button type="button" value="annual" aria-pressed="false">Annual</button>
+        </div>
+        <span role="status" id="period-summary"></span>
       </div>
       <div class="plan-stack">
             <!-- BEGIN GENERATED COMMERCIAL TRUTH: premium-plans -->
