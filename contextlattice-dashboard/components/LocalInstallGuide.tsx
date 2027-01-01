@@ -45,12 +45,19 @@ export function CopyStep({ label, command }: { label: string; command: string })
 export function LocalInstallGuide({ embedded = false }: { embedded?: boolean }) {
   const Title = embedded ? "h2" : "h1";
   const [profile, setProfile] = useState("");
-  const suffix = " --repo . --agents " + profile;
+  const [projectName, setProjectName] = useState("");
+  const project = projectName.trim();
+  const valid = /^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_. -]*$/u.test(project) &&
+    !/^(all|__all__)$/i.test(project) && new TextEncoder().encode(project).length <= 120;
+  const ready = valid && profile;
+  const suffix = " --repo . --agents " + profile + " --project '" + project + "'";
   const integration = "contextlattice_adopt integrate" + suffix;
-  const doctor = "contextlattice_doctor" + suffix + " --skip-provider-smoke --pretty";
+  const doctor = "contextlattice_doctor" + suffix + " --pretty";
   const prompt = "Set up ContextLattice from " + repo + " using the README quickstart. " +
     "Reuse an existing checkout and preserve local configuration. Check the runtime before changing the target repository. " +
-    (profile ? "Integrate only " + profile + " in the target repository. Preserve existing instructions. Verify with " +
+    (ready ? "In the target repository, preview " + integration + " --dry-run --pretty. " +
+      "Stop if a managed integration already exists, the project is unclear, or the preview reports problems. " +
+      "Otherwise run " + integration + " --pretty. Preserve existing instructions. Verify with " +
       integration + " --check --pretty and " + doctor + ". " : "Stop after the local health check. ") +
     "Do not install any agent. Report the commands and observed results.";
 
@@ -91,14 +98,24 @@ export function LocalInstallGuide({ embedded = false }: { embedded?: boolean }) 
         <h2>Connect one agent</h2>
         <p>Open the project you want the agent to remember. Integration writes managed instructions there.
           It does not install third-party agent harness binaries.</p>
+        <label htmlFor="install-project">Project name</label>
+        <input id="install-project" aria-describedby="install-project-note" autoComplete="off" spellCheck={false}
+          placeholder="e.g. project-atlas" value={projectName} onChange={event => setProjectName(event.target.value)}
+          aria-invalid={!!project && !valid} />
+        <p className="install-note" id="install-project-note" role="status">
+          {project && !valid ? "Use one project name up to 120 bytes. Start with a letter, number or underscore. Spaces, dots and hyphens are also supported. Choose a name other than all or __all__." :
+            "Use the same name when you save and recall this project’s decisions. This field stays in this tab."}
+        </p>
         <label htmlFor="install-profile">Choose an installed agent</label>
         <select id="install-profile" value={profile} onChange={event => setProfile(event.target.value)}>
           <option value="">Select a profile</option>
           {profiles.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
         </select>
-        {profile && (
-          <div className="install-stack" key={profile}>
-            <p role="status">Run these commands inside your target repository. Review the changes before sharing your project.</p>
+        {ready && (
+          <div className="install-stack" key={suffix}>
+            <p role="status">Run these inside your target repository. Preview first. If the file already has a
+              ContextLattice integration, review it before making changes. Older versions may replace other profiles.</p>
+            <CopyStep label="Preview integration" command={integration + " --dry-run --pretty"} />
             <CopyStep label="Integrate" command={integration + " --pretty"} />
             <CopyStep label="Check integration" command={integration + " --check --pretty"} />
             <CopyStep label="Check local setup" command={doctor} />
@@ -106,7 +123,7 @@ export function LocalInstallGuide({ embedded = false }: { embedded?: boolean }) 
         )}
         <details>
           <summary>Give these steps to your agent</summary>
-          <CopyStep key={profile} label="Setup instructions" command={prompt} />
+          <CopyStep key={ready ? suffix : "local"} label="Setup instructions" command={prompt} />
         </details>
         <a className="install-link" href={repo + "/tree/main/integrations/agent-plugin"}>Explore native recall plugins</a>
       </section>
