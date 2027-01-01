@@ -7817,7 +7817,11 @@ func (c *cli) adapterCheckpoint(args []string, compactDefault bool) error {
 	if err != nil {
 		return err
 	}
-	sessionID, err := c.lifecycleCallerSession(parsed, project, parsed.string("objective", profile.query), profile)
+	var scope map[string]any
+	if action != "" {
+		scope = checkpointWriteScope(owner, commit)
+	}
+	sessionID, err := c.lifecycleSessionForWrite(parsed, project, parsed.string("objective", profile.query), profile, scope)
 	if err != nil {
 		return err
 	}
