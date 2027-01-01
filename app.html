@@ -3,96 +3,116 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Project memory and account access | ContextLattice</title>
-  <meta name="description" content="Check a project decision against its sources, explore related topics and manage your ContextLattice account." />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'" />
+  <meta name="referrer" content="no-referrer" />
+  <title>Review a handoff | ContextLattice Dashboard</title>
+  <meta name="description" content="Compare two saved ContextLattice handoffs in your browser. Inspect changes, conflicts and missing sources, then prepare a cited brief." />
   <link rel="canonical" href="https://contextlattice.io/app.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
-  <link rel="stylesheet" href="styles-gray.css?v=20260724c" />
+  <link rel="stylesheet" href="assets/handoff-review.css?v=20270101a" />
+  <script defer src="assets/handoff-review.js?v=20270101a"></script>
 </head>
-<body class="home">
+<body>
+  <a class="skip" href="#review">Skip to review</a>
   <main class="container">
     <header class="topbar">
       <a class="brand" href="index.html">
-        <span class="brand-mark" aria-hidden="true"></span>
-        <span class="brand-copy"><span class="brand-label">Context Lattice</span><span class="brand-sub">By Private Memory Corp</span></span>
+        <img width="35" height="35" src="assets/contextlattice-icon-512.png" alt="" />
+        <span class="brand-copy"><span class="brand-label">ContextLattice</span><span class="brand-sub">Private Memory Corp</span></span>
       </a>
       <nav class="nav" aria-label="Primary">
         <a href="docs/">Docs</a>
         <a href="premium.html">Pricing</a>
-        <a href="updates.html">Updates</a>
+        <a href="installation.html">Install</a>
         <a class="active" href="app.html" aria-current="page">Dashboard</a>
-        <a href="https://github.com/sheawinkler/ContextLattice" target="_blank" rel="noreferrer">GitHub</a>
+        <a href="#account">Account ↓</a>
       </nav>
     </header>
 
-    <section class="hero">
-      <span class="badge">Project memory</span>
-      <h1>Where did we leave off?</h1>
-      <p class="sub">
-        Try a recorded handoff, then check a decision on your own machine.
-        You can use the local CLI without creating an account.
-      </p>
-      <div class="cta-row">
-        <a class="cta primary" href="index.html#handoff">Try a handoff</a>
-        <a class="cta secondary" href="#account">Hosted account</a>
-        <a class="cta secondary" href="index.html#first-handoff">Use the local CLI</a>
+    <section id="review" tabindex="-1" aria-labelledby="title">
+      <div class="heading">
+        <div>
+          <h1 id="title">Review a handoff</h1>
+          <p>Compare what two agents saw. Check the sources before you pass it on.</p>
+        </div>
+        <button type="button" id="open" class="primary" hidden>Open handoff <span aria-hidden="true">↗</span></button>
+      </div>
+      <p id="fallback">The interactive viewer needs JavaScript. You can also follow the <a href="#start">local setup steps</a> below.</p>
+      <div id="workbench" hidden>
+        <div class="bar">
+          <div class="example" id="sample-controls" role="group" aria-label="Example handoffs">
+            <span class="eyebrow">Example</span>
+            <button type="button" aria-pressed="true" data-demo="change">Correction</button>
+            <button type="button" aria-pressed="false" data-demo="conflict">Conflict</button>
+            <button type="button" aria-pressed="false" data-demo="empty">No source</button>
+          </div>
+          <div class="example" id="file-controls" hidden>
+            <span class="eyebrow">Your handoff</span>
+            <button type="button" id="compare">Add earlier handoff</button>
+            <button type="button" id="remove" hidden>Remove earlier</button>
+            <button type="button" id="reset">Clear files</button>
+          </div>
+          <span class="local"><span aria-hidden="true">●</span> Local to this tab</span>
+        </div>
+        <div class="canvas">
+          <div class="record">
+            <div class="question">
+              <div class="record-top">
+                <div class="eyebrow" id="project"></div>
+                <a id="jump" href="#summary"></a>
+              </div>
+              <h2 id="question" tabindex="-1"></h2>
+              <p id="delta"></p>
+            </div>
+            <div id="evidence"></div>
+          </div>
+          <aside id="summary" tabindex="-1" aria-label="Review summary">
+            <div class="rail">
+              <div class="eyebrow">Review</div>
+              <h2 id="verdict"></h2>
+              <ul id="reasons"></ul>
+              <dl id="stats"></dl>
+              <button id="preview" class="secondary" type="button">Preview brief <span aria-hidden="true">→</span></button>
+              <p id="export-note"></p>
+            </div>
+          </aside>
+        </div>
+        <p class="privacy">The viewer processes files here, without uploading them. Clear files or leave this page to reset. The viewer can’t authenticate a file or refresh its sources.</p>
+      </div>
+      <p id="feedback" class="sr" role="status"></p>
+    </section>
+
+    <section class="section" id="start" aria-labelledby="start-title">
+      <div>
+        <div class="eyebrow">Local CLI</div>
+        <h2 id="start-title">Try your own decision</h2>
+        <p><a href="index.html#first-handoff">Create a demo note</a> or use a project you already have. Run the command locally and copy the JSON output into <strong>Open handoff</strong>.</p>
+        <p><a href="index.html#handoff">Read the recorded example</a> · <a href="installation.html">Install locally</a></p>
+      </div>
+      <div class="command">
+        <div class="command-top"><span class="eyebrow">Terminal</span><button type="button" id="copy-command" hidden>Copy command</button></div>
+        <code id="command">contextlattice context "What is the archive publication decision?" --project handoff-demo --no-auto-session</code>
+        <p id="command-status" role="status"></p>
       </div>
     </section>
 
-    <section class="section" aria-label="How to check a decision">
-      <div class="grid">
-        <article class="card">
-          <div class="kicker">Console</div>
-          <h2>Ask a specific question</h2>
-          <p>Try “What stopped the last release, and what would let us proceed?” Check the project, the source and its date. If the records disagree, open both before deciding.</p>
-        </article>
-        <article class="card">
-          <div class="kicker">Topics</div>
-          <h2>Follow the evidence</h2>
-          <p>Choose the same project in Topics. Look for the original decision and later corrections. An empty result can mean you need a different scope or fresh access.</p>
-        </article>
-        <article class="card">
-          <div class="kicker">Next action</div>
-          <h2>Leave a better handoff</h2>
-          <p>Review any suggested command before running it. Record what you verified, what remains open and the next check in your handoff.</p>
-        </article>
+    <section class="section" id="account" aria-labelledby="account-title">
+      <div>
+        <div class="eyebrow">Account</div>
+        <h2 id="account-title">Need a shared workspace?</h2>
+        <p>Compare plan limits and prepare a team pilot. Check hosted availability before paying. You can always <a href="installation.html">install free locally</a>.</p>
+        <div class="links">
+          <a class="primary" href="premium.html">View plans →</a>
+          <a href="contact.html">Contact support</a>
+        </div>
       </div>
-    </section>
-
-    <section class="section" id="account">
-      <h2>Account and plan access</h2>
-      <p>Check availability before paying. If the hosted service is unreachable, you can still <a href="installation.html">install free locally</a> or <a href="contact.html">contact support</a>.</p>
-      <div class="cta-row">
-        <a class="cta primary" href="premium.html">View plans</a>
-        <a class="cta secondary" href="https://app.contextlattice.io/console">Open Console</a>
-        <a class="cta secondary" href="https://app.contextlattice.io/downloads">Account downloads</a>
-        <a class="cta secondary" href="https://app.contextlattice.io/auth/register" target="_blank" rel="noreferrer">Create account</a>
-        <a class="cta secondary" href="https://app.contextlattice.io/auth/login" target="_blank" rel="noreferrer">Sign in</a>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="grid">
-        <article class="card">
-          <div class="kicker">Account flow</div>
-          <h3>When billing is available</h3>
-          <ol class="step-list">
-            <li>Create account or sign in.</li>
-            <li>Check the plan and billing interval before confirming checkout.</li>
-            <li>Open Downloads and choose your package.</li>
-            <li>Issue a runtime key for features included in your plan.</li>
-          </ol>
-        </article>
-        <article class="card">
-          <div class="kicker">User surfaces</div>
-          <h3>Manage your account</h3>
-          <ul class="spec-list">
-            <li>Billing and subscription management</li>
-            <li>Premium artifact downloads</li>
-            <li>Runtime key issuance and rotation</li>
-            <li>Workspace/account settings</li>
-          </ul>
-        </article>
+      <div class="account-links">
+        <h3>Hosted service</h3>
+        <p>When the service is available, sign in and check the price and billing interval before checkout. In Downloads, choose your package and issue a key for your device.</p>
+        <a href="https://app.contextlattice.io/console">Open Console</a>
+        <a href="https://app.contextlattice.io/downloads">Account downloads</a>
+        <a href="https://app.contextlattice.io/auth/register" target="_blank" rel="noreferrer">Create account</a>
+        <a href="https://app.contextlattice.io/auth/login" target="_blank" rel="noreferrer">Sign in</a>
       </div>
     </section>
 
@@ -102,7 +122,40 @@
       <a href="contact.html">Contact</a>
       <a href="troubleshooting.html">Troubleshooting</a>
       <a href="docs/">Documentation</a>
+      <a href="updates.html">Updates</a>
+      <a href="https://github.com/sheawinkler/ContextLattice">GitHub</a>
     </footer>
   </main>
+  <dialog id="import-dialog" aria-labelledby="import-title" aria-describedby="import-help">
+    <div class="dialog-heading">
+      <h2 id="import-title">Open handoff</h2>
+      <button type="button" data-close>Close</button>
+    </div>
+    <p id="import-help"></p>
+    <label for="file">Choose a JSON file</label>
+    <input type="file" id="file" accept=".json,application/json,text/plain" />
+    <label for="paste">Or paste the JSON</label>
+    <textarea rows="6" id="paste" spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="off" maxlength="262145" placeholder="Paste the output of contextlattice context"></textarea>
+    <p class="hint">Only <code>agent_packet.v1</code> handoffs up to 256 KiB. The file stays in your browser.</p>
+    <p id="import-error" role="alert"></p>
+    <div class="dialog-buttons">
+      <a href="#start" id="show-cli">Get a handoff</a>
+      <button class="primary" type="button" id="read">Review JSON</button>
+    </div>
+  </dialog>
+
+  <dialog id="brief-dialog" aria-labelledby="brief-title" aria-describedby="brief-help">
+    <div class="dialog-heading">
+      <h2 id="brief-title">Review your brief</h2>
+      <button type="button" data-close>Close</button>
+    </div>
+    <p id="brief-help">Check for private information before sharing. This includes only the current handoff and its review notes.</p>
+    <textarea readonly rows="12" id="brief" aria-label="Cited handoff brief" autocomplete="off" spellcheck="false"></textarea>
+    <p id="brief-status" role="status"></p>
+    <div class="dialog-buttons">
+      <button type="button" id="save">Save text file</button>
+      <button type="button" id="copy" class="primary">Copy brief</button>
+    </div>
+  </dialog>
 </body>
 </html>
