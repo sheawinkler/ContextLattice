@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import re
@@ -843,6 +845,61 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertIn('id="note-query"', page)
         self.assertIn('src="assets/note-finder.js?v=', page)
         self.assertTrue((site / "assets/note-finder.js").is_file())
+
+    def test_offline_review_is_a_reproducible_blank_copy(self) -> None:
+        site = ROOT / "docs/public_overview"
+        link = 'href="assets/contextlattice-offline.html" download="ContextLattice.html"'
+        self.assertIn(link, (site / "app.html").read_text(encoding="utf-8"))
+        check = subprocess.run(
+            ["python3", str(ROOT / "scripts/build_offline_review.py"), "--check"],
+            cwd=ROOT, capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        bundle = (site / "assets/contextlattice-offline.html").read_text(encoding="utf-8")
+        self.assertLess(len(bundle.encode("utf-8")), 128 * 1024)
+        self.assertIn("connect-src 'none'", bundle)
+        self.assertIn("form-action 'none'", bundle)
+        self.assertNotIn("unsafe-inline", bundle)
+        sources = ["handoff-review.css", "note-finder.js", "handoff-review.js"]
+        for filename in sources:
+            source = (site / "assets" / filename).read_text(encoding="utf-8")
+            tag = "style" if filename.endswith(".css") else "script"
+            self.assertIn(f"<{tag}>{source}</{tag}>", bundle)
+            digest = base64.b64encode(hashlib.sha256(source.encode()).digest()).decode()
+            self.assertEqual(bundle.count(f"'sha256-{digest}'"), 1)
+
+    def test_offline_review_has_no_external_dependencies_or_links(self) -> None:
+        class Elements(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.elements = []
+
+            def handle_starttag(self, tag, attrs):
+                self.elements.append((tag, dict(attrs)))
+
+        parser = Elements()
+        site = ROOT / "docs/public_overview"
+        parser.feed((site / "assets/contextlattice-offline.html").read_text(encoding="utf-8"))
+        parser.close()
+        ids = [attrs["id"] for _, attrs in parser.elements if "id" in attrs]
+        self.assertEqual(len(ids), len(set(ids)))
+        for element_id in ("review", "workbench", "finder", "import-dialog", "brief-dialog", "reset"):
+            self.assertIn(element_id, ids)
+        self.assertNotIn("team-next", ids)
+        self.assertNotIn("account", ids)
+        icon = base64.b64encode((site / "assets/contextlattice-icon-512.png").read_bytes()).decode()
+        links = [attrs for tag, attrs in parser.elements if tag == "link"]
+        self.assertEqual(links, [{
+            "rel": "icon", "type": "image/png", "sizes": "512x512",
+            "href": f"data:image/png;base64,{icon}",
+        }])
+        for tag, attrs in parser.elements:
+            self.assertNotIn(tag, {"iframe", "object", "embed", "base"})
+            self.assertFalse({"action", "formaction", "src", "srcset", "ping", "poster", "style"} & attrs.keys())
+            self.assertFalse(any(name.startswith("on") for name in attrs))
+            if "href" in attrs and tag != "link":
+                self.assertEqual(tag, "a")
+                self.assertIn(attrs["href"], {"#" + item for item in ids})
 
     def test_dashboard_navigation_has_a_local_option_before_sign_in(self) -> None:
         site = ROOT / "docs/public_overview"

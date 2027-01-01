@@ -28,6 +28,7 @@ const defaultRoutes = [
   "/integration.html",
   "/premium.html",
   "/app.html",
+  "/assets/contextlattice-offline.html",
   "/frontier-t5-policy-laboratory.html",
   "/wiki.html",
   "/roadmap.html",
@@ -607,7 +608,19 @@ async function audit() {
         }
 
         if (route === "/") await auditHandoff(page, prefix, failures);
-        if (route === "/app.html") await auditHandoffReview(page, prefix, failures);
+        if (route === "/app.html") {
+          const download = page.locator('a[download="ContextLattice.html"]');
+          if (!(await download.isVisible()) || await download.getAttribute("href") !== "assets/contextlattice-offline.html") {
+            failures.push(`${prefix}: offline app download missing`);
+          }
+          await auditHandoffReview(page, prefix, failures);
+        }
+        if (route === "/assets/contextlattice-offline.html") {
+          if (await page.locator('a:not([href^="#"])').count()) {
+            failures.push(`${prefix}: offline app includes outbound navigation`);
+          }
+          await auditHandoffReview(page, prefix, failures);
+        }
         if (route === "/premium.html") await auditPlanGuide(page, prefix, failures);
         captures.push({
           route,
