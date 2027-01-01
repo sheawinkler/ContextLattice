@@ -27,15 +27,96 @@ type currentStateSearchStats struct {
 	IndexGeneration  uint64
 }
 
+// Capture only immutable fields consumed after releasing the read lock. A
+// memoryStoreEntry also carries slices and maps that this search never reads.
 type currentStateSearchCandidate struct {
-	state            memoryCurrentState
-	topicPath        string
-	exactState       bool
-	effectiveHorizon int
-	indexedLastTouch time.Time
-	retrievalScope   string
-	ancestorPrefix   string
-	ancestorDistance int
+	project, file, summary string
+	eventID, contentHash   string
+	createdAt, lastAccess  string
+	lifecycle, storageTier string
+	confidence             float64
+	legalHold              bool
+	effectiveHorizon       int
+	indexedLastTouch       time.Time
+}
+
+type currentStateSearchTopic struct {
+	path, ancestorPrefix string
+	ancestorDistance     int
+	entries              []currentStateSearchCandidate
+}
+
+type currentStateSearchHit struct {
+	topic      *currentStateSearchTopic
+	entry      *currentStateSearchCandidate
+	score      float64
+	created    time.Time
+	hasCreated bool
+	identity   string
+}
+
+// Exact rows break score ties by valid creation time, newest first. Ancestors
+// use distance first and ignore creation time. Both finish with file identity.
+func (h currentStateSearchHit) outranks(other currentStateSearchHit) bool {
+	if h.topic.ancestorDistance != other.topic.ancestorDistance {
+		return h.topic.ancestorDistance < other.topic.ancestorDistance
+	}
+	if h.score != other.score {
+		return h.score > other.score
+	}
+	if h.topic.ancestorDistance == 0 {
+		if h.hasCreated != other.hasCreated {
+			return h.hasCreated
+		}
+		if h.hasCreated && !h.created.Equal(other.created) {
+			return h.created.After(other.created)
+		}
+	}
+	return h.identity < other.identity
+}
+
+// The public limit is at most 100. Insert after equal entries to preserve
+// stable ordering. Neither the ranking window nor its backing array grows.
+func retainCurrentStateHit(hits []currentStateSearchHit, h currentStateSearchHit) []currentStateSearchHit {
+	if cap(hits) == 0 || (len(hits) == cap(hits) && !h.outranks(hits[len(hits)-1])) {
+		return hits
+	}
+	pos := sort.Search(len(hits), func(i int) bool { return h.outranks(hits[i]) })
+	if len(hits) < cap(hits) {
+		hits = hits[:len(hits)+1]
+	}
+	copy(hits[pos+1:], hits[pos:])
+	hits[pos] = h
+	return hits
+}
+
+func (h currentStateSearchHit) row() map[string]any {
+	entry := h.entry
+	row := map[string]any{
+		"project":              entry.project,
+		"file":                 entry.file,
+		"summary":              entry.summary,
+		"score":                h.score,
+		"source":               sourceTopicRollup,
+		"topic_path":           h.topic.path,
+		"created_at":           entry.createdAt,
+		"confidence":           entry.confidence,
+		"horizon_days":         entry.effectiveHorizon,
+		"event_id":             entry.eventID,
+		"content_hash":         entry.contentHash,
+		"lifecycle":            entry.lifecycle,
+		"storage_tier":         entry.storageTier,
+		"legal_hold":           entry.legalHold,
+		"projection_authority": "current_event",
+		"retrieval_lane":       "current_state_index",
+		"retrieval_scope":      currentStateRetrievalScopeExact,
+	}
+	if h.topic.ancestorDistance > 0 {
+		row["retrieval_scope"] = currentStateRetrievalScopeAncestor
+		row["retrieval_ancestor_prefix"] = h.topic.ancestorPrefix
+		row["retrieval_ancestor_distance"] = h.topic.ancestorDistance
+	}
+	return row
 }
 
 const (
@@ -169,7 +250,7 @@ func (m *memoryStore) searchCurrentStateRowsScoped(
 	// proportional to distinct project topics plus selected rows rather than all
 	// project documents. Count and generation bindings keep a partial or stale
 	// projection fail-closed.
-	candidates := []currentStateSearchCandidate{}
+	var selected []currentStateSearchTopic
 	m.mu.RLock()
 	if m.currentKeysByProject == nil || m.currentKeyCountsByProject == nil ||
 		m.currentKeysByProjectTopic == nil || m.currentTopicKeyCountsByProject == nil ||
@@ -211,7 +292,6 @@ func (m *memoryStore) searchCurrentStateRowsScoped(
 			maxProjectDocuments,
 		)
 	}
-	candidates = make([]currentStateSearchCandidate, 0, minInt(expectedCount, limit*16))
 	indexedTopicKeys := 0
 	for indexedTopic, topicKeys := range topics {
 		select {
@@ -222,6 +302,10 @@ func (m *memoryStore) searchCurrentStateRowsScoped(
 		}
 		stats.TopicsScanned++
 		indexedTopicKeys += len(topicKeys)
+		if indexedTopicKeys > topicKeyCount {
+			m.mu.RUnlock()
+			return nil, stats, errCurrentStateSearchIndexUnavailable
+		}
 		topicPath := indexedTopic
 		if topicPath == currentStateUnscopedTopicBucket {
 			continue
@@ -241,9 +325,9 @@ func (m *memoryStore) searchCurrentStateRowsScoped(
 		if !exactTopic && ancestorDistance == 0 {
 			continue
 		}
-		retrievalScope := currentStateRetrievalScopeExact
-		if ancestorDistance > 0 {
-			retrievalScope = currentStateRetrievalScopeAncestor
+		batch := currentStateSearchTopic{
+			path: topicPath, ancestorDistance: ancestorDistance, ancestorPrefix: ancestorPrefix,
+			entries: make([]currentStateSearchCandidate, 0, len(topicKeys)),
 		}
 		for key := range topicKeys {
 			select {
@@ -263,7 +347,6 @@ func (m *memoryStore) searchCurrentStateRowsScoped(
 				return nil, stats, errCurrentStateSearchIndexUnavailable
 			}
 			stats.Scanned++
-			state.Entry.Tags = append([]string(nil), state.Entry.Tags...)
 			effectiveHorizon := m.policy.hotIndexMaxAgeDays
 			if specific, ok := m.latestHorizon[key]; ok {
 				if specific < 0 {
@@ -280,16 +363,20 @@ func (m *memoryStore) searchCurrentStateRowsScoped(
 				m.mu.RUnlock()
 				return nil, stats, exactStateErr
 			}
-			candidates = append(candidates, currentStateSearchCandidate{
-				state:            state,
-				topicPath:        topicPath,
-				exactState:       exactState,
-				effectiveHorizon: effectiveHorizon,
-				indexedLastTouch: m.lastAccess[key],
-				retrievalScope:   retrievalScope,
-				ancestorPrefix:   ancestorPrefix,
-				ancestorDistance: ancestorDistance,
-			})
+			if !exactState {
+				entry := state.Entry
+				batch.entries = append(batch.entries, currentStateSearchCandidate{
+					project: entry.Project, file: entry.FileName, summary: entry.Summary,
+					eventID: entry.EventID, contentHash: entry.ContentHash,
+					createdAt: entry.CreatedAt, lastAccess: entry.LastAccess,
+					lifecycle: entry.Lifecycle, storageTier: entry.StorageTier,
+					confidence: entry.Confidence, legalHold: state.LegalHold,
+					effectiveHorizon: effectiveHorizon, indexedLastTouch: m.lastAccess[key],
+				})
+			}
+		}
+		if len(batch.entries) > 0 {
+			selected = append(selected, batch)
 		}
 	}
 	if indexedTopicKeys != topicKeyCount {
@@ -302,156 +389,101 @@ func (m *memoryStore) searchCurrentStateRowsScoped(
 	// without starving writers; the short revalidation below rejects drift.
 	releaseFence()
 
-	exactRows := make([]map[string]any, 0, minInt(limit*4, len(candidates)))
-	ancestorRows := make([]map[string]any, 0, minInt(limit*4, len(candidates)))
-	for _, candidate := range candidates {
-		select {
-		case <-ctx.Done():
-			return nil, stats, ctx.Err()
-		default:
-		}
-		state := candidate.state
-		entry := state.Entry
-		if candidate.exactState ||
-			writePolicy.isDurableMemoryFile(normalizedWrite{project: entry.Project, fileName: entry.FileName}) {
-			continue
-		}
-		topicPath := candidate.topicPath
-		lifecycle := normalizeMemoryLifecycle(entry.Lifecycle)
-		if isEphemeralMemoryIdentity(entry.FileName, topicPath, entry.Summary, lifecycle) ||
-			!shouldSurfaceMemoryLifecycle(lifecycle, includeEphemeral) {
-			continue
-		}
-		storageTier := normalizeMemoryStorageTier(entry.StorageTier)
-		if !includeCold && (storageTier == "deep" || storageTier == "retired") {
-			continue
-		}
-		effectiveHorizon := candidate.effectiveHorizon
-		lastTouch := time.Time{}
-		if parsed, ok := parseTimeBestEffort(entry.CreatedAt); ok && (lastTouch.IsZero() || parsed.After(lastTouch)) {
-			lastTouch = parsed
-		}
-		if parsed, ok := parseTimeBestEffort(entry.LastAccess); ok && (lastTouch.IsZero() || parsed.After(lastTouch)) {
-			lastTouch = parsed
-		}
-		if !candidate.indexedLastTouch.IsZero() && (lastTouch.IsZero() || candidate.indexedLastTouch.After(lastTouch)) {
-			lastTouch = candidate.indexedLastTouch
-		}
-		if !includeCold && effectiveHorizon > 0 && !lastTouch.IsZero() &&
-			lastTouch.Before(time.Now().UTC().Add(-time.Duration(effectiveHorizon)*24*time.Hour)) {
-			continue
-		}
-		summary := strings.TrimSpace(entry.Summary)
-		if summary == "" {
-			continue
-		}
-		score := currentStateLexicalScore(query, topicPath, summary)
-		if score <= 0 {
-			continue
-		}
-		stats.Matched++
-		if candidate.retrievalScope == currentStateRetrievalScopeAncestor {
-			stats.AncestorMatched++
-		} else {
-			stats.ExactMatched++
-		}
-		row := map[string]any{
-			"project":              entry.Project,
-			"file":                 entry.FileName,
-			"summary":              summary,
-			"score":                score,
-			"source":               sourceTopicRollup,
-			"topic_path":           topicPath,
-			"created_at":           entry.CreatedAt,
-			"confidence":           entry.Confidence,
-			"horizon_days":         effectiveHorizon,
-			"event_id":             entry.EventID,
-			"content_hash":         entry.ContentHash,
-			"lifecycle":            lifecycle,
-			"storage_tier":         storageTier,
-			"legal_hold":           state.LegalHold,
-			"projection_authority": "current_event",
-			"retrieval_lane":       "current_state_index",
-			"retrieval_scope":      candidate.retrievalScope,
-		}
-		if candidate.retrievalScope == currentStateRetrievalScopeAncestor {
-			row["retrieval_ancestor_prefix"] = candidate.ancestorPrefix
-			row["retrieval_ancestor_distance"] = candidate.ancestorDistance
-			ancestorRows = append(ancestorRows, row)
-		} else {
-			exactRows = append(exactRows, row)
-		}
+	// Count every qualifying row even after both top-k windows fill. The
+	// fallback decision uses the whole scope, not just the displayed rows.
+	scorer := prepareCurrentStateQuery(query)
+	// This scratch set is local to a single scan. No returned row holds a reference.
+	bodyTokens := make(map[string]struct{})
+	exact := make([]currentStateSearchHit, 0, minInt(limit, stats.Scanned))
+	var ancestors []currentStateSearchHit
+	if len(ancestorPrefixes) > 0 {
+		ancestors = make([]currentStateSearchHit, 0, cap(exact))
 	}
-	sortRows := func(rows []map[string]any) {
-		sort.SliceStable(rows, func(i, j int) bool {
-			leftScore, rightScore := parseScore(rows[i]), parseScore(rows[j])
-			if leftScore != rightScore {
-				return leftScore > rightScore
+	qualifiedExact := 0
+	for i := range selected {
+		topic := &selected[i]
+		lexical := scorer.forTopic(topic.path)
+		for j := range topic.entries {
+			if err := ctx.Err(); err != nil {
+				return nil, stats, err
 			}
-			leftAt, leftOK := parseTimeBestEffort(anyToString(rows[i]["created_at"]))
-			rightAt, rightOK := parseTimeBestEffort(anyToString(rows[j]["created_at"]))
-			if leftOK && rightOK && !leftAt.Equal(rightAt) {
-				return leftAt.After(rightAt)
+			entry := &topic.entries[j]
+			if writePolicy.isDurableMemoryFile(normalizedWrite{project: entry.project, fileName: entry.file}) {
+				continue
 			}
-			if leftOK != rightOK {
-				return leftOK
+			entry.lifecycle = normalizeMemoryLifecycle(entry.lifecycle)
+			if isEphemeralMemoryIdentity(entry.file, topic.path, entry.summary, entry.lifecycle) ||
+				!shouldSurfaceMemoryLifecycle(entry.lifecycle, includeEphemeral) {
+				continue
 			}
-			leftIdentity := strings.ToLower(anyToString(rows[i]["project"]) + "\x00" + anyToString(rows[i]["file"]))
-			rightIdentity := strings.ToLower(anyToString(rows[j]["project"]) + "\x00" + anyToString(rows[j]["file"]))
-			return leftIdentity < rightIdentity
-		})
-	}
-	sortRows(exactRows)
-	sort.SliceStable(ancestorRows, func(i, j int) bool {
-		leftDistance := anyToInt(ancestorRows[i]["retrieval_ancestor_distance"], 0)
-		rightDistance := anyToInt(ancestorRows[j]["retrieval_ancestor_distance"], 0)
-		if leftDistance != rightDistance {
-			return leftDistance < rightDistance
-		}
-		leftScore, rightScore := parseScore(ancestorRows[i]), parseScore(ancestorRows[j])
-		if leftScore != rightScore {
-			return leftScore > rightScore
-		}
-		leftIdentity := strings.ToLower(anyToString(ancestorRows[i]["project"]) + "\x00" + anyToString(ancestorRows[i]["file"]))
-		rightIdentity := strings.ToLower(anyToString(ancestorRows[j]["project"]) + "\x00" + anyToString(ancestorRows[j]["file"]))
-		return leftIdentity < rightIdentity
-	})
-
-	rows := append([]map[string]any(nil), exactRows...)
-	if minimumExactRows > 0 && len(ancestorPrefixes) > 0 {
-		qualifiedExact := 0
-		for _, row := range exactRows {
-			if parseScore(row) >= minimumExactScore {
-				qualifiedExact++
+			entry.storageTier = normalizeMemoryStorageTier(entry.storageTier)
+			if !includeCold && (entry.storageTier == "deep" || entry.storageTier == "retired") {
+				continue
 			}
-		}
-		if qualifiedExact < minimumExactRows {
-			selectedQualified := qualifiedExact
-			selectedDistance := 0
-			for _, row := range ancestorRows {
-				if parseScore(row) < minimumAncestorScore {
+			created, hasCreated := parseTimeBestEffort(entry.createdAt)
+			if !includeCold && entry.effectiveHorizon > 0 {
+				lastTouch := created
+				if parsed, ok := parseTimeBestEffort(entry.lastAccess); ok && (lastTouch.IsZero() || parsed.After(lastTouch)) {
+					lastTouch = parsed
+				}
+				if !entry.indexedLastTouch.IsZero() && (lastTouch.IsZero() || entry.indexedLastTouch.After(lastTouch)) {
+					lastTouch = entry.indexedLastTouch
+				}
+				if !lastTouch.IsZero() && lastTouch.Before(time.Now().UTC().Add(-time.Duration(entry.effectiveHorizon)*24*time.Hour)) {
 					continue
 				}
-				distance := anyToInt(row["retrieval_ancestor_distance"], 0)
-				if selectedDistance > 0 && distance != selectedDistance && selectedQualified >= minimumExactRows {
-					break
+			}
+			entry.summary = strings.TrimSpace(entry.summary)
+			if entry.summary == "" {
+				continue
+			}
+			score := lexical.score(entry.summary, bodyTokens)
+			if score <= 0 {
+				continue
+			}
+			stats.Matched++
+			hit := currentStateSearchHit{
+				topic: topic, entry: entry, score: score, created: created, hasCreated: hasCreated,
+				identity: strings.ToLower(entry.project + "\x00" + entry.file),
+			}
+			if topic.ancestorDistance > 0 {
+				stats.AncestorMatched++
+				if score < minimumAncestorScore {
+					continue
 				}
-				selectedDistance = distance
-				rows = append(rows, row)
-				stats.AncestorUsed = true
-				selectedQualified++
-				if distance > stats.AncestorDepth {
-					stats.AncestorDepth = distance
-					stats.AncestorPrefix = anyToString(row["retrieval_ancestor_prefix"])
+				ancestors = retainCurrentStateHit(ancestors, hit)
+			} else {
+				stats.ExactMatched++
+				if score >= minimumExactScore {
+					qualifiedExact++
 				}
-				if len(rows) >= limit {
-					break
-				}
+				exact = retainCurrentStateHit(exact, hit)
 			}
 		}
 	}
-	if len(rows) > limit {
-		rows = rows[:limit]
+
+	// Only materialize the maps the caller will keep. Finish the last
+	// qualifying ancestor level before stopping, subject to the row limit.
+	var rows []map[string]any
+	if len(exact) > 0 || (qualifiedExact < minimumExactRows && len(ancestors) > 0) {
+		rows = make([]map[string]any, 0, minInt(limit, len(exact)+len(ancestors)))
+	}
+	for _, hit := range exact {
+		rows = append(rows, hit.row())
+	}
+	if qualifiedExact < minimumExactRows {
+		qualified := qualifiedExact
+		for _, hit := range ancestors {
+			distance := hit.topic.ancestorDistance
+			if len(rows) >= limit || (stats.AncestorUsed && distance != stats.AncestorDepth && qualified >= minimumExactRows) {
+				break
+			}
+			rows = append(rows, hit.row())
+			qualified++
+			stats.AncestorUsed = true
+			stats.AncestorDepth = distance
+			stats.AncestorPrefix = hit.topic.ancestorPrefix
+		}
 	}
 	verifyFence, verifyErr := m.acquireMemoryEdgeLogFenceOptionalContext(ctx)
 	if verifyErr != nil {
@@ -503,24 +535,59 @@ func topicAncestorPrefixes(topicPath string, maxDepth int) []string {
 	return prefixes
 }
 
-func currentStateLexicalScore(query string, topicPath string, summary string) float64 {
+type currentStateLexicalQuery struct {
+	tokenize func(map[string]struct{}, string)
+	tokens   map[string]struct{}
+	phrase   string
+}
+
+func prepareCurrentStateQuery(query string) currentStateLexicalQuery {
 	if normalized, changed := deriveCoverageRescueQueryKeeping(query, 2, func(token string) bool {
 		return currentStateTimestampLiteral(token) != ""
 	}); changed {
 		query = normalized
 	}
-	normalizedTopic := strings.ReplaceAll(normalizeTopicPathLoose(topicPath), "/", " ")
-	body := strings.TrimSpace(normalizedTopic + " " + strings.TrimSpace(summary))
 	// Timestamp annotations must not perturb queries that do not ask for one.
-	tokenize := lexicalTokenSet
+	tokenize := addLexicalTokens
 	for _, field := range strings.Fields(query) {
 		if currentStateTimestampLiteral(field) != "" || calendarDayLiteral(field) != "" {
-			tokenize = currentStateLexicalTokens
+			tokenize = addCurrentStateTemporalTokens
 			break
 		}
 	}
-	queryTokens := tokenize(query)
-	bodyTokens := tokenize(body)
+	tokens := make(map[string]struct{})
+	tokenize(tokens, query)
+	return currentStateLexicalQuery{tokenize: tokenize, tokens: tokens, phrase: strings.ToLower(strings.TrimSpace(query))}
+}
+
+type currentStateTopicScorer struct {
+	query         currentStateLexicalQuery
+	topic         string
+	topicCoverage float64
+}
+
+func (q currentStateLexicalQuery) forTopic(topicPath string) currentStateTopicScorer {
+	topic := strings.ReplaceAll(normalizeTopicPathLoose(topicPath), "/", " ")
+	scorer := currentStateTopicScorer{query: q, topic: topic}
+	topicTokens := make(map[string]struct{})
+	q.tokenize(topicTokens, topic)
+	if len(topicTokens) > 0 {
+		hits := 0
+		for token := range topicTokens {
+			if _, found := q.tokens[token]; found {
+				hits++
+			}
+		}
+		scorer.topicCoverage = float64(hits) / float64(len(topicTokens))
+	}
+	return scorer
+}
+
+func (s currentStateTopicScorer) score(summary string, bodyTokens map[string]struct{}) float64 {
+	body := strings.TrimSpace(s.topic + " " + strings.TrimSpace(summary))
+	queryTokens := s.query.tokens
+	clear(bodyTokens)
+	s.query.tokenize(bodyTokens, body)
 	if len(queryTokens) == 0 || len(bodyTokens) == 0 {
 		return 0
 	}
@@ -539,25 +606,15 @@ func currentStateLexicalScore(query string, topicPath string, summary string) fl
 	if union > 0 {
 		jaccard = float64(matched) / float64(union)
 	}
-	topicCoverage := 0.0
-	topicTokens := tokenize(normalizedTopic)
-	if len(topicTokens) > 0 {
-		topicHits := 0
-		for token := range topicTokens {
-			if _, exists := queryTokens[token]; exists {
-				topicHits++
-			}
-		}
-		topicCoverage = float64(topicHits) / float64(len(topicTokens))
-	}
-	score := queryCoverage*0.72 + jaccard*0.20 + topicCoverage*0.08
-	if strings.Contains(strings.ToLower(body), strings.ToLower(strings.TrimSpace(query))) {
-		score = 1.0
-	}
-	if score > 1 {
+	score := queryCoverage*0.72 + jaccard*0.20 + s.topicCoverage*0.08
+	if strings.Contains(strings.ToLower(body), s.query.phrase) || score > 1 {
 		return 1
 	}
 	return score
+}
+
+func currentStateLexicalScore(query, topicPath, summary string) float64 {
+	return prepareCurrentStateQuery(query).forTopic(topicPath).score(summary, make(map[string]struct{}))
 }
 
 func currentStateTimestampLiteral(token string) string {
@@ -572,25 +629,18 @@ func currentStateTimestampLiteral(token string) string {
 	return parsed.UTC().Format(time.RFC3339Nano)
 }
 
-func currentStateLexicalTokens(text string) map[string]struct{} {
-	tokens := make(map[string]struct{})
-	fields := strings.Fields(text)
-	ordinary := make([]string, 0, len(fields))
-	// Replace the complete literal: retaining raw day/hour fragments lets a
-	// different instant with the same wall clock cancel a canonical match.
-	for _, field := range fields {
+func addCurrentStateTemporalTokens(tokens map[string]struct{}, text string) {
+	// Replace each complete literal. A mismatched instant must not match
+	// through fragments of its local date or wall clock.
+	for field := range strings.FieldsSeq(text) {
 		if literal := currentStateTimestampLiteral(field); literal != "" {
 			tokens["timestamp:"+literal] = struct{}{}
 		} else if day := calendarDayLiteral(field); day != "" {
 			tokens["day:"+day] = struct{}{}
 		} else {
-			ordinary = append(ordinary, field)
+			addLexicalTokens(tokens, field)
 		}
 	}
-	for token := range lexicalTokenSet(strings.Join(ordinary, " ")) {
-		tokens[token] = struct{}{}
-	}
-	return tokens
 }
 
 func currentStateSearchAsOfSupported(raw any) bool {

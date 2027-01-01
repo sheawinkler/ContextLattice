@@ -6367,20 +6367,19 @@ func classifySources(allSources []string, fastSet map[string]struct{}, slowSet m
 
 func lexicalTokenSet(text string) map[string]struct{} {
 	tokens := make(map[string]struct{})
-	lower := strings.ToLower(strings.TrimSpace(text))
-	if lower == "" {
-		return tokens
-	}
-	parts := strings.FieldsFunc(lower, func(r rune) bool {
-		return !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_')
-	})
-	for _, part := range parts {
-		if len(part) < 3 {
-			continue
-		}
-		tokens[part] = struct{}{}
-	}
+	addLexicalTokens(tokens, text)
 	return tokens
+}
+
+func addLexicalTokens(tokens map[string]struct{}, text string) {
+	lower := strings.ToLower(strings.TrimSpace(text))
+	for part := range strings.FieldsFuncSeq(lower, func(r rune) bool {
+		return !(unicode.IsLetter(r) || unicode.IsDigit(r) || r == '_')
+	}) {
+		if len(part) >= 3 {
+			tokens[part] = struct{}{}
+		}
+	}
 }
 
 func lexicalCoverageScore(query string, rows []map[string]any) float64 {
