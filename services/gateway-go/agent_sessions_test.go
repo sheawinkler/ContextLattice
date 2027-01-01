@@ -631,3 +631,60 @@ func TestAgentSessionCompactResumeUsesBoundedPacket(t *testing.T) {
 		t.Fatalf("resume packet token accounting mismatch count=%d budget=%#v", count.Tokens, packet["token_budget"])
 	}
 }
+
+// A decision check needs the effective caller identity. The active session's
+// event log and stored context can be much larger than the CLI read budget.
+func TestAgentSessionIdentityView(t *testing.T) {
+	s := correctionTestServer(t)
+	h := buildMux(s)
+	const base = "/v1/agents/sessions/" + correctionTestSession
+	get := func(path string, code int) (map[string]any, int) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		var response map[string]any
+		if rec.Code != code || json.Unmarshal(rec.Body.Bytes(), &response) != nil {
+			t.Fatalf("GET %s returned %d", path, rec.Code)
+		}
+		if strings.HasSuffix(path, "?view=identity") && !strings.Contains(rec.Header().Get("Cache-Control"), "no-store") {
+			t.Fatal("session ownership can change and must not be cached")
+		}
+		return response, rec.Body.Len()
+	}
+	get("/v1/agents/sessions/unknown-identity?view=identity", http.StatusNotFound)
+	store := s.agentSessions
+	store.mu.Lock()
+	row := store.sessions[correctionTestSession]
+	row["native_session_id"] = "host-fixture"
+	row["objective"] = "private task"
+	for i := 0; i < 128; i++ {
+		store.events[correctionTestSession] = append(store.events[correctionTestSession],
+			map[string]any{"type": "note", "content": strings.Repeat("private", 128)})
+	}
+	store.mu.Unlock()
+	full, size := get(base, http.StatusOK)
+	if size <= 64<<10 || full["events"] == nil || full["rollup"] == nil {
+		t.Fatal("large full session fixture was lost")
+	}
+	for _, status := range []string{"active", "paused", "expired", "completed"} {
+		store.mu.Lock()
+		row["status"] = status
+		store.mu.Unlock()
+		result, n := get(base+"?view=identity", http.StatusOK)
+		id := anyMap(result["session"])
+		if len(result) != 2 || result["ok"] != true || n > 512 || len(id) != 6 ||
+			id["id"] != correctionTestSession || id["project"] != correctionTestProject ||
+			id["agent_id"] != correctionTestAgent || id["native_session_id"] != "host-fixture" ||
+			id["status"] != status || id["stale"] != (status == "expired") {
+			t.Fatalf("incorrect identity for %s (%d bytes)", status, n)
+		}
+	}
+	store.mu.Lock()
+	row["status"] = "active"
+	row["agent_state"] = map[string]any{"expires_at": "2020-01-01T00:00:00Z"}
+	store.mu.Unlock()
+	expired, _ := get(base+"?view=identity", http.StatusOK)
+	if data := anyMap(expired["session"]); data["status"] != "expired" || data["stale"] != true {
+		t.Fatal("effective expiry ignored")
+	}
+}

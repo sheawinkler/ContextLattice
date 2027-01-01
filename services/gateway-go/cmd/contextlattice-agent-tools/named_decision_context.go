@@ -141,7 +141,7 @@ func (c *cli) readNamedDecision(pin *namedDecisionPin, session string, out map[s
 	sessionVerified := false
 	client.Transport = decisionReadTransport(func(req *http.Request) (*http.Response, error) {
 		bad := errors.New("named decision unavailable")
-		sessionRead := !sessionVerified && req.Method == http.MethodGet && req.URL.String() == c.baseURL+"/v1/agents/sessions/"+url.PathEscape(session)
+		sessionRead := !sessionVerified && req.Method == http.MethodGet && req.URL.String() == c.baseURL+"/v1/agents/sessions/"+url.PathEscape(session)+"?view=identity"
 		ownerRead := sessionVerified && owner == nil && req.Method == http.MethodPost && req.URL.String() == c.baseURL+"/memory/claims/query" && pin.exactOwnerQuery(req, session)
 		if !sessionRead && !ownerRead {
 			return nil, bad
