@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from _common import contextlattice_base_url, emit, now_iso, request_json
+from _repo_integration import INSTRUCTION_TARGETS, plan_integration, split_csv
 
 
 def shell_env_value(path: Path, key: str) -> str:
@@ -522,13 +523,13 @@ def context_boundary_check(timeout: float) -> dict[str, Any]:
     return {"ok": result.get("ok"), "command": result.get("command"), "payload": payload, "stderr": result.get("stderr")}
 
 
-def repo_integration_check(repo: str, agents: str, timeout: float) -> dict[str, Any]:
+def repo_integration_check(repo: str, agents: str, timeout: float, project: str | None = None) -> dict[str, Any]:
     if not repo:
         return {"ok": True, "skipped": True, "reason": "repo_integration_not_requested"}
     if not REPO_INTEGRATION_AUDIT.exists():
         return {"ok": False, "error": "repo integration audit script missing"}
     result = run_command(
-        [str(REPO_INTEGRATION_AUDIT), "--repo", repo, "--agents", agents],
+        [str(REPO_INTEGRATION_AUDIT), "--repo", repo, "--agents", agents] + (["--project", project] if project is not None else []),
         timeout + 10,
     )
     payload = as_dict(result.get("json"))
@@ -926,7 +927,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         pretty=False,
     )
     status = build_status(status_args)
-    repo_integration = repo_integration_check(args.repo, args.agents, args.timeout) if args.include_repo_integration or args.repo else {"ok": True, "skipped": True}
+    repo_integration = repo_integration_check(args.repo, args.agents, args.timeout, args.project) if args.include_repo_integration or args.repo else {"ok": True, "skipped": True}
+    if args.project is None:
+        checked = as_dict(repo_integration.get("payload")) if repo_integration.get("ok") else {}
+        args.project = checked.get("project") or "contextlattice"
     proof, proof_result = run_adoption_proof(args)
     traces, trace_findings = run_trace_summaries(args, proof)
     status_summary = summarize_status_for_doctor(status)
@@ -1125,19 +1129,6 @@ def cmd_import(args: argparse.Namespace) -> int:
     return 0
 
 
-INSTRUCTION_TARGETS = {
-    "codex": ("AGENTS.md", "Codex"),
-    "claude-code": ("CLAUDE.md", "Claude Code"),
-    "opencode": ("AGENTS.md", "OpenCode"),
-    "hermes-agent": ("HERMES.md", "Hermes Agent"),
-    "hermes-ultra": ("HERMES.md", "Hermes Ultra"),
-    "omp": ("AGENTS.md", "OMP"),
-    "mercury-agent": ("MERCURY.md", "Mercury Agent"),
-    "pi": ("PI.md", "Pi"),
-    "droid": ("DROID.md", "Droid"),
-}
-
-
 def render_instruction_block(agents: list[str], project: str) -> str:
     profiles = load_profiles()
     lines = [
@@ -1167,7 +1158,7 @@ def render_instruction_block(agents: list[str], project: str) -> str:
     lines.extend(
         [
             "",
-            "Before planning or coding, run a scoped bootstrap/context pack when CLI tools are available:",
+            "Before planning or coding, run a scoped bootstrap/context pack when CLI tools are available. Replace <profile> with your profile from the list above.",
             "",
             "```bash",
             f"contextlattice_agent_adapter bootstrap --agent <profile> --project {quoted_project} --pretty",
@@ -1184,68 +1175,46 @@ def render_instruction_block(agents: list[str], project: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def upsert_managed_block(path: Path, block: str, dry_run: bool) -> bool:
-    begin = "<!-- >>> contextlattice-agent-integration >>>"
-    end = "<!-- <<< contextlattice-agent-integration <<< -->"
-    current = path.read_text(encoding="utf-8", errors="replace") if path.exists() else ""
-    replacement = ""
-    start = current.find(begin)
-    if start >= 0:
-        stop_rel = current[start:].find(end)
-        if stop_rel >= 0:
-            stop = start + stop_rel + len(end)
-            replacement = current[:start].rstrip() + "\n\n" + block.rstrip() + "\n" + current[stop:].lstrip("\n")
-    if not replacement:
-        replacement = block if not current.strip() else current.rstrip() + "\n\n" + block
-    if replacement == current:
-        return False
-    if not dry_run:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(replacement, encoding="utf-8")
-    return True
-
-
 def cmd_integrate(args: argparse.Namespace) -> int:
+    if not args.repo.strip():
+        emit({"ok": False, "error": "--repo needs a value"}, args.pretty)
+        return 1
     repo = Path(args.repo).expanduser().resolve()
-    agents = selected_profiles(args.agents)
+    agents = list(dict.fromkeys(split_csv(args.agents)))
+    files, report = plan_integration(repo, agents, args.project, args.check)
     if args.check:
-        result = run_command(
-            [str(REPO_INTEGRATION_AUDIT), "--repo", str(repo), "--agents", ",".join(agents)],
-            args.timeout + 10,
-        )
-        payload = as_dict(result.get("json")) or {"ok": False, "error": result.get("stderr") or result.get("stdout")}
-        payload["command"] = result.get("command")
-        emit(payload, args.pretty)
-        return 0 if payload.get("ok") else 1
-    by_file: dict[str, list[str]] = {}
-    findings: list[dict[str, Any]] = []
-    for agent in agents:
-        target = INSTRUCTION_TARGETS.get(agent)
-        if not target:
-            findings.append({"reason": "unsupported_agent_instruction_target", "agent": agent})
-            continue
-        by_file.setdefault(target[0], []).append(agent)
-    writes: list[dict[str, Any]] = []
-    for file_name, file_agents in sorted(by_file.items()):
-        path = repo / file_name
-        try:
-            changed = upsert_managed_block(path, render_instruction_block(file_agents, args.project), args.dry_run)
-        except Exception as exc:
-            findings.append({"reason": "write_failed", "path": str(path), "detail": str(exc)[:400]})
-            continue
-        writes.append({"path": str(path), "agents": file_agents, "changed": changed, "dry_run": args.dry_run})
+        emit(report, args.pretty)
+        return 0 if report["ok"] else 1
+    project = report["project"]
+    findings = report["findings"]
+    writes = []
+    if not findings:
+        for item in files:
+            try:
+                updated = item.updated(render_instruction_block(item.agents, project))
+                changed = updated != item.text
+                if changed and not args.dry_run:
+                    item.write(updated)
+                writes.append({"path": str(item.path), "agents": item.agents,
+                               "changed": changed, "dry_run": args.dry_run})
+            except (OSError, ValueError) as exc:
+                findings.append({"reason": "write_failed", "path": str(item.path), "detail": str(exc)[:400]})
+                break
     payload = {
         "ok": not findings,
         "schema_id": "contextlattice_agent_repo_integration.v1",
         "repo": str(repo),
+        "project": project,
         "agents": agents,
         "writes": writes,
         "findings": findings,
-        "next_steps": [
-            "contextlattice_adopt status --pretty",
-            f"contextlattice_doctor --agents {','.join(agents)} --skip-provider-smoke --pretty",
-        ],
     }
+    if not findings:
+        payload["next_steps"] = [
+            "contextlattice_adopt status --pretty",
+            f"contextlattice_doctor --repo {shlex.quote(str(repo))} --agents {','.join(agents)} "
+            f"--project {shlex.quote(project)} --skip-provider-smoke --pretty",
+        ]
     emit(payload, args.pretty)
     return 0 if payload["ok"] else 1
 
@@ -1408,7 +1377,7 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = sub.add_parser("doctor", help="Run local readiness, adoption proof, and trace visibility in one bounded report.")
     add_common(doctor)
     doctor.add_argument("--agents", default="codex")
-    doctor.add_argument("--project", default="contextlattice")
+    doctor.add_argument("--project")
     doctor.add_argument("--base-url", default=os.getenv("CONTEXTLATTICE_ORCHESTRATOR_URL", "http://127.0.0.1:8075"))
     doctor.add_argument("--proof-timeout", type=float, default=180)
     doctor.add_argument("--phase-timeout", type=float, default=35)
@@ -1443,10 +1412,10 @@ def build_parser() -> argparse.ArgumentParser:
     import_cmd.add_argument("--pretty", action="store_true")
     import_cmd.set_defaults(func=cmd_import)
 
-    integrate = sub.add_parser("integrate", help="Write repo-local managed instruction blocks for selected agents.")
+    integrate = sub.add_parser("integrate", allow_abbrev=False, help="Write repo-local managed instruction blocks for selected agents.")
     integrate.add_argument("--repo", default=".")
     integrate.add_argument("--agents", default="codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid")
-    integrate.add_argument("--project", default="contextlattice")
+    integrate.add_argument("--project", help="Name a single project. Existing blocks retain their current scope.")
     integrate.add_argument("--timeout", type=float, default=10)
     integrate.add_argument("--check", action="store_true", help="Verify existing managed instruction blocks instead of writing them.")
     integrate.add_argument("--dry-run", action="store_true")
