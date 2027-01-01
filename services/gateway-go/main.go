@@ -25,6 +25,7 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -4320,17 +4321,26 @@ func truncateMergedRows(rows []map[string]any, limit int) []map[string]any {
 }
 
 func clipText(value string, maxChars int) string {
-	trimmed := strings.TrimSpace(value)
 	if maxChars <= 0 {
 		return ""
+	}
+	trimmed := strings.TrimSpace(value)
+	if !utf8.ValidString(trimmed) {
+		trimmed = strings.ToValidUTF8(trimmed, "\uFFFD")
 	}
 	if len(trimmed) <= maxChars {
 		return trimmed
 	}
-	if maxChars <= 3 {
-		return trimmed[:maxChars]
+	// Preserve the existing byte budget, including the ellipsis. Splitting a
+	// rune would produce JSON that changes representation after a restart.
+	end, suffix := maxChars, ""
+	if end > 3 {
+		end, suffix = end-3, "..."
 	}
-	return trimmed[:maxChars-3] + "..."
+	for end > 0 && !utf8.RuneStart(trimmed[end]) {
+		end--
+	}
+	return trimmed[:end] + suffix
 }
 
 func buildGrounding(rows []map[string]any) map[string]any {
