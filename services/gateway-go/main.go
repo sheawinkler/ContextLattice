@@ -4516,6 +4516,9 @@ func inferTopicPathFromQuery(query string) string {
 }
 
 func shouldDropCoverageToken(token string) bool {
+	if calendarDayLiteral(token) != "" {
+		return false
+	}
 	normalized := strings.TrimSpace(strings.ToLower(token))
 	if normalized == "" {
 		return true
@@ -7503,6 +7506,7 @@ func (s *server) executeRetrieval(
 		}
 	}
 	allMerged := mergeRowsAll(sourceRows)
+	retainCalendarEvidence(allMerged, limit, query, strings.TrimSpace(anyToString(requestPayload["project"])))
 	merged = truncateMergedRows(allMerged, limit)
 	returnedSources := make([]string, 0, len(sourceRows))
 	for source, rows := range sourceRows {

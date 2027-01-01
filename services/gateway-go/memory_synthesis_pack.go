@@ -209,13 +209,15 @@ func (s *server) buildSynthesisPackResponseWithOptions(
 	return response, status, nil
 }
 
+const synthesisPackEvidenceLimit = 12
+
 func (s *server) buildSynthesisPack(ctx context.Context, contextResponse map[string]any, requestPayload map[string]any, surface string) map[string]any {
 	contextPack := anyMap(contextResponse["context_pack"])
 	project := strings.TrimSpace(firstNonEmptyStrings(anyToString(contextResponse["project"]), anyToString(contextPack["project"]), anyToString(requestPayload["project"])))
 	topicPath := strings.Trim(strings.TrimSpace(firstNonEmptyStrings(anyToString(contextResponse["topic_path"]), anyToString(contextPack["topic_path"]), anyToString(requestPayload["topic_path"]))), "/")
 	query := strings.TrimSpace(firstNonEmptyStrings(anyToString(contextResponse["query"]), anyToString(contextPack["query"]), anyToString(requestPayload["query"])))
 	rankedEvidence := contextPackAnyList(contextPack["ranked_evidence"])
-	highSignal := synthesisPackEvidenceCards(rankedEvidence, 12)
+	highSignal := synthesisPackEvidenceCards(rankedEvidence, synthesisPackEvidenceLimit)
 	topicGravity := s.synthesisPackTopicGravity(ctx, project, topicPath, query, rankedEvidence, requestPayload)
 	crossProject := synthesisPackCrossProjectBridges(project, rankedEvidence, contextPackAnyList(contextPack["graph_neighbors"]))
 	mustNotForget := synthesisPackMustNotForget(contextPack, rankedEvidence)
@@ -264,9 +266,9 @@ func synthesisPackEvidenceCards(items []any, limit int) []any {
 			break
 		}
 		item := anyMap(raw)
-		text := clipText(strings.TrimSpace(anyToString(item["text"])), 360)
+		text := clipText(strings.TrimSpace(anyToString(item["text"])), agentPacketEvidenceTextBytes)
 		if text == "" {
-			text = clipText(strings.TrimSpace(anyToString(item["summary"])), 360)
+			text = clipText(strings.TrimSpace(anyToString(item["summary"])), agentPacketEvidenceTextBytes)
 		}
 		if text == "" {
 			continue

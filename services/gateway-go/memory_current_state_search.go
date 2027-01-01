@@ -514,7 +514,7 @@ func currentStateLexicalScore(query string, topicPath string, summary string) fl
 	// Timestamp annotations must not perturb queries that do not ask for one.
 	tokenize := lexicalTokenSet
 	for _, field := range strings.Fields(query) {
-		if currentStateTimestampLiteral(field) != "" {
+		if currentStateTimestampLiteral(field) != "" || calendarDayLiteral(field) != "" {
 			tokenize = currentStateLexicalTokens
 			break
 		}
@@ -581,6 +581,8 @@ func currentStateLexicalTokens(text string) map[string]struct{} {
 	for _, field := range fields {
 		if literal := currentStateTimestampLiteral(field); literal != "" {
 			tokens["timestamp:"+literal] = struct{}{}
+		} else if day := calendarDayLiteral(field); day != "" {
+			tokens["day:"+day] = struct{}{}
 		} else {
 			ordinary = append(ordinary, field)
 		}

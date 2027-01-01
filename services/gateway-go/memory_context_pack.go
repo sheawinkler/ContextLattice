@@ -1446,7 +1446,7 @@ func contextPackRankedEvidenceWithLearningAt(
 		evaluatedAt = recallResponseNowUTC()
 	}
 	out := []contextPackEvidenceItem{}
-	queryTerms := synthesisPackQueryTokens(query)
+	queryTerms := contextPackRankingTerms(query)
 	impactSignals := func(kind string, text string, source map[string]any) []any {
 		signals := []any{kind + "_priority"}
 		lower := strings.ToLower(text)
@@ -1630,10 +1630,11 @@ func contextPackRankedEvidenceWithLearningAt(
 	trust := retrievalReceiptMergeInputBoundary(applyMemoryTrustPolicy(out), contextPack["retrieval_input_boundary"])
 	nativeEligible := trust.Eligible
 	eligible, learned := applyContextPackLearnedRanking(trust.Eligible, learned)
-	selected, omitted, usedTokens, compressionLevel := allocateContextPackEvidence(eligible, tokenBudget)
+	lookup := lookupForDay(query, anyToString(contextPack["project"]))
+	selected, omitted, usedTokens, compressionLevel := lookup.allocate(eligible, tokenBudget)
 	nativeSelected, nativeOmitted, nativeUsedTokens, nativeCompressionLevel := selected, omitted, usedTokens, compressionLevel
 	if learned.Performed {
-		nativeSelected, nativeOmitted, nativeUsedTokens, nativeCompressionLevel = allocateContextPackEvidence(nativeEligible, tokenBudget)
+		nativeSelected, nativeOmitted, nativeUsedTokens, nativeCompressionLevel = lookup.allocate(nativeEligible, tokenBudget)
 		fallbackReason := ""
 		lossGuard := retrievalPromotionLossGuard(
 			retrievalPromotionContextItemsProjection(nativeEligible),
@@ -2953,7 +2954,7 @@ func contextPackEvidenceSegmentsForQuery(query string, text string, limit int) [
 	text = clipText(text, maxInputBytes)
 	candidates := make([]contextPackEvidenceSegmentCandidate, 0, 64)
 	seen := map[string]struct{}{}
-	queryTerms := synthesisPackQueryTokens(query)
+	queryTerms := contextPackRankingTerms(query)
 	add := func(candidate string, heading bool) {
 		candidate = strings.TrimSpace(candidate)
 		candidate = strings.TrimSpace(strings.TrimLeft(candidate, "#-*•> \t"))

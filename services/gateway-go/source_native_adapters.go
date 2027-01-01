@@ -824,6 +824,7 @@ func (s *server) queryQdrantSource(
 		return parseScore(rows[i]) > parseScore(rows[j])
 	})
 	if len(rows) > limit {
+		retainCalendarEvidence(rows, limit, query, projectFilter)
 		rows = rows[:limit]
 	}
 	observation.succeeded = true
@@ -1537,6 +1538,7 @@ func (s *server) queryPostgresPgvectorSource(
 		return parseScore(rows[i]) > parseScore(rows[j])
 	})
 	if len(rows) > limit {
+		retainCalendarEvidence(rows, limit, query, projectFilter)
 		rows = rows[:limit]
 	}
 	return rows, warnings, nil
