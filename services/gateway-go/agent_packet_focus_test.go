@@ -158,3 +158,53 @@ func TestAgentPacketReviewRechecksLimitedEvidenceAfterTrimming(t *testing.T) {
 	refreshAgentPacketDecision(packet, 420)
 	assertPacketDecision(t, packet, "verify")
 }
+
+func TestAgentPacketReviewDropsBoilerplateBeforeTheLastSource(t *testing.T) {
+	const q = "archive approval"
+	claim := focusClaim("current", q, "decision", true)
+	req := map[string]any{"hard_limit_tokens": 1536, "target_context_pack_tokens": 1000}
+	resp := packetProofFixture([]any{claim})
+	resp["query"] = q
+	impact := anyMap(resp["token_impact"])
+	impact["sample_id"] = "counted"
+	impact["moat_claim"] = strings.Repeat("descriptive ", 250)
+	impact["basis"] = []any{strings.Repeat("estimator ", 250)}
+	p := buildAgentPacket(resp, req, "synthesis_pack_v2")
+	final := finalizeAgentPacketForRequestAt(p, req, time.Unix(1798819200, 0).UTC())
+	if ids := focusIDs(final); len(ids) != 1 || ids[0] != "current" {
+		t.Fatal("optional descriptions displaced the last citation")
+	}
+	result := anyMap(final["token_impact"])
+	if result["moat_claim"] != nil || result["basis"] != nil || result["sample_id"] != "counted" ||
+		anyToInt(result["baseline_tokens_estimate"], 0) != 2048 || anyToInt(result["transport_tokens_exact"], 0) != anyToInt(anyMap(final["token_budget"])["actual_tokens"], -1) {
+		t.Fatalf("claim=%v basis=%v sample=%v baseline=%v count=%v tokens=%v", result["moat_claim"] != nil, result["basis"] != nil, result["sample_id"], result["baseline_tokens_estimate"], result["transport_tokens_exact"], anyMap(final["token_budget"])["actual_tokens"])
+	}
+	if impact["basis"] == nil || impact["moat_claim"] == nil {
+		t.Fatal("modified the upstream measurement")
+	}
+	if err := validateAgentPacketTransportAccounting(final); err != "" {
+		t.Fatal(err)
+	}
+}
+
+func TestAgentPacketReviewPreservesThreeIndependentRolesUnderPressure(t *testing.T) {
+	const q = "runtime v5.2.0 signing status"
+	warning := focusClaim("opposed", "runtime v5.2.1 signing status is pending", "alert", false)
+	warning["opposition"] = []any{map[string]any{"ref_id": "rival", "status": "current"}}
+	gap := focusClaim("missing", "runtime v5.2.1 signing status is pending", "older", true)
+	receipt := focusClaim("found", q+" is pending", "decision", false)
+	for _, claim := range []map[string]any{warning, gap, receipt} {
+		anyMap(contextPackAnyList(claim["support"])[0])["excerpt"] = strings.Repeat("a long context ", 8)
+	}
+	p := focusPacket([]any{gap, warning, receipt}, q, "act")
+	// Make room for short proof but not all three complete excerpts.
+	hard := contextPackCountAnyTokens(attachAgentPacketFormatContract(p)).Tokens - 40
+	p = shrinkAgentPacketToHardLimit(p, hard)
+	if got := focusIDs(p); !reflect.DeepEqual(got, []string{"opposed", "found", "missing"}) {
+		t.Fatal(got)
+	}
+	if contextPackCountAnyTokens(attachAgentPacketFormatContract(p)).Tokens > hard {
+		t.Fatal("over budget")
+	}
+	assertPacketDecision(t, p, "verify")
+}

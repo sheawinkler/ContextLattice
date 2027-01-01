@@ -42,7 +42,9 @@ allow matching against full proof obtained with the same CLI command plus `--ful
 The handle verifies a full reference; it is not a new database lookup API.
 
 Final serialized packets retain exact accounting and the requested hard ceiling.
-Under pressure, text/reference detail shrinks before decisive proof identity/status.
+Under pressure, proof packets can omit the descriptive `moat_claim` and
+`basis` text in `token_impact`. The numeric measurements and sample ID remain.
+Excerpt detail shrinks before decisive proof identity and status.
 If proof cannot fit, the packet explicitly omits it and abstains rather than
 silently permitting unsupported action. No retrieval call, model inference or
 capability activation is added by this projection.
