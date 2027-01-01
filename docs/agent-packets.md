@@ -23,9 +23,10 @@ context. Historical/non-influential references remain labeled; they do not becom
 current authority through compaction.
 
 A contested claim, current opposition or a selection made entirely of limited
-claims requires a source check before action. Packets marked `verify` or
-`abstain` keep current disputes first. When there is room, the review shows
-a close match for the question and a claim with missing
+claims requires a source check before action in both formats. If only a later
+record contains every requested term, the compact packet calls for review.
+Packets marked `verify` or `abstain` keep current disputes first. When there is
+room, the review shows a close match for the question and a claim with missing
 proof. A statement that names all requested identifiers ranks ahead of one
 that names only some of them. For equal matches the packet favors a different
 primary citation before repeating a source. Two citations can still describe

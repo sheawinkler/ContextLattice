@@ -245,25 +245,27 @@ func constrainAgentPacketProof(gate map[string]any, evidence []any) {
 	if gate["decision"] != "act" || len(evidence) == 0 {
 		return
 	}
-	supported := false
-	for _, raw := range evidence {
-		proof := anyMap(anyMap(raw)["proof"])
-		if len(proof) == 0 {
-			return // Legacy surface.
-		}
-		switch agentPacketProofPriority(proof) {
-		case 0:
-			gate["decision"] = "verify"
-			gate["reasons"] = []any{"Check the contested claim or its current opposing reference before acting."}
-			return
-		case 2:
-			supported = supported || proof["status"] == "supported"
-		}
-	}
-	if !supported {
+	if reason := proofReviewReason(evidence, true); reason != "" {
 		gate["decision"] = "verify"
-		gate["reasons"] = []any{"Every visible claim has limits. Check the missing proof before acting."}
+		gate["reasons"] = []any{reason}
 	}
+}
+
+// A crowded original selection can meet the aggregate threshold while
+// omitting the only statement that names every requested term. Flag this
+// for review, preserving action order when a complete match is already in view.
+func agentPacketExactMatchOutside(ranked []any, visible int, query string) bool {
+	if len(ranked) <= visible {
+		return false
+	}
+	terms := packetObjectiveTerms(query)
+	for i, raw := range ranked {
+		text := clipText(anyToString(anyMap(raw)["text"]), agentPacketEvidenceTextBytes)
+		if matchPacketTerms(terms, text).score == 1 {
+			return i >= visible
+		}
+	}
+	return false
 }
 
 // agentPacketReviewOrder selects from already projected proof. Keep every

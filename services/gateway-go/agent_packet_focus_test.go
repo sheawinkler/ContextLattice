@@ -208,3 +208,40 @@ func TestAgentPacketReviewPreservesThreeIndependentRolesUnderPressure(t *testing
 	}
 	assertPacketDecision(t, p, "verify")
 }
+
+func TestAgentPacketReviewRequiresALateExactMatchBeforeAction(t *testing.T) {
+	const q = "billing transfer receipts"
+	var claims []any
+	for i := range 10 {
+		claims = append(claims, focusClaim(fmt.Sprint(i), "billing transfer deadline", "instructions", false))
+	}
+	claims = append(claims, focusClaim("target", q+" are incomplete", "ledger", false))
+	packet := focusPacket(claims, q, "act")
+	if focusIDs(packet)[0] != "target" {
+		t.Fatal("missed the only direct match")
+	}
+	assertPacketDecision(t, packet, "verify")
+	assertPacketDecision(t, focusPacket(claims[len(claims)-1:], q, "act"), "act")
+}
+
+func TestAgentPacketReviewFullSynthesisHonorsLimitationsAndRefusal(t *testing.T) {
+	full := focusClaim("complete", "archive transfer", "ledger", false)
+	gap := focusClaim("limited", "archive transfer", "notes", true)
+	conflict := packetProofClaim("contradictory", true)
+	for _, tc := range []struct {
+		claims []any
+		refuse bool
+		want   string
+	}{
+		{[]any{full}, false, "act"},
+		{[]any{gap, full}, false, "act"},
+		{[]any{gap, gap}, false, "verify"},
+		{[]any{full, conflict}, false, "verify"},
+		{[]any{full}, true, "abstain"},
+	} {
+		gate := proofSynthesisDecisionGate(map[string]any{"decision": "act", "refusal": tc.refuse}, tc.claims, nil, map[string]any{"claim_support_rate": 1})
+		if gate["decision"] != tc.want || gate["refusal"] != tc.refuse {
+			t.Fatalf("want %s got %v", tc.want, gate)
+		}
+	}
+}

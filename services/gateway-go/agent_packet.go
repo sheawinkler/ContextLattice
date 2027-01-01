@@ -96,6 +96,10 @@ func buildAgentPacket(response map[string]any, request map[string]any, surface s
 	// original decision as a ceiling even when the new subset is grounded.
 	if proofMode {
 		constrainAgentPacketProof(decisionGate, evidence)
+		if decisionGate["decision"] == "act" && !shortened && agentPacketExactMatchOutside(ranked, len(evidence), query) {
+			decisionGate["decision"] = "verify"
+			decisionGate["reasons"] = []any{"Only a later claim matches the full question. Verify it against the other sources."}
+		}
 		if decisionGate["decision"] != "act" && !shortened {
 			if focus := agentPacketReviewOrder(ranked, query); focus != nil {
 				evidence, alignment = compactAgentPacketEvidenceMode(focus, query, 8, true)
