@@ -54,6 +54,7 @@ func newTestServer(t *testing.T, backendURL string) *server {
 	s := newServer()
 	t.Cleanup(func() {
 		if s != nil {
+			drainTestVectorWrites(t, s)
 			_ = s.closeTaskDeliveryRuntime()
 		}
 		if s != nil && s.retrievalPromotionCanary != nil {
@@ -604,6 +605,7 @@ func TestDreamModePersistSyncsQdrantFanout(t *testing.T) {
 	defer llmServer.Close()
 
 	s := newServer()
+	t.Cleanup(func() { drainTestVectorWrites(t, s) })
 	gateway := httptest.NewServer(buildMux(s))
 	defer gateway.Close()
 
@@ -7550,7 +7552,7 @@ func TestGatewayStartupHandlerServesLivenessAndFailsClosedUntilActivation(t *tes
 
 	handler.activate(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "phase": "active"})
-	}))
+	}), nil)
 	activeResponse, err := http.Get(gateway.URL + "/status")
 	if err != nil {
 		t.Fatalf("active handler request failed: %v", err)
