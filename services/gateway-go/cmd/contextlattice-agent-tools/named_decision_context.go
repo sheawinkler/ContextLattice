@@ -104,6 +104,12 @@ func (c *cli) emitNamedDecision(base map[string]any, pin *namedDecisionPin, sess
 
 func namedDecisionReady(c map[string]any) bool {
 	switch c["status"] {
+	case "succeeded":
+		// The native gateway reports a completed search this way even
+		// when it found nothing. Require a usable result independently.
+		if c["result_state"] != "ready" {
+			return false
+		}
 	case "complete", "completed", "none", "ready":
 	default:
 		return false

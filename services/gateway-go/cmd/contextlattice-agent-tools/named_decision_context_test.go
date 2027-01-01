@@ -86,7 +86,10 @@ func TestNamedDecisionFreshReadsAndBaseline(t *testing.T) {
 			if in["topic_path"] != "release/review" {
 				t.Error("host topic not scoped on synthesis request")
 			}
-			_ = json.NewEncoder(w).Encode(testAgentPacketResponse("s-fresh", "", map[string]any{"topic_path": "release/review"}))
+			_ = json.NewEncoder(w).Encode(testAgentPacketResponse("s-fresh", "", map[string]any{
+				"topic_path":   "release/review",
+				"continuation": map[string]any{"status": "succeeded", "result_state": "ready", "token": "", "pending_sources": []any{}},
+			}))
 		case "/v1/agents/sessions/s-fresh/context-package":
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "project": "alpha", "session_id": "s-fresh"})
 		case "/memory/claims/query":
@@ -355,4 +358,28 @@ func namedSession(t *testing.T, w http.ResponseWriter, r *http.Request, kind str
 		row["native_session_id"] = "other"
 	}
 	_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "session": row})
+}
+
+func TestNamedDecisionGatewayTerminalResult(t *testing.T) {
+	for _, tc := range []struct {
+		status, result, token string
+		pending               []any
+		ready                 bool
+	}{
+		{"succeeded", "ready", "", []any{}, true},
+		{"succeeded", "empty", "", []any{}, false},
+		{"succeeded", "partial", "", []any{}, false},
+		{"succeeded", "ready", "continue", []any{}, false},
+		{"succeeded", "ready", "", []any{"queue"}, false},
+		{"succeeded", "", "", []any{}, false},
+		{"failed", "ready", "", []any{}, false},
+		{"running", "ready", "", []any{}, false},
+		{"complete", "ready", "", []any{}, true},
+		{"none", "", "", []any{}, true},
+	} {
+		c := map[string]any{"status": tc.status, "result_state": tc.result, "pending_sources": tc.pending, "token": tc.token}
+		if namedDecisionReady(c) != tc.ready {
+			t.Errorf("wrong decision readiness for %+v, want %t", c, tc.ready)
+		}
+	}
 }
