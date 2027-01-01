@@ -300,7 +300,8 @@
   function updatePreview(current) {
     const allowed = canPreview(current);
     byId("preview").disabled = !allowed;
-    byId("team-next").hidden = !allowed || !current.selection || current.sample;
+    const pilot = byId("team-next");
+    if (pilot) pilot.hidden = !allowed || !current.selection || current.sample;
     byId("export-note").textContent = allowed ? "Check the current excerpts before saving or copying." :
       !current.canShare ? exportError : "Check the original file again or clear the check before exporting.";
   }
