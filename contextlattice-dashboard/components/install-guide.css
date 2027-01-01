@@ -1,0 +1,251 @@
+.install-guide {
+  width: 100%;
+  max-width: 68rem;
+  margin-inline: auto;
+  font: 0.97rem/1.5 var(--cl-mono);
+  color: var(--cl-paper);
+  overflow-wrap: anywhere;
+}
+
+.install-guide, .install-stack, .install-head, .install-asset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.9rem;
+  align-content: start;
+}
+
+.install-guide, .install-guide *, .install-guide *::before, .install-guide *::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+.install-guide :is(h1,h2,h3,p), .install-guide .cl-panel {
+  margin: 0;
+}
+
+.install-guide :is(h1,h2) {
+  color: var(--cl-paper);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
+
+.install-head :is(h1,h2), .install-guide > h1 {
+  font-size: clamp(1.85rem, 4vw, 3rem);
+}
+
+.install-head {
+  border-left: 0.3rem solid var(--cl-accent);
+  padding: 0.35rem 0 0.35rem 1.1rem;
+  gap: 0.55rem;
+}
+
+.install-head p:not(.cl-kicker) {
+  max-width: 70ch;
+}
+
+.install-guide .cl-kicker {
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  white-space: normal;
+  line-height: 1.5;
+}
+
+.install-guide h2 {
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+}
+
+.install-guide h3 {
+  font-size: 1.15rem;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+
+.install-guide .cl-panel {
+  padding: clamp(0.85rem, 2.7vw, 1.6rem);
+}
+
+.install-guide :is(summary, button, a, input, select) {
+  min-height: 44px;
+  max-width: 100%;
+  scroll-margin-top: 8rem;
+}
+
+.install-guide :focus-visible, .install-step code:focus {
+  outline: 3px solid var(--cl-amber);
+  outline-offset: 3px;
+}
+
+.install-guide .cl-button {
+  cursor: pointer;
+  font-size: 0.85rem;
+  letter-spacing: 0.03em;
+  padding: 0.65rem 0.85rem;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.32;
+}
+
+.install-guide .cl-button:hover:not(:disabled) {
+  color: var(--cl-bg);
+}
+
+.install-guide .cl-button:disabled {
+  cursor: not-allowed;
+}
+
+.install-guide .install-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+  color: var(--cl-paper);
+  justify-self: start;
+}
+
+.install-guide summary {
+  cursor: pointer;
+  color: var(--cl-accent);
+  padding-block: 0.6rem;
+  line-height: 1.5;
+  font-weight: bold;
+}
+
+.install-guide summary:hover, .install-guide .install-link:hover {
+  color: var(--cl-amber);
+}
+
+.install-guide summary + * {
+  margin-top: 0.6rem;
+}
+
+.install-guide :is(select,input) {
+  width: min(100%, 27rem);
+  background: var(--cl-bg);
+  border: 1px solid currentColor;
+  color: var(--cl-paper);
+  font: inherit;
+  padding: 0.55rem;
+}
+
+.install-actions, .install-os {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  align-items: center;
+}
+
+.install-actions {
+  row-gap: 0.55rem;
+}
+
+.install-guide .install-note, .install-file {
+  font-size: 0.88rem;
+  color: var(--cl-paper);
+}
+
+.install-os {
+  justify-content: space-between;
+}
+
+.install-os span, .install-guide .install-result {
+  color: var(--cl-accent);
+  font-size: 0.86rem;
+}
+
+.install-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: 0.8rem;
+}
+
+.install-asset, .install-step {
+  background: var(--cl-bg);
+  border: 1px solid var(--cl-line);
+  padding: 0.95rem;
+}
+
+.install-asset {
+  gap: 0.7rem;
+  border-top: 3px solid var(--cl-accent);
+}
+
+.install-file {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+}
+
+.install-step {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  align-items: center;
+}
+
+.install-step > div {
+  flex: 1 1 18rem;
+}
+
+.install-guide .install-step code {
+  display: block;
+  user-select: all;
+  color: var(--cl-paper);
+  font: 0.91rem/1.5 var(--cl-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-top: 0.25rem;
+}
+
+.install-result:not(:empty) {
+  display: block;
+  padding-top: 0.5rem;
+}
+
+.install-guide .install-warning {
+  color: var(--cl-amber);
+}
+
+.install-extra, .install-guide .bill-page {
+  width: 100%;
+  border-top: 1px solid var(--cl-line);
+  padding-top: 0.5rem;
+}
+
+.install-guide .bill-page .cl-panel {
+  padding: 0;
+  border: none;
+  box-shadow: none;
+}
+
+.install-guide .bill-page textarea {
+  width: 100%;
+}
+
+.install-local .install-head {
+  margin-top: 1rem;
+}
+
+.install-local .cl-panel {
+  padding-inline: 0;
+  border: none;
+  border-top: 1px solid var(--cl-line);
+  box-shadow: none;
+}
+
+@media (max-width: 36rem) {
+  .install-guide .cl-button {
+    width: 100%;
+  }
+
+  .install-guide .cl-panel {
+    padding: 0.85rem;
+  }
+
+  .install-local .cl-panel {
+    padding-inline: 0;
+  }
+
+  .install-guide, .install-guide .install-stack {
+    gap: 0.75rem;
+  }
+}
