@@ -172,11 +172,19 @@ async function audit() {
             updatesItemlessCardCount: updateCards
               .filter((card) => card.querySelectorAll("li").length === 0)
               .length,
+            pricingOverflowingTitles: [...document.querySelectorAll(".plan-title")]
+              .filter((title) => title.scrollWidth > title.clientWidth).length,
             pricingMaxTitleLines: Math.max(
               0,
               ...[...document.querySelectorAll(".plan-title")].map((title) => {
-                const lineHeight = Number.parseFloat(getComputedStyle(title).lineHeight);
-                return lineHeight > 0 ? Math.ceil(title.getBoundingClientRect().height / lineHeight) : 0;
+                // A fractional CSS line height and its rounded layout box can
+                // disagree even for one line. Count the rendered text rows.
+                const range = document.createRange();
+                range.selectNodeContents(title);
+                const rows = [...range.getClientRects()]
+                  .filter((rect) => rect.width > 0 && rect.height > 0)
+                  .map((rect) => Math.round(rect.top));
+                return new Set(rows).size;
               }),
             ),
             brokenImages: images
@@ -256,6 +264,9 @@ async function audit() {
           }
           if (inspection.pricingLegacyTableCount !== 0) {
             failures.push(`${prefix}: legacy pricing table is still present`);
+          }
+          if (inspection.pricingOverflowingTitles > 0) {
+            failures.push(`${prefix}: ${inspection.pricingOverflowingTitles} plan titles overflowed`);
           }
           if (inspection.pricingMaxTitleLines > 1) {
             failures.push(`${prefix}: plan title wrapped to ${inspection.pricingMaxTitleLines} lines`);
