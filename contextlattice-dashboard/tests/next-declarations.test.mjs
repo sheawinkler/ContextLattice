@@ -64,3 +64,23 @@ test("locked Next generator reproduces committed app type declarations", async (
   await writeAppTypeDeclarations(optionsFor(exported));
   assert.equal(readFileSync(output, "utf8"), committed);
 });
+
+test("dashboard typography is served by the app in a disconnected install", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const css = readFileSync(join(root, "app/globals.css"), "utf8");
+  const layout = readFileSync(join(root, "app/layout.tsx"), "utf8");
+  assert.doesNotMatch(css, /@import\s+(?:url\()?\s*['"]?(?:https?:)?\/\//i);
+  assert.doesNotMatch(layout, /next\/font\/google|fonts\.googleapis\.com|fonts\.gstatic\.com/);
+
+  for (const [family, weights] of [["ibm-plex-mono", [400, 500, 600, 700]], ["vt323", [400]]]) {
+    const base = "@fontsource/" + family;
+    for (const weight of weights) {
+      const file = base + "/" + weight + ".css";
+      assert.ok(layout.includes('import "' + file + '";'), file);
+      const source = readFileSync(require.resolve(file), "utf8");
+      assert.match(source, /@font-face/);
+      assert.doesNotMatch(source, /https?:\/\//);
+      assert.ok(source.includes("-latin-" + weight + "-normal.woff2"));
+    }
+  }
+});
