@@ -56,6 +56,9 @@ test("first handoff is opt-in and keeps service checks and CLI fallback discover
   assert.match(html, /Check services/);
   assert.doesNotMatch(html, /Citation and saved note match|API key|Write confirmed|contextlattice write/);
   assert.match(renderToStaticMarkup(<FirstHandoff allowWriteKey />), /type="password"/);
+  const keyOnly = renderToStaticMarkup(<FirstHandoff allowWriteKey requireWriteKey />);
+  assert.match(keyOnly, /workspace key/);
+  assert.match(keyOnly, /disabled=""[^>]*>Save decision/);
   assert.match(html, /disabled=""/);
 });
 

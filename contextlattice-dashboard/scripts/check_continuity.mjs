@@ -192,6 +192,13 @@ try {
   const receipt = handoff.locator(".handoff-result");
   await handoff.waitForFunction(() => document.querySelector(".handoff input")?.value);
   check("visiting setup never saves a note", writes === 0 && await button("Check recall").isDisabled());
+  async function selectFixtureWrite() {
+    if (!await button("Save decision").isDisabled()) return;
+    await handoff.getByText("Use a workspace write key", { exact: true }).click();
+    // Only the intercepted fixture above receives this placeholder.
+    await handoff.locator(".handoff input[type=password]").fill("fixture-only");
+  }
+  await selectFixtureWrite();
   await button("Save decision").press("Enter");
   await handoff.waitForFunction(() => document.activeElement.id === "handoff-question");
   await handoff.keyboard.press("Tab");
@@ -207,6 +214,7 @@ try {
   await handoffError.getByText(/could not be matched/).waitFor();
   check("a newer version invalidates the receipt", !(await receipt.count()) && writes === 1);
   await button("New example").click();
+  await selectFixtureWrite();
   await button("Save decision").click();
   await handoffError.getByText(/could not be confirmed/).waitFor();
   await button("Check recall").click();
