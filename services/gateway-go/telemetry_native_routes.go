@@ -229,8 +229,10 @@ func (s *server) telemetryMemoryPayload() map[string]any {
 	totals, _ := metricsSnapshot["totals"].(map[string]any)
 	writeSnapshot, writeProcessed, writeDropped := s.memoryWriteTelemetrySnapshot()
 
+	s.vectorWrites.mu.Lock()
 	qdrantDepth, qdrantMax := fanoutSemaphoreDepth(s.qdrantWriteFanoutSem)
 	pgvectorDepth, pgvectorMax := fanoutSemaphoreDepth(s.pgvectorWriteFanoutSem)
+	s.vectorWrites.mu.Unlock()
 	qdrantPreflightStatus, qdrantPreflightEnabled := qdrantWriteFanoutPreflightStatus()
 	pgvectorPreflightStatus, pgvectorPreflightEnabled := pgvectorWriteFanoutPreflightStatus()
 	if qdrantPreflightStatus == "" && qdrantPreflightEnabled {

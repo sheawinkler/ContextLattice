@@ -580,6 +580,73 @@ func cloneNormalizedWriteForAsync(item normalizedWrite) normalizedWrite {
 	return copyItem
 }
 
+// The semaphores are the count of accepted async writes. Close admission
+// only after the HTTP drain so requests already being served may still queue.
+// No polling, extra waiter goroutine or independent shutdown timeout.
+type vectorWriteLifecycle struct {
+	mu     sync.Mutex
+	done   chan struct{}
+	work   context.Context
+	cancel context.CancelFunc
+}
+
+func (s *server) reserveVectorWrite(slots *chan struct{}, limit func() int) (context.Context, string) {
+	state := &s.vectorWrites
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	if state.done != nil {
+		return nil, "skipped_async_shutdown"
+	}
+	if *slots == nil {
+		*slots = make(chan struct{}, limit())
+	}
+	select {
+	case *slots <- struct{}{}:
+		if state.work == nil {
+			state.work, state.cancel = context.WithCancel(context.Background())
+		}
+		return state.work, ""
+	default:
+		return nil, "skipped_async_backpressure"
+	}
+}
+
+func (s *server) vectorWritesIdleLocked() bool {
+	return len(s.qdrantWriteFanoutSem) == 0 && len(s.pgvectorWriteFanoutSem) == 0
+}
+
+func (s *server) releaseVectorWrite(slots chan struct{}) {
+	state := &s.vectorWrites
+	state.mu.Lock()
+	defer state.mu.Unlock()
+	<-slots
+	if state.done != nil && s.vectorWritesIdleLocked() {
+		close(state.done)
+	}
+}
+
+func (s *server) drainVectorWrites(ctx context.Context) error {
+	state := &s.vectorWrites
+	state.mu.Lock()
+	if state.done == nil {
+		state.done = make(chan struct{})
+		if s.vectorWritesIdleLocked() {
+			close(state.done)
+		}
+	}
+	done, cancel := state.done, state.cancel
+	state.mu.Unlock()
+	if cancel != nil {
+		defer cancel()
+	}
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 func (s *server) handleNativeVectorWriteFanout(item normalizedWrite, eventID string) (map[string]any, []string) {
 	if item.dataClass == dataClassRuntimeStateMirror || (s.memoryStore != nil && s.memoryStore.isExactStatePath(item.project, item.fileName)) {
 		return map[string]any{
@@ -619,22 +686,19 @@ func (s *server) handleQdrantWriteFanout(item normalizedWrite, eventID string) (
 		}
 		return fanoutStatus, []string{}
 	}
-	if s.qdrantWriteFanoutSem == nil {
-		s.qdrantWriteFanoutSem = make(chan struct{}, qdrantWriteFanoutAsyncMaxInflight())
+	work, skip := s.reserveVectorWrite(&s.qdrantWriteFanoutSem, qdrantWriteFanoutAsyncMaxInflight)
+	if skip == "skipped_async_shutdown" {
+		return skip, []string{"qdrant fanout skipped during gateway shutdown"}
 	}
-	select {
-	case s.qdrantWriteFanoutSem <- struct{}{}:
-	default:
+	if skip != "" {
 		warning := "qdrant fanout skipped_async_backpressure: async fanout workers are saturated"
 		log.Printf("qdrant fanout backpressure project=%s file=%s", item.project, item.fileName)
-		return "skipped_async_backpressure", []string{warning}
+		return skip, []string{warning}
 	}
 	copyItem := cloneNormalizedWriteForAsync(item)
 	go func() {
-		defer func() {
-			<-s.qdrantWriteFanoutSem
-		}()
-		fanoutCtx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer s.releaseVectorWrite(s.qdrantWriteFanoutSem)
+		fanoutCtx, cancel := context.WithTimeout(work, timeout)
 		defer cancel()
 		status, err := s.upsertQdrantFromWrite(fanoutCtx, copyItem, eventID)
 		if err != nil {
@@ -667,22 +731,19 @@ func (s *server) handlePgvectorWriteFanout(item normalizedWrite, eventID string)
 		}
 		return fanoutStatus, []string{}
 	}
-	if s.pgvectorWriteFanoutSem == nil {
-		s.pgvectorWriteFanoutSem = make(chan struct{}, pgvectorWriteFanoutAsyncMaxInflight())
+	work, skip := s.reserveVectorWrite(&s.pgvectorWriteFanoutSem, pgvectorWriteFanoutAsyncMaxInflight)
+	if skip == "skipped_async_shutdown" {
+		return skip, []string{"pgvector fanout skipped during gateway shutdown"}
 	}
-	select {
-	case s.pgvectorWriteFanoutSem <- struct{}{}:
-	default:
+	if skip != "" {
 		warning := "pgvector fanout skipped_async_backpressure: async fanout workers are saturated"
 		log.Printf("pgvector fanout backpressure project=%s file=%s", item.project, item.fileName)
-		return "skipped_async_backpressure", []string{warning}
+		return skip, []string{warning}
 	}
 	copyItem := cloneNormalizedWriteForAsync(item)
 	go func() {
-		defer func() {
-			<-s.pgvectorWriteFanoutSem
-		}()
-		fanoutCtx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer s.releaseVectorWrite(s.pgvectorWriteFanoutSem)
+		fanoutCtx, cancel := context.WithTimeout(work, timeout)
 		defer cancel()
 		status, err := s.upsertPgvectorFromWrite(fanoutCtx, copyItem, eventID)
 		if err != nil {

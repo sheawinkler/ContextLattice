@@ -414,6 +414,7 @@ type server struct {
 	continuationSteeringState          map[string]string
 	continuationSessionScopes          map[string]map[string]any
 	continuationDurable                *continuationDurableQueue
+	vectorWrites                       vectorWriteLifecycle
 	qdrantWriteFanoutSem               chan struct{}
 	pgvectorWriteFanoutSem             chan struct{}
 	qdrantPayloadIndexes               *qdrantPayloadIndexHardener
@@ -8554,6 +8555,15 @@ func serveGatewayUntilShutdown(shutdownContext context.Context, httpServer *http
 		_ = httpServer.Close()
 	}
 	serveErr := <-serveErrors
+	// Accepted writes can outlive their HTTP handlers. Share the original
+	// deadline, including cancellation after an HTTP timeout.
+	if handler, ok := httpServer.Handler.(*gatewayStartupHandler); ok {
+		if state := handler.active.Load(); state != nil && state.drain != nil {
+			if err := state.drain(drainContext); err != nil && shutdownErr == nil {
+				return fmt.Errorf("gateway async vector write drain: %w", err)
+			}
+		}
+	}
 	if shutdownErr != nil {
 		return fmt.Errorf("gateway graceful shutdown: %w", shutdownErr)
 	}
@@ -8565,6 +8575,7 @@ func serveGatewayUntilShutdown(shutdownContext context.Context, httpServer *http
 
 type gatewayHandlerState struct {
 	handler http.Handler
+	drain   func(context.Context) error
 }
 
 type gatewayStartupHandler struct {
@@ -8577,11 +8588,11 @@ func newGatewayStartupHandler() *gatewayStartupHandler {
 	return handler
 }
 
-func (handler *gatewayStartupHandler) activate(next http.Handler) {
+func (handler *gatewayStartupHandler) activate(next http.Handler, drain func(context.Context) error) {
 	if handler == nil || next == nil {
 		return
 	}
-	handler.active.Store(&gatewayHandlerState{handler: next})
+	handler.active.Store(&gatewayHandlerState{handler: next, drain: drain})
 }
 
 func (handler *gatewayStartupHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -8756,7 +8767,7 @@ func main() {
 	defer stopSignals()
 	startupResult := startGatewayRuntime(shutdownContext, newServerWithContext, func(srv *server) {
 		srv.startQdrantPayloadIndexHardening()
-		startupHandler.activate(buildMux(srv))
+		startupHandler.activate(buildMux(srv), srv.drainVectorWrites)
 		log.Printf("gateway-go runtime handler activated")
 	})
 	httpServer := newGatewayHTTPServer(startupHandler)
