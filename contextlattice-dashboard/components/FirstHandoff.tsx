@@ -11,6 +11,7 @@ type Sample = FirstNote & { question: string };
 type Phase = "draft" | "saving" | "saved" | "uncertain" | "checking" | "matched";
 type Props = {
   allowWriteKey?: boolean;
+  requireWriteKey?: boolean;
   diagnostics?: ReactNode;
 };
 
@@ -96,13 +97,15 @@ const gateHelp = {
   abstain: "This result is too uncertain to act on. Ask a more specific question.",
 };
 
-export default function FirstHandoff({ allowWriteKey, diagnostics }: Props) {
+export default function FirstHandoff({ allowWriteKey, requireWriteKey, diagnostics }: Props) {
   const [sample, setSample] = useState<Sample>({ projectName: "", fileName: "", content: "", question: "" });
   const [phase, setPhase] = useState<Phase>("draft");
   const [match, setMatch] = useState<HandoffMatch | null>(null);
   const [saved, setSaved] = useState<WriteReceipt | null>(null);
   const [error, setError] = useState("");
   const current = useRef<AbortController | null>(null);
+  const [keyEntered, setKeyEntered] = useState(false);
+  const needKey = requireWriteKey && !keyEntered;
   const writeKey = useRef<HTMLInputElement>(null);
   const contentField = useRef<HTMLTextAreaElement>(null);
   const questionField = useRef<HTMLTextAreaElement>(null);
@@ -151,6 +154,7 @@ export default function FirstHandoff({ allowWriteKey, diagnostics }: Props) {
     setError("");
     setMatch(null);
     setSaved(null);
+    setKeyEntered(false);
     if (writeKey.current) writeKey.current.value = "";
     requestAnimationFrame(() => focusStep(contentField.current));
   }
@@ -164,10 +168,11 @@ export default function FirstHandoff({ allowWriteKey, diagnostics }: Props) {
 
   async function save(event: FormEvent) {
     event.preventDefault();
-    if (!editable || issue || current.current) return;
+    const apiKey = allowWriteKey ? writeKey.current?.value.trim() : "";
+    if (!editable || issue || current.current || (requireWriteKey && !apiKey)) return;
     const controller = new AbortController();
     current.current = controller;
-    const apiKey = allowWriteKey ? writeKey.current?.value.trim() : "";
+    setKeyEntered(false);
     setPhase("saving");
     setError("");
     try {
@@ -297,9 +302,16 @@ export default function FirstHandoff({ allowWriteKey, diagnostics }: Props) {
                 <summary>Use a workspace write key</summary>
                 <label>
                   <span>API key for this write only</span>
-                  <input type="password" autoComplete="off" ref={writeKey} />
+                  <input type="password" autoComplete="off" ref={writeKey}
+                    onChange={(event) => setKeyEntered(Boolean(event.target.value.trim()))} />
                 </label>
               </details>
+            )}
+            {editable && needKey && (
+              <p className="handoff-hint">
+                {writeCommand ? "Use the CLI below or enter a workspace key for a browser write." :
+                  "Enter a workspace key or use a single line of text to show the CLI command."}
+              </p>
             )}
             <p id="write-hint" className="handoff-hint">
               {editable || phase === "saving"
@@ -309,7 +321,7 @@ export default function FirstHandoff({ allowWriteKey, diagnostics }: Props) {
             <div className="handoff-controls">
               {(editable || phase === "saving") &&
                 <button type="submit" className="cl-button handoff-primary" aria-describedby="write-hint"
-                  disabled={!editable || Boolean(issue)}>
+                  disabled={!editable || Boolean(issue) || needKey}>
                   {phase === "saving" ? "Saving…" : "Save decision"}
                 </button>}
               <span role="status" className={saved ? "handoff-success" : "handoff-warning"}>
@@ -320,8 +332,8 @@ export default function FirstHandoff({ allowWriteKey, diagnostics }: Props) {
             {editable && error && <p className="handoff-warning" role="alert">{error}</p>}
           </form>
           {editable && writeCommand && (
-            <details>
-              <summary>Use the CLI instead</summary>
+            <details open={needKey || undefined}>
+              <summary>{requireWriteKey ? "Save with the CLI" : "Use the CLI instead"}</summary>
               <TerminalCommand command={writeCommand} key={writeCommand} label="Save this note from a terminal" />
               <button type="button" className="cl-button" onClick={fromTerminal}>I saved it in the CLI</button>
             </details>
