@@ -8,6 +8,8 @@
   const schema = "contextlattice.notes.v1";
   const stop = new Set("a an the is are was were what when why how where who did do does to in for of on at and or our about we can it please which".split(" "));
   const maxBlocks = 8192;
+  // Keep the comment delimiter out of the inline script in the offline edition.
+  const commentStart = "\x3c!--";
   class InputError extends Error {}
   function reject(message) { throw new InputError(message); }
 
@@ -166,9 +168,9 @@
         flush();
         fence = s.match(/^(?:\x60+|~+)/)[0];
         skip(i + 1, "code block");
-      } else if (s.includes("<!--")) {
+      } else if (s.includes(commentStart)) {
         flush();
-        comment = s.lastIndexOf("<!--") > s.lastIndexOf("-->");
+        comment = s.lastIndexOf(commentStart) > s.lastIndexOf("-->");
         skip(i + 1, "comment");
       } else if (!s || s === "---" || s === "***") {
         flush();
@@ -188,7 +190,7 @@
   }
 
   async function ask(files, project, query, signal = new AbortController().signal) {
-    if (!globalThis.crypto?.subtle) reject("Open this page over HTTPS to check file fingerprints.");
+    if (!globalThis.crypto?.subtle) reject("File checks need Web Crypto. Open the offline file in a desktop browser that supports it, or use the HTTPS site.");
     if (bytes(project) > 80 || !/^[\p{L}\p{Nd}][\p{L}\p{Nd}_.-]*$/u.test(project) || withheld(project)) {
       reject("Use a short project name with letters, digits, dots, dashes or underscores.");
     }
