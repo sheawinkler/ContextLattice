@@ -821,6 +821,24 @@ class PublicProductTruthTests(unittest.TestCase):
                 self.assertFalse(target.exists())
                 self.assertIn(f"missing required deployment file: {missing_file}", result.stderr)
 
+    def test_handoff_review_uses_only_local_assets_and_disallows_network_reads(self) -> None:
+        site = ROOT / "docs/public_overview"
+        home = (site / "index.html").read_text(encoding="utf-8")
+        self.assertIn('href="app.html#review"', home)
+        page = (site / "app.html").read_text(encoding="utf-8")
+        self.assertIn('id="review"', page)
+        self.assertIn('http-equiv="Content-Security-Policy"', page)
+        for directive in ("default-src 'none'", "connect-src 'none'", "form-action 'none'", "script-src 'self'"):
+            self.assertIn(directive, page)
+        self.assertIn('name="referrer" content="no-referrer"', page)
+        for suffix in ("css", "js"):
+            asset = f"assets/handoff-review.{suffix}"
+            self.assertIn(f'"{asset}?v=', page)
+            self.assertTrue((site / asset).is_file(), asset)
+        self.assertIn('id="fallback"', page)
+        self.assertIn('href="#start"', page)
+        self.assertIn('id="paste" spellcheck="false"', page)
+
     def test_dashboard_navigation_has_a_local_option_before_sign_in(self) -> None:
         site = ROOT / "docs/public_overview"
         for page in site.rglob("*.html"):
