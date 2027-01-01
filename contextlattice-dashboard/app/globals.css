@@ -1488,7 +1488,9 @@ body,
 .cl-button:hover:not(:disabled),
 .auth-submit:hover:not(:disabled) {
   background: var(--cl-accent);
-  transform: translate(-1px, -1px);
+  /* Keep the hit area stable when a status message changes the layout. */
+  transform: none;
+  box-shadow: 4px 4px 0 var(--cl-shadow);
 }
 
 .cl-button-row {
