@@ -84,16 +84,16 @@ func (c *cli) emitNamedDecision(base map[string]any, pin *namedDecisionPin, sess
 		c.readNamedDecision(pin, session, receipt)
 	}
 	if receipt["status"] == "needs_source_check" && ((packet || hasContinuation) && !namedDecisionReady(asMap(continuation)) || asMap(base["decision_gate"])["refusal"] == true) {
-		delete(receipt, "recorded_value")
+		omitNamedDecisionText(receipt)
 		receipt["status"] = "warming_or_unavailable"
 	}
 	if size, ok := packCommandOutputWireBytes(receipt, false); !ok || size > 1536 {
-		delete(receipt, "recorded_value")
+		omitNamedDecisionText(receipt)
 	}
 	envelope := map[string]any{"schema_id": "cli_scoped_recall.v1", "context": base, "named_decision": receipt}
 	if budget > 0 {
 		if _, fits := packCommandOutputModeForBudget(envelope, budget, false); !fits {
-			delete(receipt, "recorded_value")
+			omitNamedDecisionText(receipt)
 			if _, fits = packCommandOutputModeForBudget(envelope, budget, false); !fits {
 				return c.emit(base, pretty)
 			}
@@ -227,18 +227,60 @@ func (c *cli) readNamedDecision(pin *namedDecisionPin, session string, out map[s
 		}
 		out["current_version"] = effective
 		out["status"] = "needs_source_check"
-		// Never clip a negation or drop an applicable qualification. If the
-		// whole decision does not fit, return only the address and versions.
-		if text, ok := current["value"].(string); ok && strings.TrimSpace(text) != "" && len(text) <= 600 &&
-			strings.IndexFunc(text, unicode.IsControl) < 0 && len(d) == 2 && len(current) == 2 {
-			out["recorded_value"] = text
-		}
+		attachNamedDecisionText(out, d, version)
 	default:
 		return
 	}
 	out["receipt_version"] = version
 	out["as_of"] = stamp
 	out["agent_id"], out["session_id"] = pin.actor, session
+}
+
+// Controls and lengths are checked on every part before any text is
+// exposed. The complete collection must fit the same 600-byte text limit
+// as a single decision. Keep the old flat field for simple records only.
+func attachNamedDecisionText(out, decision map[string]any, latest int) {
+	current, _ := decision["current"].(map[string]any)
+	effective := namedDecisionVersion(current["version"])
+	if decision["state"] != "active" || effective == 0 || effective > latest {
+		return
+	}
+	text, ok := namedDecisionText(current)
+	if !ok {
+		return
+	}
+	if len(decision) == 2 {
+		out["recorded_value"] = text
+		return
+	}
+	details, ok := decision["details"].([]any)
+	if !ok || len(decision) != 3 || len(details) == 0 || len(details) >= latest {
+		return
+	}
+	total, last := len(text), 0
+	for _, raw := range details {
+		detail, _ := raw.(map[string]any)
+		version := namedDecisionVersion(detail["version"])
+		value, valid := namedDecisionText(detail)
+		total += len(value)
+		// A detail on the default can predate a later scoped exception.
+		if !valid || total > 600 || version <= last || version == effective || version > latest {
+			return
+		}
+		last = version
+	}
+	out["qualified_guidance"] = map[string]any{"value": text, "details": details}
+}
+
+func namedDecisionText(row map[string]any) (string, bool) {
+	text, ok := row["value"].(string)
+	return text, ok && len(row) == 2 && len(text) <= 600 &&
+		strings.TrimSpace(text) != "" && strings.IndexFunc(text, unicode.IsControl) < 0
+}
+
+func omitNamedDecisionText(receipt map[string]any) {
+	delete(receipt, "recorded_value")
+	delete(receipt, "qualified_guidance")
 }
 
 type decisionReadTransport func(*http.Request) (*http.Response, error)
