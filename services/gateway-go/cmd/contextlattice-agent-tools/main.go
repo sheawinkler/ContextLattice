@@ -8485,38 +8485,81 @@ func adapterPublicOutcomeID(value string) bool {
 	return true
 }
 
+// Preserve the established reason for adapters. Only exact gateway status/code
+// pairs can add guidance. Never forward a server message or an unconfirmed
+// outcome as a receipt.
+func outcomeRequestFinding(status int, raw map[string]any) map[string]any {
+	finding := map[string]any{"reason": "outcome_report_request_failed"}
+	if raw["ok"] != false {
+		return finding
+	}
+	code, _ := raw["error"].(string)
+	var detail string
+	switch status {
+	case http.StatusServiceUnavailable:
+		switch code {
+		case "quality_sample_admission_unavailable":
+			detail = "The gateway could not verify the retrieval sample. Check that its quality ledger is enabled and available, then retry the same report."
+		case "receipt_ledger_durability_unavailable":
+			detail = "The gateway could not confirm a durable receipt. Check ledger storage before retrying the same report."
+		case "utility_persistence_unavailable":
+			detail = "The gateway could not confirm utility storage. Check the existing outcome before retrying the same report."
+		case "regression_fixture_persistence_unavailable":
+			detail = "The gateway could not confirm the regression fixture. Check fixture storage before retrying the same report."
+		}
+	case http.StatusUnprocessableEntity:
+		switch code {
+		case "unknown_quality_sample":
+			detail = "The gateway cannot find this retrieval sample. Check the sample ID and use the original gateway."
+		case "quality_sample_identity_mismatch":
+			detail = "The report does not match the retrieval sample. Check the project, session and agent that requested it."
+		}
+	case http.StatusConflict:
+		switch code {
+		case "quality_sample_conflict":
+			detail = "The gateway has conflicting records for this sample. Reconcile the quality ledger before reporting an outcome."
+		case "quality_sample_outcome_conflict", "utility_outcome_conflict":
+			detail = "The report conflicts with an existing outcome. Compare the original receipt before retrying."
+		}
+	}
+	if detail != "" {
+		finding["code"] = code
+		finding["detail"] = detail
+	}
+	return finding
+}
+
 func (c *cli) postContextPackOutcome(parsed parsedArgs, project, sessionID string, profile adapterProfile, source string) (map[string]any, map[string]any, []map[string]any) {
 	payload, _, err := buildContextPackOutcomePayload(parsed, project, sessionID, profile, source)
 	if err != nil {
 		return map[string]any{}, map[string]any{}, errorFinding(err)
 	}
-	raw, _, postErr := c.requestJSON(context.Background(), http.MethodPost, "/telemetry/context-pack-quality/outcome", payload, parsed.float("timeout", 10))
-	findings := []map[string]any{}
+	raw, status, postErr := c.requestJSON(context.Background(), http.MethodPost, "/telemetry/context-pack-quality/outcome", payload, parsed.float("timeout", 10))
 	if postErr != nil {
-		findings = append(findings, map[string]any{"reason": "outcome_report_request_failed"})
-	} else if raw["ok"] != true {
-		findings = append(findings, map[string]any{"reason": "outcome_report_rejected"})
+		return nil, nil, []map[string]any{outcomeRequestFinding(status, raw)}
+	}
+	if raw["ok"] != true {
+		return nil, nil, []map[string]any{{"reason": "outcome_report_rejected"}}
 	}
 	event := map[string]any{}
 	outcome := asMap(raw["outcome"])
 	compactOutcome, outcomeValid := validatedContextPackOutcomeReceipt(outcome, firstString(payload["sample_id"]))
 	compactTelemetry := compactOutcomeTelemetry(asMap(raw["telemetry"]))
-	if len(findings) == 0 && !outcomeValid {
-		findings = append(findings, map[string]any{"reason": "outcome_receipt_invalid"})
+	if !outcomeValid {
+		return nil, nil, []map[string]any{{"reason": "outcome_receipt_invalid"}}
 	}
-	if len(findings) == 0 {
-		command := "outcome"
-		if source == "adapter_complete" {
-			command = "complete"
-		}
-		if err := adapterPreflightResponse(command, profile.agent, profile.agentID, project, sessionID, map[string]any{
-			"outcome": compactOutcome, "telemetry": compactTelemetry,
-			"event": map[string]any{"id": "outcome-event", "type": "context_pack.outcome_reported"},
-		}); err != nil {
-			findings = append(findings, map[string]any{"reason": "outcome_public_boundary_failure"})
-		}
+	command := "outcome"
+	if source == "adapter_complete" {
+		command = "complete"
 	}
-	if len(findings) == 0 && sessionID != "" {
+	if err := adapterPreflightResponse(command, profile.agent, profile.agentID, project, sessionID, map[string]any{
+		"outcome": compactOutcome, "telemetry": compactTelemetry,
+		"event": map[string]any{"id": "outcome-event", "type": "context_pack.outcome_reported"},
+	}); err != nil {
+		return nil, nil, []map[string]any{{"reason": "outcome_public_boundary_failure"}}
+	}
+	findings := []map[string]any{}
+	if sessionID != "" {
 		var postEventErr error
 		metadata := map[string]any{
 			"adapter":       "contextlattice-agent-adapter",
@@ -8716,6 +8759,11 @@ func (c *cli) adapterComplete(args []string, compactDefault bool) error {
 				}
 			} else if err := c.emitPreparedAdapterResponse(fullResponse, parsed.bool("pretty")); err != nil {
 				return err
+			}
+			if len(outcomeFindings) > 0 && outcomeFindings[0]["reason"] == "outcome_report_request_failed" {
+				if detail, _ := outcomeFindings[0]["detail"].(string); detail != "" {
+					return errors.New(detail)
+				}
 			}
 			return errors.New("context pack outcome report did not complete")
 		}
