@@ -1604,6 +1604,7 @@ func contextPackRankedEvidenceWithLearningAt(
 	for _, item := range contextPackAnyList(contextPack["facts"]) {
 		source := anyMap(item)
 		text := firstNonEmptyStrings(anyToString(source["text"]), anyToString(source["summary"]), anyToString(source["claim"]))
+		text, _ = contextPackHandoffText(query, source, text)
 		add("fact", 72, "grounded fact returned by retrieval", text, source)
 	}
 	for _, item := range contextPackAnyList(contextPack["graph_neighbors"]) {
@@ -1623,7 +1624,8 @@ func contextPackRankedEvidenceWithLearningAt(
 		if strings.TrimSpace(anyToString(source["source"])) == memoryEdgeSource {
 			continue
 		}
-		add("memory", 64, "retrieved memory result matched the task", anyToString(source["summary"]), source)
+		text, _ := contextPackHandoffText(query, source, anyToString(source["summary"]))
+		add("memory", 64, "retrieved memory result matched the task", text, source)
 	}
 	trust := retrievalReceiptMergeInputBoundary(applyMemoryTrustPolicy(out), contextPack["retrieval_input_boundary"])
 	nativeEligible := trust.Eligible
@@ -2442,13 +2444,12 @@ func buildContextPackPayload(
 	}
 
 	citations := contextPackCitations(factsAny, results)
-	resultRows := make([]map[string]any, 0, minInt(len(results), maxResults))
 	// Keep a bounded server-owned carrier for recall response compilation. The
 	// public context-pack result remains limit-clipped, but response policy must
 	// see the complete retrieval attempt before presentation and graph append.
 	allResultRows := make([]map[string]any, 0, minInt(len(results), recallResponseMaxSourceInputCapture))
 	compiledProofClaims := []any{}
-	for idx, row := range results {
+	for _, row := range results {
 		rendered := map[string]any{
 			"project":    row["project"],
 			"file":       row["file"],
@@ -2523,9 +2524,6 @@ func buildContextPackPayload(
 		if len(allResultRows) < recallResponseMaxSourceInputCapture {
 			allResultRows = append(allResultRows, rendered)
 		}
-		if idx < maxResults {
-			resultRows = append(resultRows, rendered)
-		}
 	}
 	sourceInputRows := make([]any, 0, len(results))
 	for _, row := range results {
@@ -2550,8 +2548,9 @@ func buildContextPackPayload(
 	sourceSnapshot["complete"] = anyToBool(sourceSnapshot["source_complete"]) && anyToBool(sourceSnapshot["graph_complete"])
 	sourceSnapshot["coverage_digest"] = recallResponseSourceSnapshotDigest(sourceSnapshot)
 	resultInputCount := sourceCandidateCount
-	evidencePoints := contextPackResultEvidencePoints(query, results, resultRows, 6)
-	sections := contextPackAgentSections(factsAny, resultRows, evidencePoints)
+	selectedSources, resultRows := contextPackPresentationRows(query, results, allResultRows, maxResults)
+	evidencePoints := contextPackResultEvidencePoints(query, selectedSources, resultRows, 6)
+	sections := contextPackAgentSectionsForQuery(query, factsAny, resultRows, evidencePoints)
 	generatedAt := nowUTCISO()
 
 	return map[string]any{
@@ -2721,6 +2720,10 @@ func contextPackSourceCoverageWithGraph(sourceCoverage map[string]any, graphQual
 }
 
 func contextPackAgentSections(facts []any, results []map[string]any, evidencePoints ...[]any) map[string]any {
+	return contextPackAgentSectionsForQuery("", facts, results, evidencePoints...)
+}
+
+func contextPackAgentSectionsForQuery(query string, facts []any, results []map[string]any, evidencePoints ...[]any) map[string]any {
 	sections := map[string][]any{
 		"relevantDecisions":  {},
 		"filesToRead":        {},
@@ -2763,6 +2766,7 @@ func contextPackAgentSections(facts []any, results []map[string]any, evidencePoi
 		sections[section] = append(sections[section], item)
 	}
 	classify := func(text string, source map[string]any) {
+		text, _ = contextPackHandoffText(query, source, text)
 		lower := strings.ToLower(text)
 		fileName := strings.TrimSpace(anyToString(source["file"]))
 		topicPath := strings.TrimSpace(strings.ToLower(anyToString(source["topic_path"])))
@@ -2820,6 +2824,14 @@ func contextPackAgentSections(facts []any, results []map[string]any, evidencePoi
 	}
 }
 
+func contextPackEvidenceSource(raw map[string]any) (text, basis, hash string) {
+	if verified := strings.TrimSpace(anyToString(raw["_compiler_evidence"])); verified != "" &&
+		anyToString(raw["_compiler_evidence_basis"]) == "verified_current_file" {
+		return verified, "verified_current_file", strings.TrimSpace(anyToString(raw["_compiler_evidence_content_hash"]))
+	}
+	return anyToString(raw["summary"]), "indexed_summary", ""
+}
+
 func contextPackResultEvidencePoints(query string, rawResults []map[string]any, renderedResults []map[string]any, limit int) []any {
 	limit = clampInt(limit, 1, 12)
 	out := make([]any, 0, limit)
@@ -2831,18 +2843,21 @@ func contextPackResultEvidencePoints(query string, rawResults []map[string]any, 
 		evidenceBasis := "indexed_summary"
 		sourceContentHash := ""
 		if index < len(rawResults) {
-			raw := rawResults[index]
-			summary = anyToString(raw["summary"])
-			if verified := strings.TrimSpace(anyToString(raw["_compiler_evidence"])); verified != "" &&
-				anyToString(raw["_compiler_evidence_basis"]) == "verified_current_file" {
-				summary = verified
-				evidenceBasis = "verified_current_file"
-				sourceContentHash = strings.TrimSpace(anyToString(raw["_compiler_evidence_content_hash"]))
-			}
+			summary, evidenceBasis, sourceContentHash = contextPackEvidenceSource(rawResults[index])
 		}
-		segments := contextPackEvidenceSegmentsForQuery(query, summary, 3)
-		if len(segments) < 2 {
-			continue
+		var segments []string
+		if focused, generated := contextPackHandoffText(query, row, summary); generated {
+			// Keep the blocker and proposed action together. A single
+			// verified excerpt may extend an index-only header.
+			if focused == "" || evidenceBasis == "indexed_summary" && summary == anyToString(row["summary"]) {
+				continue
+			}
+			segments = []string{focused}
+		} else {
+			segments = contextPackEvidenceSegmentsForQuery(query, summary, 3)
+			if len(segments) < 2 {
+				continue
+			}
 		}
 		for index, segment := range segments {
 			point := map[string]any{
