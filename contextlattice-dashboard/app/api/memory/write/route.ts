@@ -3,8 +3,8 @@ import { getDashboardSession } from "@/lib/dashboardSession";
 import { callOrchestrator } from "@/lib/orchestrator";
 import { extractApiKey, authenticateApiKey, hasScope } from "@/lib/auth/apiKeys";
 import { ensureWorkspaceActive, requireActiveWorkspaceId } from "@/lib/workspace";
-import { checkUsageLimits } from "@/lib/usage/budgets";
-import { estimateTokensFromText, recordUsageEvent } from "@/lib/usage/events";
+import { writeTimeoutMs } from "@/lib/usage/budgets";
+import { estimateTokensFromText, reserveMemoryWrite, settleMemoryWrite } from "@/lib/usage/events";
 import { recordAuditLog } from "@/lib/audit";
 
 export async function POST(request: Request) {
@@ -40,57 +40,52 @@ export async function POST(request: Request) {
     );
   }
 
-  const body = await request.json();
+  const body = await request.json().catch(() => null);
   const projectName = String(body?.projectName || "").trim();
   if (!projectName) {
     return NextResponse.json({ ok: false, error: "projectName is required" }, { status: 400 });
   }
   const content = typeof body?.content === "string" ? body.content : "";
   const tokens = estimateTokensFromText(content);
-  const enforceBudgets = process.env.ENFORCE_BUDGETS !== "false";
-  if (enforceBudgets && workspaceId) {
-    const limits = await checkUsageLimits(workspaceId, { tokens });
-    if (!limits.ok) {
-      return NextResponse.json(
-        { ok: false, error: limits.reason || "Budget exceeded" },
-        { status: 402 },
-      );
-    }
+
+  const metadata = JSON.stringify({ project: projectName, file: body?.fileName, bytes: Buffer.byteLength(content) });
+  let admission;
+  try {
+    admission = await reserveMemoryWrite({ workspaceId, userId, tokens, metadata });
+  } catch {
+    return NextResponse.json({ ok: false, error: "Could not reserve usage for the write." }, { status: 503 });
+  }
+  if (!admission.ok) {
+    return NextResponse.json({ ok: false, error: admission.reason }, { status: 402 });
   }
 
-  const data = await callOrchestrator("/memory/write", {
-    method: "POST",
-    body: JSON.stringify(body),
-    headers: {
-      "x-request-id": request.headers.get("x-request-id") || crypto.randomUUID(),
-    },
-  });
-
-  if (workspaceId) {
-    await recordUsageEvent({
-      workspaceId,
-      userId,
-      source: "memory.write",
-      tokens,
-      metadata: JSON.stringify({
-        project: body?.projectName,
-        file: body?.fileName,
-        bytes: content.length,
-      }),
+  let data;
+  try {
+    data = await callOrchestrator("/memory/write", {
+      method: "POST", signal: AbortSignal.timeout(writeTimeoutMs),
+      body: JSON.stringify(body),
+      headers: { "x-request-id": request.headers.get("x-request-id") || crypto.randomUUID() },
     });
-    if (process.env.AUDIT_MEMORY_WRITES === "true") {
-      await recordAuditLog({
-        workspaceId,
-        userId,
-        action: "memory.write",
-        targetType: "memory",
-        metadata: JSON.stringify({
-          project: body?.projectName,
-          file: body?.fileName,
-          bytes: content.length,
-        }),
-      });
+  } catch {
+    // The remote outcome can be unknown. A failed request must not leave an
+    // indefinite local hold, and clients should check before retrying.
+    data = null;
+  }
+  const accepted = data?.ok === true;
+  try {
+    await settleMemoryWrite(workspaceId, admission.id, accepted);
+    if (accepted && process.env.AUDIT_MEMORY_WRITES === "true") {
+      await recordAuditLog({ workspaceId, userId, action: "memory.write", targetType: "memory", metadata });
     }
+  } catch {
+    if (accepted) {
+      return NextResponse.json({ ...data, usageWarning: "Write accepted. Check usage and audit records before retrying." });
+    }
+  }
+  if (!accepted) {
+    return NextResponse.json(
+      { ok: false, error: "Memory write unconfirmed. Check the destination before retrying." }, { status: 502 },
+    );
   }
   return NextResponse.json(data);
 }
