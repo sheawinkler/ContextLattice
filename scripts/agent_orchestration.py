@@ -675,13 +675,13 @@ class ContextLatticeOrchestrator:
         """
         Search memory and expose retrieval lifecycle details.
 
-        For deep mode, async is enabled by default; callers can set
-        `wait_for_completion=True` to block until final deep results arrive.
+        Waiting requests slow sources in the first response. On a staged
+        gateway, wait.results_from identifies which response supplied rows.
         """
         mode = str(retrieval_mode or "balanced").strip().lower() or "balanced"
         deep_async_value = deep_async
         if deep_async_value is None and mode == "deep":
-            deep_async_value = True
+            deep_async_value = not wait_for_completion
         request_payload = {
             "query": query,
             "project": project,
@@ -696,6 +696,9 @@ class ContextLatticeOrchestrator:
         }
         if request_payload["deep_async"] is None:
             request_payload.pop("deep_async", None)
+
+        if wait_for_completion and not deep_async_value:
+            request_payload["wait_for_slow_sources"] = True
 
         resp = self.client.post(f"{self.base_url}/memory/search", json=request_payload)
         resp.raise_for_status()
@@ -740,42 +743,81 @@ class ContextLatticeOrchestrator:
             "final_response": None,
         }
 
+        if not wait_for_completion:
+            return output
+
         status = lifecycle.get("status")
-        is_pending = status in {"queued", "running", "partial"} and bool(output.get("token"))
-        if not wait_for_completion or not is_pending:
-            return output
-
-        poll_url = str(output.get("poll_url") or "").strip()
+        receipt = {"status": status, "results_from": "initial"}
+        output["wait"] = receipt
+        poll_url = str(poll_url or "").strip()
         if not poll_url:
+            if output["async"] or status in {"queued", "partial", "running"}:
+                receipt["status"] = "unavailable"
             return output
 
-        deadline = time.monotonic() + max(1.0, float(max_wait_secs))
+        deadline = time.monotonic() + max(0.0, float(max_wait_secs))
         poll_target = self._absolute_url(poll_url)
-        while time.monotonic() < deadline:
+        receipt["status"] = "timed_out"
+        while (remaining := deadline - time.monotonic()) > 0:
             poll_resp = self.client.get(
                 poll_target,
                 params={"include_result": "true"},
+                timeout=min(5.0, remaining),
             )
-            if poll_resp.status_code == 404:
-                time.sleep(max(0.2, float(poll_interval_secs)))
-                continue
-            poll_resp.raise_for_status()
-            polled = poll_resp.json()
-            job_status = str(polled.get("status") or "").strip().lower()
-            if job_status in {"completed", "failed"}:
-                final_payload = polled.get("result") if isinstance(polled.get("result"), dict) else polled
-                output["final_response"] = final_payload
-                if isinstance(final_payload, dict):
-                    output["results"] = final_payload.get("results") if isinstance(final_payload.get("results"), list) else output["results"]
-                    output["warnings"] = (
-                        final_payload.get("warnings")
-                        if isinstance(final_payload.get("warnings"), list)
-                        else output["warnings"]
-                    )
-                    output["lifecycle"] = self._lifecycle_summary(final_payload)
+            if poll_resp.status_code == 410:
+                receipt["status"] = "expired"
                 return output
-            time.sleep(max(0.2, float(poll_interval_secs)))
+            if poll_resp.status_code != 404:
+                poll_resp.raise_for_status()
+                polled = poll_resp.json()
+                if self._search_finished(output, polled):
+                    return output
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(remaining, max(0.2, float(poll_interval_secs))))
         return output
+
+    def _search_finished(self, output: Dict[str, Any], polled: Dict[str, Any]) -> bool:
+        """Keep a warm-up response separate from the response that supplied the rows."""
+        detail = polled.get("result")
+        detail = detail if isinstance(detail, dict) else {}
+        progress = polled.get("retrieval_progress")
+        progress = progress if isinstance(progress, dict) else {}
+        status = str(
+            polled.get("status")
+            or polled.get("async_status")
+            or progress.get("status")
+            or (self._lifecycle_summary(polled)["status"] if polled.get("retrieval_lifecycle") else None)
+            or detail.get("status")
+            or self._lifecycle_summary(detail)["status"]
+        ).strip().lower()
+        if status not in {"completed", "succeeded", "failed", "expired", "cancelled", "canceled"}:
+            return False
+
+        output["final_response"] = detail or polled
+        warnings = list(output["warnings"])
+        for response in (polled, detail):
+            if isinstance(response.get("warnings"), list):
+                warnings.extend(w for w in response["warnings"] if w not in warnings)
+        output["warnings"] = warnings
+        if status not in {"completed", "succeeded"}:
+            output["wait"]["status"] = status
+            return True
+
+        for response in (polled, detail):
+            state = self._lifecycle_summary(response)
+            if response.get("ok") is False or state["status"] == "failed" or state["result_state"] == "failed":
+                output["wait"]["status"] = "failed"
+                return True
+        for response in (detail, polled):
+            if isinstance(response.get("results"), list):
+                output["results"] = response["results"]
+                lifecycle = response if response.get("retrieval_lifecycle") else polled
+                output["lifecycle"] = self._lifecycle_summary(lifecycle)
+                output["wait"] = {"status": "completed", "results_from": "final"}
+                return True
+        output["wait"]["status"] = "status_only"
+        return True
 
     def context_pack(
         self,

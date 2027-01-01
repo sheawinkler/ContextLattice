@@ -1964,7 +1964,7 @@ func (c *cli) cmdSearch(args []string) error {
 		"session-id": "session_id",
 	}), mergeBoolFlags(commonBoolFlags(), map[string]string{"wait": "wait"}))
 	if parsed.bool("help") {
-		return c.emitUsage("contextlattice_search [--query text] [--project p] [--topic-path t] [--mode fast|balanced|deep] [--limit n] [--wait] [--raw]")
+		return c.emitUsage("contextlattice_search [--query text] [--project p] [--topic-path t] [--mode fast|balanced|deep] [--limit n] [--wait] [--raw]\n--wait asks for slow sources. Check wait.results_from and wait.status. A status-only response keeps the initial rows.")
 	}
 	c.applyBaseURL(parsed)
 	query := parsed.string("query", "")
@@ -1992,16 +1992,28 @@ func (c *cli) cmdSearch(args []string) error {
 		"agent_id":                agentID,
 		"session_id":              emptyToNil(sessionID),
 	}
-	if strings.EqualFold(mode, "deep") {
-		payload["deep_async"] = true
+	// A continuation can report source progress without returning the
+	// resulting rows. Ask for the combined response on the original request.
+	wait := parsed.bool("wait")
+	if wait {
+		payload["wait_for_slow_sources"] = true
 	}
-	initial, _, err := c.requestJSON(context.Background(), http.MethodPost, "/memory/search", payload, parsed.float("timeout", 30))
+	if strings.EqualFold(mode, "deep") {
+		payload["deep_async"] = !wait
+	}
+	timeout := parsed.float("timeout", 30)
+	if !finitePositiveFloat(timeout) {
+		timeout = 30
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(timeout*float64(time.Second)))
+	defer cancel()
+	initial, _, err := c.requestJSON(ctx, http.MethodPost, "/memory/search", payload, timeout)
 	if err != nil {
 		return err
 	}
-	output := lifecycleSearchOutput(query, mode, initial)
-	if parsed.bool("wait") {
-		output = c.waitForSearchContinuation(output, parsed.float("timeout", 30))
+	output := lifecycleSearchOutput(query, mode, project, initial)
+	if wait {
+		c.waitForSearchContinuation(ctx, output)
 	}
 	if err := c.emit(output, !parsed.bool("raw")); err != nil {
 		return err
@@ -2010,7 +2022,7 @@ func (c *cli) cmdSearch(args []string) error {
 	return nil
 }
 
-func lifecycleSearchOutput(query, mode string, initial map[string]any) map[string]any {
+func lifecycleSearchOutput(query, mode, project string, initial map[string]any) map[string]any {
 	continuation := asMap(initial["continuation_async"])
 	token := firstString(continuation["token"], initial["token"], initial["job_id"])
 	pollURL := firstString(continuation["poll_url"], initial["continuation_poll_url"], initial["job_poll_url"], initial["poll_url"])
@@ -2018,7 +2030,7 @@ func lifecycleSearchOutput(query, mode string, initial map[string]any) map[strin
 	return map[string]any{
 		"ok":                 true,
 		"query":              query,
-		"project":            initial["project"],
+		"project":            project,
 		"retrieval_mode":     mode,
 		"results":            asList(initial["results"]),
 		"lifecycle":          lifecycleSummary(initial),
@@ -2033,28 +2045,102 @@ func lifecycleSearchOutput(query, mode string, initial map[string]any) map[strin
 	}
 }
 
-func (c *cli) waitForSearchContinuation(output map[string]any, timeout float64) map[string]any {
+// A successful status poll is not necessarily a result payload. Keep the
+// original rows, source attribution and warnings unless the gateway actually
+// supplies a replacement list. An explicit empty array is a valid result.
+func (c *cli) waitForSearchContinuation(ctx context.Context, output map[string]any) {
+	state := firstNonEmptyLower(asMap(output["lifecycle"])["status"])
+	receipt := map[string]any{"status": state, "results_from": "initial"}
+	output["wait"] = receipt
 	pollURL := firstString(output["poll_url"])
 	if pollURL == "" {
-		return output
-	}
-	deadline := time.Now().Add(time.Duration(maxFloat(timeout, 5)) * time.Second)
-	for time.Now().Before(deadline) {
-		payload, _, err := c.requestJSON(context.Background(), http.MethodGet, ensureSlash(pollURL), nil, 5)
-		if err == nil {
-			output["final_response"] = payload
-			status := strings.ToLower(firstString(payload["status"], asMap(payload["retrieval_progress"])["status"]))
-			if status == "completed" || status == "succeeded" || status == "failed" {
-				if results := asList(payload["results"]); len(results) > 0 {
-					output["results"] = results
-				}
-				output["lifecycle"] = lifecycleSummary(payload)
-				return output
-			}
+		if asBool(output["async"]) || state == "partial" || state == "queued" || state == "running" {
+			receipt["status"] = "unavailable"
 		}
-		time.Sleep(1500 * time.Millisecond)
+		return
 	}
-	return output
+	receipt["status"] = "timed_out"
+	for ctx.Err() == nil {
+		payload, code, err := c.requestJSON(ctx, http.MethodGet, ensureSlash(pollURL), nil, 5)
+		if err == nil {
+			if finishSearchPoll(output, payload) {
+				return
+			}
+		} else if code == http.StatusGone {
+			receipt["status"] = "expired"
+			return
+		} else if code >= 400 && code < 500 && code != http.StatusNotFound && code != http.StatusTooManyRequests {
+			receipt["status"] = "unavailable"
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(1500 * time.Millisecond):
+		}
+	}
+}
+
+func finishSearchPoll(output, payload map[string]any) bool {
+	output["final_response"] = payload
+	detail := asMap(payload["result"])
+	status := firstNonEmptyLower(
+		payload["status"], payload["async_status"], asMap(payload["retrieval_progress"])["status"],
+		asMap(payload["retrieval_lifecycle"])["status"], detail["status"], asMap(detail["retrieval_lifecycle"])["status"],
+	)
+	switch status {
+	case "completed", "succeeded", "failed", "expired", "cancelled", "canceled":
+	default:
+		return false
+	}
+
+	receipt := asMap(output["wait"])
+	receipt["status"] = status
+	output["warnings"] = searchWarnings(output["warnings"], payload["warnings"], detail["warnings"])
+	if status != "completed" && status != "succeeded" {
+		return true
+	}
+	for _, obj := range []map[string]any{payload, detail} {
+		lifecycle := asMap(obj["retrieval_lifecycle"])
+		if obj["ok"] == false || firstNonEmptyLower(obj["status"]) == "failed" ||
+			firstNonEmptyLower(lifecycle["status"]) == "failed" || firstNonEmptyLower(obj["result_state"], lifecycle["result_state"]) == "failed" {
+			receipt["status"] = "failed"
+			return true
+		}
+	}
+	for _, obj := range []map[string]any{detail, payload} {
+		rows, ok := obj["results"].([]any)
+		if !ok {
+			continue
+		}
+		output["results"] = rows
+		lifecycle := payload
+		if len(asMap(obj["retrieval_lifecycle"])) > 0 {
+			lifecycle = obj
+		}
+		output["lifecycle"] = lifecycleSummary(lifecycle)
+		receipt["status"] = "completed"
+		receipt["results_from"] = "final"
+		return true
+	}
+	receipt["status"] = "status_only"
+	return true
+}
+
+func searchWarnings(groups ...any) []any {
+	merged := []any{}
+	for _, group := range groups {
+	next:
+		for _, warning := range asList(group) {
+			for _, prior := range merged {
+				if reflect.DeepEqual(prior, warning) {
+					continue next
+				}
+			}
+			merged = append(merged, warning)
+		}
+	}
+	return merged
 }
 
 func lifecycleSummary(payload map[string]any) map[string]any {
