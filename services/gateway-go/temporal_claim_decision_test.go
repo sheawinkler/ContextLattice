@@ -111,3 +111,73 @@ func TestManualDecisionNativeReceiptLineage(t *testing.T) {
 		t.Fatal("decision entered ordinary discovery or feedback")
 	}
 }
+
+// Exercise the actual search lifecycle and decision owner together. A mock
+// packet using a different completion vocabulary missed this regression.
+func TestNamedDecisionNativePacket(t *testing.T) {
+	bin := os.Getenv("CONTEXTLATTICE_TEST_AGENT_TOOLS_BINARY")
+	if !filepath.IsAbs(bin) {
+		t.Skip("explicit source-built native CLI required")
+	}
+	root := t.TempDir()
+	t.Setenv("CONTEXTLATTICE_TEMPORAL_CLAIMS_ENABLED", "true")
+	t.Setenv("CONTEXTLATTICE_TEMPORAL_CLAIMS_PATH", filepath.Join(root, "claims.ndjson"))
+	t.Setenv("GO_AGENT_SESSIONS_PATH", filepath.Join(root, "sessions.json"))
+	t.Setenv("FEEDBACK_HISTORY_PATH", filepath.Join(root, "feedback.ndjson"))
+	t.Setenv("ORCH_RETRIEVAL_SOURCES", "topic_rollups")
+	t.Setenv("ORCH_RETRIEVAL_FAST_SOURCES", "topic_rollups")
+	t.Setenv("ORCH_RETRIEVAL_SLOW_SOURCES", "")
+	s, api := newMemoryGraphTestServer(t, true)
+	defer api.Close()
+	correctionTestMustPost(t, buildMux(s), "/v1/agents/sessions/start", map[string]any{
+		"session_id": correctionTestSession, "project": correctionTestProject, "agent": "codex", "agent_id": correctionTestAgent,
+	})
+	s.orchestratorAPIKey = "fixture-only"
+	const pointer = `{"project":"alpha","topic_path":"release/review","decision_id":"review","scope":"","agent_id":"agent-a"}`
+	run := func(cmd string, args ...string) map[string]any {
+		t.Helper()
+		flags := []string{cmd, "--project", "alpha", "--topic-path", "release/review", "--raw"}
+		if cmd != "remember" {
+			flags = append(flags, "--agent-id", correctionTestAgent, "--session-id", correctionTestSession)
+		}
+		child := exec.Command(bin, append(flags, args...)...)
+		child.Dir = t.TempDir()
+		child.Env = []string{"HOME=" + child.Dir, "TMPDIR=" + root, "CONTEXTLATTICE_ORCHESTRATOR_URL=" + api.URL,
+			"CONTEXTLATTICE_ORCHESTRATOR_API_KEY=" + s.orchestratorAPIKey, "CONTEXTLATTICE_NAMED_DECISION=" + pointer}
+		raw, err := child.CombinedOutput()
+		var out map[string]any
+		if err != nil || json.Unmarshal(raw, &out) != nil {
+			t.Fatalf("native %s: %v: %s", cmd, err, raw)
+		}
+		return out
+	}
+	read := func() map[string]any {
+		t.Helper()
+		packet := run("context", "What is the current release review policy?", "--no-auto-session")
+		if packet["schema_id"] != "cli_scoped_recall.v1" {
+			t.Fatal("missing decision wrapper")
+		}
+		return anyMap(packet["named_decision"])
+	}
+	const value = "Wait until both reviewers sign."
+	const detail = "Do not include draft assets."
+	run("correct", "--decision-id", "review", "--effect", "set", "--expect-version", "0", "--object", value)
+	if d := read(); d["recorded_value"] != nil || d["qualified_guidance"] != nil {
+		t.Fatal("a decision must not override an empty search refusal")
+	}
+	run("remember", "The current release review policy is recorded by the release review team.", "--file", "notes/review.md")
+	if d := read(); d["status"] != "needs_source_check" || d["recorded_value"] != value {
+		t.Fatalf("active decision missing from fresh packet: %v", d)
+	}
+	run("correct", "--decision-id", "review", "--effect", "detail", "--expect-version", "1", "--target-version", "1", "--object", detail)
+	d := read()
+	qualified := anyMap(d["qualified_guidance"])
+	parts := contextPackAnyList(qualified["details"])
+	if d["recorded_value"] != nil || qualified["value"] != value || len(parts) != 1 || anyMap(parts[0])["value"] != detail {
+		t.Fatal("qualified rule did not arrive as a whole")
+	}
+	run("correct", "--decision-id", "review", "--effect", "retract", "--expect-version", "2", "--target-version", "1")
+	if d := read(); d["status"] != "retracted" || d["recorded_value"] != nil || d["qualified_guidance"] != nil {
+		t.Fatal("the next process did not observe the retraction")
+	}
+}

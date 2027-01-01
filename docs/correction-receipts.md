@@ -118,3 +118,29 @@ as `needs_source_check`, with effective and receipt versions and read time. This
 is recorded guidance, not a verified outcome. Missing authority or an older
 owner yields no value; warming, contested, expired and retracted decisions do
 not supply instructions. There is no cached decision fallback.
+
+### Read the whole rule
+
+Read the `named_decision` beside the original packet. Check its address,
+`as_of`, `receipt_version` and `current_version`. A later receipt can withdraw
+an exception and make an earlier default current again.
+
+- `recorded_value` carries a simple decision.
+- `qualified_guidance` puts the value and every applicable detail in one
+  object. For example, a team might record “Use the draft preview” with
+  the condition “Only for internal reviews.” Check every detail and its
+  version before using the rule. A reader that understands only the
+  simple field should request the exact manual read.
+- If neither field is present, use the manual query above to check the
+  current decision. Do not reuse text from an earlier response.
+
+A native search can finish successfully with an empty result. For
+`status=succeeded`, compact recall requires `result_state=ready`, no
+continuation token, no pending sources and no refusal to show decision
+text. A manual read still uses the existing authority checks.
+
+The supplement allows 1,536 compact JSON bytes. The value and its details
+together can use up to 600 UTF-8 bytes of text. If any condition is
+malformed or the complete group would exceed either limit, the CLI
+withholds the whole group. If even the reference would displace the
+packet, the original packet takes priority.
