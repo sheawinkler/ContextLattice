@@ -685,20 +685,29 @@ var agentInstructionTargets = map[string]integrationTarget{
 func (c *cli) cmdAdoptIntegrate(args []string) error {
 	parsed := parseArgs(args, mergeStringFlags(commonStringFlags(), map[string]string{"repo": "repo", "agents": "agents"}), mergeBoolFlags(commonBoolFlags(), map[string]string{"dry-run": "dry_run", "check": "check"}))
 	if parsed.bool("help") {
-		return c.emitUsage("contextlattice_adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid [--check] --pretty")
+		return c.emitUsage("contextlattice_adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid [--project NAME] [--dry-run | --check] --pretty")
 	}
-	repo := parsed.string("repo", ".")
-	if repo == "" {
-		repo = "."
+	if len(parsed.pos) != 0 || parsed.has("agent") || parsed.has("agent_id") {
+		return errors.New("unexpected argument to integrate, select profiles with --agents")
 	}
-	absRepo, err := filepath.Abs(repo)
+	for _, flag := range []string{"repo", "agents", "project"} {
+		if parsed.has(flag) && parsed.string(flag, "") == "" {
+			return fmt.Errorf("--%s needs a value", flag)
+		}
+	}
+	for _, arg := range args {
+		if arg == "--repo=" || arg == "--agents=" || arg == "--project=" {
+			return errors.New("empty integration option")
+		}
+	}
+	repo, err := filepath.Abs(parsed.string("repo", "."))
 	if err != nil {
 		return err
 	}
-	profiles := loadAgentProfiles()
-	agents := splitCSV(parsed.string("agents", "codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid"))
+	requested := parsed.string("project", "")
+	agents := uniqueStrings(splitCSV(parsed.string("agents", defaultInstructionProfiles)))
 	if parsed.bool("check") {
-		audit := auditRepoIntegration(absRepo, agents)
+		audit := auditRepoIntegrationForProject(repo, agents, requested)
 		if err := c.emit(audit, parsed.bool("pretty")); err != nil {
 			return err
 		}
@@ -707,173 +716,37 @@ func (c *cli) cmdAdoptIntegrate(args []string) error {
 		}
 		return nil
 	}
-	byFile := map[string][]string{}
-	findings := []map[string]any{}
-	for _, agent := range agents {
-		target, ok := agentInstructionTargets[agent]
-		if !ok {
-			findings = append(findings, map[string]any{"reason": "unsupported_agent_instruction_target", "agent": agent})
-			continue
-		}
-		byFile[target.file] = append(byFile[target.file], agent)
-	}
+	files, project, _, findings := planIntegration(repo, agents, requested, false)
+	dryRun := parsed.bool("dry_run")
 	writes := []map[string]any{}
-	for file, fileAgents := range byFile {
-		path := filepath.Join(absRepo, file)
-		block := renderAgentInstructionBlock(fileAgents, profiles, parsed.string("project", "contextlattice"))
-		changed, err := upsertManagedBlock(path, block, parsed.bool("dry_run"))
-		if err != nil {
-			findings = append(findings, map[string]any{"reason": "write_failed", "path": path, "detail": err.Error()})
-			continue
-		}
-		writes = append(writes, map[string]any{"path": path, "agents": fileAgents, "changed": changed, "dry_run": parsed.bool("dry_run")})
-	}
-	sort.Slice(writes, func(i, j int) bool { return firstString(writes[i]["path"]) < firstString(writes[j]["path"]) })
-	ok := len(findings) == 0
-	return c.emit(map[string]any{
-		"ok":         ok,
-		"schema_id":  "contextlattice_agent_repo_integration.v1",
-		"repo":       absRepo,
-		"agents":     agents,
-		"writes":     writes,
-		"findings":   findings,
-		"next_steps": []string{"contextlattice_adopt status --pretty", "contextlattice_doctor --agents " + strings.Join(agents, ",") + " --skip-provider-smoke --pretty"},
-	}, parsed.bool("pretty"))
-}
-
-func auditRepoIntegration(repo string, agents []string) map[string]any {
-	const begin = "<!-- >>> contextlattice-agent-integration >>>"
-	const end = "<!-- <<< contextlattice-agent-integration <<< -->"
-	requiredSnippets := []string{
-		"ContextLattice Agent Integration",
-		"contextlattice_adopt install --pretty",
-		"contextlattice_adopt status --pretty",
-		"contextlattice_agent_adapter bootstrap",
-		"contextlattice_agent_adapter context-pack",
-		"contextlattice_checkpoint",
-		"degraded-memory mode",
-	}
-	byFile := map[string][]string{}
-	findings := []map[string]any{}
-	for _, agent := range agents {
-		target, ok := agentInstructionTargets[agent]
-		if !ok {
-			findings = append(findings, map[string]any{"reason": "unsupported_agent_instruction_target", "agent": agent})
-			continue
-		}
-		byFile[target.file] = append(byFile[target.file], agent)
-	}
-	files := []map[string]any{}
-	for file, fileAgents := range byFile {
-		sort.Strings(fileAgents)
-		path := filepath.Join(repo, file)
-		fileFindings := []map[string]any{}
-		data, err := os.ReadFile(path)
-		exists := err == nil
-		text := string(data)
-		if err != nil {
-			fileFindings = append(fileFindings, map[string]any{"reason": "instruction_file_missing", "path": path})
-		} else {
-			beginCount := strings.Count(text, begin)
-			endCount := strings.Count(text, end)
-			if beginCount != 1 {
-				fileFindings = append(fileFindings, map[string]any{"reason": "managed_begin_marker_count", "path": path, "count": beginCount})
-			}
-			if endCount != 1 {
-				fileFindings = append(fileFindings, map[string]any{"reason": "managed_end_marker_count", "path": path, "count": endCount})
-			}
-			if beginCount == 1 && endCount == 1 && strings.Index(text, begin) > strings.Index(text, end) {
-				fileFindings = append(fileFindings, map[string]any{"reason": "managed_markers_reversed", "path": path})
-			}
-			for _, snippet := range requiredSnippets {
-				if !strings.Contains(text, snippet) {
-					fileFindings = append(fileFindings, map[string]any{"reason": "required_snippet_missing", "path": path, "snippet": snippet})
+	if len(findings) == 0 {
+		profiles := loadAgentProfiles()
+		for _, f := range files {
+			next := f.updated(profiles, project)
+			changed := next != f.text
+			if changed && !dryRun {
+				if err := f.write(next); err != nil {
+					findings = append(findings, map[string]any{"reason": "write_failed", "path": f.path, "detail": err.Error()})
+					break
 				}
 			}
-			for _, agent := range fileAgents {
-				if !strings.Contains(text, "profile `"+agent+"`") {
-					fileFindings = append(fileFindings, map[string]any{"reason": "agent_profile_entry_missing", "path": path, "agent": agent})
-				}
-			}
-		}
-		findings = append(findings, fileFindings...)
-		files = append(files, map[string]any{"file": file, "path": path, "agents": fileAgents, "exists": exists, "ok": len(fileFindings) == 0, "findings": fileFindings})
-	}
-	sort.Slice(files, func(i, j int) bool { return firstString(files[i]["file"]) < firstString(files[j]["file"]) })
-	return map[string]any{
-		"ok":        len(findings) == 0,
-		"schema_id": "contextlattice_agent_repo_integration_audit.v1",
-		"repo":      repo,
-		"agents":    agents,
-		"files":     files,
-		"findings":  findings,
-	}
-}
-
-func renderAgentInstructionBlock(agents []string, profiles map[string]any, project string) string {
-	sort.Strings(agents)
-	var b strings.Builder
-	b.WriteString("<!-- >>> contextlattice-agent-integration >>>\n")
-	b.WriteString("# ContextLattice Agent Integration\n\n")
-	b.WriteString("Use ContextLattice as the local memory and context layer for non-trivial work in this repo.\n\n")
-	b.WriteString("Install or repair once per machine:\n\n")
-	b.WriteString("```bash\n")
-	b.WriteString("contextlattice_adopt install --pretty\n")
-	b.WriteString("contextlattice_adopt status --pretty\n")
-	b.WriteString("```\n\n")
-	b.WriteString("Agent profiles for this repo:\n\n")
-	for _, agent := range agents {
-		profile := asMap(profiles[agent])
-		target := agentInstructionTargets[agent]
-		agentID := firstString(profile["agent_id"], strings.ReplaceAll(agent, "-", "_")+"_agent")
-		topicPath := firstString(profile["topic_path"], "runbooks/"+agent+"-integration")
-		b.WriteString(fmt.Sprintf("- %s: profile `%s`, agent id `%s`, topic `%s`.\n", target.label, agent, agentID, topicPath))
-	}
-	b.WriteString("\nBefore planning or coding, run a scoped bootstrap/context pack when CLI tools are available:\n\n")
-	b.WriteString("```bash\n")
-	b.WriteString(fmt.Sprintf("contextlattice_agent_adapter bootstrap --agent <profile> --project %s --pretty\n", shellQuote(project)))
-	b.WriteString(fmt.Sprintf("contextlattice_agent_adapter context-pack --agent <profile> --project %s --pretty\n", shellQuote(project)))
-	b.WriteString("```\n\n")
-	b.WriteString("During long work, checkpoint decisions or blockers with `contextlattice_checkpoint` or `contextlattice_agent_adapter checkpoint`.\n")
-	b.WriteString("For compaction or handoff, write a concise handoff. Post-compaction readback is bounded and opportunistic; do not paste large readbacks into the prompt unless the previous state is actually needed.\n")
-	b.WriteString("If CLI tools are unavailable, use HTTP against `http://127.0.0.1:8075`: `POST /v1/agents/preflight`, `POST /memory/context-pack`, and `POST /memory/write`.\n")
-	b.WriteString("If memory is unreachable or degraded, continue from local evidence and state `degraded-memory mode` explicitly.\n")
-	b.WriteString("<!-- <<< contextlattice-agent-integration <<< -->\n")
-	return b.String()
-}
-
-func upsertManagedBlock(path, block string, dryRun bool) (bool, error) {
-	const begin = "<!-- >>> contextlattice-agent-integration >>>"
-	const end = "<!-- <<< contextlattice-agent-integration <<< -->"
-	currentRaw, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return false, err
-	}
-	current := string(currentRaw)
-	next := ""
-	if start := strings.Index(current, begin); start >= 0 {
-		if stopRel := strings.Index(current[start:], end); stopRel >= 0 {
-			stop := start + stopRel + len(end)
-			next = strings.TrimRight(current[:start], "\n") + "\n\n" + strings.TrimRight(block, "\n") + "\n" + strings.TrimLeft(current[stop:], "\n")
+			writes = append(writes, map[string]any{"path": f.path, "agents": f.agents, "changed": changed, "dry_run": dryRun})
 		}
 	}
-	if next == "" {
-		if strings.TrimSpace(current) == "" {
-			next = strings.TrimRight(block, "\n") + "\n"
-		} else {
-			next = strings.TrimRight(current, "\n") + "\n\n" + strings.TrimRight(block, "\n") + "\n"
-		}
+	out := map[string]any{
+		"ok": len(findings) == 0, "schema_id": "contextlattice_agent_repo_integration.v1",
+		"repo": repo, "project": project, "agents": agents, "writes": writes, "findings": findings,
 	}
-	if next == current {
-		return false, nil
+	if len(findings) == 0 {
+		out["next_steps"] = []string{"contextlattice_adopt status --pretty", "contextlattice_doctor --repo " + shellQuote(repo) + " --agents " + strings.Join(agents, ",") + " --project " + shellQuote(project) + " --pretty"}
 	}
-	if dryRun {
-		return true, nil
+	if err := c.emit(out, parsed.bool("pretty")); err != nil {
+		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return false, err
+	if len(findings) != 0 {
+		return errors.New("repo integration failed")
 	}
-	return true, os.WriteFile(path, []byte(next), 0644)
+	return nil
 }
 
 func shellQuote(value string) string {
@@ -5826,7 +5699,7 @@ func (c *cli) cmdRuntimeDoctor(args []string) error {
 		absRepo, err := filepath.Abs(repo)
 		repoAudit := map[string]any{"ok": false, "schema_id": "contextlattice_agent_repo_integration_audit.v1", "repo": repo, "findings": []map[string]any{{"reason": "repo_path_invalid", "detail": errString(err)}}}
 		if err == nil {
-			repoAudit = auditRepoIntegration(absRepo, splitCSV(parsed.string("agents", "codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid")))
+			repoAudit = auditRepoIntegrationForProject(absRepo, splitCSV(parsed.string("agents", defaultInstructionProfiles)), parsed.string("project", ""))
 		}
 		checks = append(checks, map[string]any{"name": "repo_integration", "ok": asBool(repoAudit["ok"]), "repo": absRepo, "audit": repoAudit, "explanation": "repo-local instruction blocks tell non-hooked agents how to bootstrap, checkpoint, handoff, and report lifecycle state"})
 	}
