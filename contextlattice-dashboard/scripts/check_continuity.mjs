@@ -42,7 +42,7 @@ try {
         return route.fulfill({ status: query === "denied" ? 403 : 502, json: { error: "fixture failure" } });
       }
       return route.fulfill({ json: {
-        schema_id: "agent_packet.v1", query, project: query === "mismatch" ? "wrong" : project,
+        ok: true, schema_id: "agent_packet.v1", query, project: query === "mismatch" ? "wrong" : project,
         evidence: [{ text: "answer-" + query, project }],
         next_actions: [{ label: "Inspect", command: "inspect-" + query }],
       } });
@@ -94,7 +94,8 @@ try {
     await ask.fill(query);
     check("edit clears evidence and actions before " + query, await noResult());
     await submit.click();
-    await page.getByText("fixture failure").waitFor();
+    await page.getByText(/Check your connection and gateway/).waitFor();
+    check("provider details stay hidden", !(await page.getByText("fixture failure").count()));
     check(query + " clears previous response", await noResult());
   }
   await run("revoked");
@@ -139,6 +140,80 @@ try {
   await page.waitForLoadState("networkidle");
   await page.locator(".cl-tree-branch").first().waitFor();
   check("restored page reloads selected topics", (await page.locator(".cl-topic-layout").innerText()).includes("second-only"));
+  const handoff = await context.newPage();
+  handoff.setDefaultTimeout(8000);
+  handoff.on("pageerror", (error) => errors.push(error.message));
+  await handoff.setViewportSize({ width: 360, height: 800 });
+  let note;
+  let writes = 0;
+  let checks = 0;
+  let reads = 0;
+  let change = false;
+  let wrongQuestionFields = false;
+  await handoff.route("**/api/memory/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== base) return route.abort();
+    if (url.pathname === "/api/memory/write") {
+      note = request.postDataJSON();
+      writes++;
+      if (writes > 1) return route.abort();
+      return route.fulfill({ json: {
+        ok: true, project: note.projectName, file: note.fileName, event_id: "one",
+      } });
+    }
+    if (url.pathname === "/api/memory/agent-packet" && note) {
+      const body = request.postDataJSON();
+      const { project, query } = body;
+      wrongQuestionFields ||= Object.keys(body).sort().join(",") !== "project,query" ||
+        query.includes(note.content) || query.includes(note.fileName);
+      checks++;
+      return route.fulfill({ json: {
+        ok: true, schema_id: "agent_packet.v1", project, query,
+        decision_gate: { decision: "verify" },
+        evidence: checks === 1 ? [] : [{
+          citation: project + " / " + note.fileName + " / notes", text: note.content,
+        }],
+      } });
+    }
+    if (url.pathname === "/api/memory/raw" && note) {
+      reads++;
+      return route.fulfill({ json: {
+        memory_id: url.searchParams.get("memory_id"),
+        memory: { project: note.projectName, file: note.fileName, content: note.content,
+          event_id: change ? "changed" : "one" },
+      } });
+    }
+    return route.fallback();
+  });
+  await handoff.goto(base + "/setup");
+  const button = (name) => handoff.getByRole("button", { name, exact: true });
+  const handoffError = handoff.locator(".handoff [role=alert]");
+  const receipt = handoff.locator(".handoff-result");
+  await handoff.waitForFunction(() => document.querySelector(".handoff input")?.value);
+  check("visiting setup never saves a note", writes === 0 && await button("Check recall").isDisabled());
+  await button("Save decision").press("Enter");
+  await handoff.waitForFunction(() => document.activeElement.id === "handoff-question");
+  await handoff.keyboard.press("Tab");
+  await handoff.keyboard.press("Space");
+  await handoffError.getByText(/No exact citation/).waitFor();
+  check("missing evidence gives no success", reads === 0 && !(await receipt.count()));
+  await button("Check recall").click();
+  await receipt.getByText("Citation and saved note match").waitFor();
+  check("retry sends only a question and project", !wrongQuestionFields && writes === 1 && checks === 2 && reads === 1);
+  check("handoff fits a phone", await handoff.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  change = true;
+  await button("Check again").click();
+  await handoffError.getByText(/could not be matched/).waitFor();
+  check("a newer version invalidates the receipt", !(await receipt.count()) && writes === 1);
+  await button("New example").click();
+  await button("Save decision").click();
+  await handoffError.getByText(/could not be confirmed/).waitFor();
+  await button("Check recall").click();
+  await receipt.getByText("Source found without a write receipt").waitFor();
+  check("recovery never claims a missing write receipt", writes === 2 &&
+    !(await handoff.getByText("Write confirmed", { exact: true }).count()));
+  await handoff.close();
   await page.clock.install();
   await hide(true);
   check("hidden tab clears project evidence", !(await page.locator(".cl-tree-branch").count()));
