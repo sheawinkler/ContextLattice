@@ -149,7 +149,8 @@ func TestAgentPacketDenseQueryKeepsCitationAndContinuation(t *testing.T) {
 		map[string]any{"text": objective, "citation": "notes/owner.md"},
 	}
 	packet := buildAgentPacket(response, request, "context_pack")
-	assertPacketDecision(t, packet, "act")
+	// The initial 1600-byte limit already omitted part of the objective.
+	assertPacketDecision(t, packet, "verify")
 	packet = finalizeAgentPacketWithIdentity(packet, nil, request, now)
 	assertPacketDecision(t, packet, "verify")
 	budget := anyMap(packet["token_budget"])

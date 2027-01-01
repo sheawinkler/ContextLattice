@@ -86,9 +86,10 @@ func buildAgentPacket(response map[string]any, request map[string]any, surface s
 			ranked = findings
 		}
 	}
+	shortened := len(query) > 1600
 	query = clipText(query, 1600)
 	evidence, alignment := compactAgentPacketEvidenceMode(ranked, query, 8, proofMode)
-	uncertainty := agentPacketUncertainty(evidence, alignment, anyToBool(sourceCoverage["complete"]), false)
+	uncertainty := agentPacketUncertainty(evidence, alignment, anyToBool(sourceCoverage["complete"]), shortened)
 	decisionGate := agentPacketDecisionGate(response, uncertainty, surface)
 	quality := anyMap(response["context_pack_quality"])
 	if len(quality) == 0 {
@@ -127,6 +128,9 @@ func buildAgentPacket(response map[string]any, request map[string]any, surface s
 		"actual_tokens":     1,
 		"target_met":        true,
 		"within_hard_limit": true,
+	}
+	if shortened {
+		tokenBudget["query_shortened"] = true
 	}
 	if requestedHard < hard {
 		tokenBudget["requested_hard_limit_tokens"] = requestedHard
@@ -186,10 +190,11 @@ func buildAgentPacket(response map[string]any, request map[string]any, surface s
 }
 
 func compactAgentPacketEvidence(items []any, query string, limit int) ([]any, float64) {
-	return compactAgentPacketEvidenceMode(items, query, limit, false)
+	rows, hit := compactAgentPacketEvidenceMode(items, query, limit, false)
+	return rows, hit.score
 }
 
-func compactAgentPacketEvidenceMode(items []any, query string, limit int, proofMode bool) ([]any, float64) {
+func compactAgentPacketEvidenceMode(items []any, query string, limit int, proofMode bool) ([]any, packetAlignment) {
 	seen := map[string]struct{}{}
 	out := []any{}
 	for _, raw := range items {
@@ -235,28 +240,6 @@ func compactAgentPacketEvidenceMode(items []any, query string, limit int, proofM
 	return out, agentPacketEvidenceAlignment(out, query)
 }
 
-// Score exactly the text and metadata the caller can inspect, including any
-// clipping that was necessary to meet the transport budget.
-func agentPacketEvidenceAlignment(evidence []any, query string) float64 {
-	if len(evidence) == 0 {
-		return 0
-	}
-	terms := synthesisPackQueryTokens(query)
-	total := 0.0
-	for _, raw := range evidence {
-		item := anyMap(raw)
-		relevance := lexicalEvidenceAlignment(terms, strings.Join([]string{
-			anyToString(item["text"]),
-			anyToString(item["file"]),
-			anyToString(item["topic_path"]),
-			anyToString(item["project"]),
-		}, " "))
-		item["relevance"] = roundFloat(relevance, 3)
-		total += relevance
-	}
-	return roundFloat(total/float64(len(evidence)), 3)
-}
-
 func lexicalEvidenceAlignment(queryTerms []string, text string) float64 {
 	if len(queryTerms) == 0 {
 		return 1
@@ -275,7 +258,8 @@ func normalizeEvidenceText(text string) string {
 	return strings.Join(strings.Fields(strings.ToLower(strings.TrimSpace(text))), " ")
 }
 
-func agentPacketUncertainty(evidence []any, alignment float64, complete, shortened bool) map[string]any {
+func agentPacketUncertainty(evidence []any, match packetAlignment, complete, shortened bool) map[string]any {
+	alignment := match.score
 	reasons := []any{}
 	status := "grounded"
 	if len(evidence) == 0 {
@@ -287,6 +271,12 @@ func agentPacketUncertainty(evidence []any, alignment float64, complete, shorten
 	} else if alignment < 0.45 {
 		status = "partial_alignment"
 		reasons = append(reasons, "Only part of the request is directly supported by selected evidence.")
+	}
+	if match.missingIdentifier {
+		if status == "grounded" {
+			status = "partial_alignment"
+		}
+		reasons = append(reasons, "No visible item contains all requested numbers and short identifiers together. Check the exact reference before acting.")
 	}
 	if agentPacketCitationCount(evidence) < len(evidence) {
 		if status == "grounded" {
