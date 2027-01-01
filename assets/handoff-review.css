@@ -257,7 +257,27 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
   opacity: 0; position: absolute; margin: 0; padding: 0; inset: 0; height: 100%; cursor: pointer;
 }
 #finder { overscroll-behavior: contain; }
-#note-query::placeholder { color: var(--muted); opacity: 1; }
+#note-query::placeholder, #note-text::placeholder { color: var(--muted); opacity: 1; }
+#finder #find-help { font-size: .92rem; margin: .45rem 0; }
+#find-form > label { margin-top: .85rem; }
+#note-editor { margin-top: .65rem; border-block: 1px solid var(--rule); }
+#note-editor summary { color: var(--lime); font-weight: 600; }
+#note-editor label { margin-top: .2rem; font-family: var(--mono); }
+#note-editor[open] #draft-state, #note-editor[open] ~ .note-controls #note-sample { display: none; }
+#note-editor[open] ~ .note-controls { margin-top: .6rem; }
+#note-editor[open] ~ #project-label { margin-top: .15rem; }
+#note-text { padding: .75rem; line-height: 1.5; }
+#note-text[aria-invalid="true"] { border-color: var(--red); }
+#draft-state, #draft-size, #draft-help { font-size: .85rem; color: var(--muted); font-weight: normal; }
+#draft-size.over { color: var(--red); }
+.draft-actions { display: flex; gap: .15rem .7rem; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: .4rem; }
+#save-note { padding-inline: .65rem; font-size: .86rem; }
+#draft-help { margin: .25rem 0 .6rem; }
+#discard-prompt { border-block: 1px solid var(--amber); padding: .85rem 0; margin-top: .9rem; }
+#discard-prompt p { color: var(--amber); margin: 0 0 .65rem; }
+#discard-prompt .draft-actions { gap: .5rem; }
+#discard-prompt button { flex: 1 auto; }
+#discard-prompt:not([hidden]) ~ #find-form, #discard-prompt:not([hidden]) ~ #find-help { display: none; }
 #team-next { padding-top: .65rem; border-top: 1px solid var(--rule); margin-top: 1.4rem; }
 #team-next a { display: inline-flex; gap: .45rem; min-height: 44px; align-items: center; color: var(--lime); font-weight: 600; }
 #team-next p { font-size: .84rem; margin-top: .15rem; }

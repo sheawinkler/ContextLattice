@@ -189,7 +189,7 @@
     flush();
   }
 
-  async function ask(files, project, query, signal = new AbortController().signal) {
+  async function ask(files, project, query, signal = new AbortController().signal, written) {
     if (!globalThis.crypto?.subtle) reject("File checks need Web Crypto. Open the offline file in a desktop browser that supports it, or use the HTTPS site.");
     if (bytes(project) > 80 || !/^[\p{L}\p{Nd}][\p{L}\p{Nd}_.-]*$/u.test(project) || withheld(project)) {
       reject("Use a short project name with letters, digits, dots, dashes or underscores.");
@@ -208,6 +208,7 @@
       bytes_read: 0, passages: 0, omitted_passages: 0, query, query_terms: wanted.size,
       matched_passages: 0, omitted_matches: 0, result: "no_match", evidence: [],
       reader: "browser",
+      ...(written && chosen.includes(written) ? { typed_file: written.name } : {}),
     };
     for (const file of chosen) {
       signal.throwIfAborted();
