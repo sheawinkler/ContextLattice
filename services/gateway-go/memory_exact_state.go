@@ -289,6 +289,7 @@ func (m *memoryStore) registerExactStatePathWithFenceLocked(project string, file
 		}
 	}
 	m.recent = filtered
+	m.rollupCacheEpoch++
 	m.rollupCache = map[string]topicRollupCacheEntry{}
 	if err := m.persistCurrentStateTransactionWithExactStateLocked(nil, project, 0, indexPayload); err != nil {
 		if !errors.Is(err, errMemoryCurrentStateTransactionCommitted) {

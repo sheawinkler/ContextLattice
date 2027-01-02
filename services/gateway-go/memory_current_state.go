@@ -2466,10 +2466,8 @@ func (m *memoryStore) captureCurrentStateMutationSnapshotLocked(key, project, to
 		snapshot.recentFirstExists = true
 	}
 	if m.rollupCache != nil {
-		cacheProject := normalizeRollupProject(projectKey)
 		for cacheKey, entry := range m.rollupCache {
-			parts := strings.SplitN(cacheKey, "|", 2)
-			if len(parts) == 2 && strings.EqualFold(parts[0], cacheProject) {
+			if topicRollupAffected(cacheKey, projectKey) {
 				if snapshot.rollupCacheProjectEntries == nil {
 					snapshot.rollupCacheProjectEntries = map[string]topicRollupCacheEntry{}
 				}
@@ -2659,10 +2657,8 @@ func (m *memoryStore) restoreCurrentStateMutationSnapshotLocked(snapshot memoryC
 		if m.rollupCache == nil {
 			m.rollupCache = map[string]topicRollupCacheEntry{}
 		}
-		cacheProject := normalizeRollupProject(snapshot.project)
 		for cacheKey := range m.rollupCache {
-			parts := strings.SplitN(cacheKey, "|", 2)
-			if len(parts) == 2 && strings.EqualFold(parts[0], cacheProject) {
+			if topicRollupAffected(cacheKey, snapshot.project) {
 				delete(m.rollupCache, cacheKey)
 			}
 		}
