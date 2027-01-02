@@ -55,6 +55,62 @@ function routeName(route) {
     : route.replace(/^\/|\/$|\.html$/g, "").replaceAll("/", "-");
 }
 
+async function auditReleaseHistory(page, prefix, failures) {
+  const field = page.locator("#release-query");
+  const cards = page.locator(".update-card:visible");
+  const all = await cards.count();
+  if (!(await field.isVisible())) {
+    failures.push(`${prefix}: release search missing`);
+    return;
+  }
+  // The 5.0.2 notes also discuss 5.0.1. A version search must find only the heading.
+  for (const version of ["v5.2.0", "5.1.2", "5.0.1"]) {
+    await field.fill(version);
+    const labels = await cards.locator(".update-meta").allInnerTexts();
+    const tag = labels[0]?.toLowerCase().match(/\bv(\d+\.\d+\.\d+)\b/)?.[1];
+    if (labels.length !== 1 || tag !== version.replace(/^v/, "")) {
+      failures.push(`${prefix}: wrong release for ${version}`);
+    }
+  }
+  await field.fill("nonexistent-version-99999");
+  if (await cards.count() || !(await page.locator("#release-count").innerText()).includes("No matches")) {
+    failures.push(`${prefix}: expected an empty release search`);
+  }
+  await page.locator("#release-reset").click();
+  if (await cards.count() !== all || !(await field.evaluate(element => element === document.activeElement))) {
+    failures.push(`${prefix}: clearing did not restore the release history and focus`);
+  }
+}
+
+async function auditInstallerComparison(page, prefix, failures) {
+  const input = page.locator("#release-file");
+  const result = page.locator("#release-result");
+  if (!(await input.isVisible())) {
+    failures.push(`${prefix}: installer comparison unavailable`);
+    return;
+  }
+  const file = { name: "sample.dmg", mimeType: "application/octet-stream", buffer: Buffer.from("short") };
+  await input.setInputFiles(file);
+  if (await result.getAttribute("data-state") !== "size") failures.push(`${prefix}: wrong size accepted`);
+  // A same-size in-memory test file exercises the real Web Crypto path without a network request.
+  const row = page.locator(".release-files li").first();
+  const original = await row.locator("a").getAttribute("href");
+  const size = Number(await row.getAttribute("data-bytes"));
+  if (!(size > 0 && size <= 16_000_000)) {
+    failures.push(`${prefix}: expected size is out of bounds`);
+    return;
+  }
+  await input.setInputFiles({ ...file, name: original.split("/").pop(), buffer: Buffer.alloc(size) });
+  await page.waitForFunction(() => document.querySelector("#release-result").dataset.state !== "busy");
+  if (await result.getAttribute("data-state") !== "different") {
+    failures.push(`${prefix}: a same-size file with different bytes must fail`);
+  }
+  await page.locator("#release-clear").click();
+  if (await result.textContent() || await input.inputValue() || !(await input.evaluate(el => el === document.activeElement))) {
+    failures.push(`${prefix}: clearing must discard the file and result and restore focus`);
+  }
+}
+
 async function auditHandoff(page, prefix, failures) {
   const trial = page.locator('.hero-actions a[href="#handoff"]');
   const controls = page.locator('#handoff input[type="radio"]');
@@ -1077,6 +1133,8 @@ async function audit() {
           failures.push(`${prefix}: browser errors ${consoleErrors.join(" | ")}`);
         }
 
+        if (route === "/updates.html") await auditReleaseHistory(page, prefix, failures);
+        if (route === "/installation.html") await auditInstallerComparison(page, prefix, failures);
         if (route === "/") await auditHandoff(page, prefix, failures);
         if (route === "/app.html") {
           const download = page.locator('a[download="ContextLattice.html"]');

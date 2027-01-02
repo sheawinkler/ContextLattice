@@ -8,6 +8,8 @@
   <link rel="canonical" href="https://contextlattice.io/installation.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
   <link rel="stylesheet" href="styles-gray.css?v=20260724c" />
+  <link rel="stylesheet" href="assets/releases.css?v=20270102a" />
+  <script src="assets/releases.js?v=20270102a" defer></script>
 </head>
 <body class="home">
   <main class="container">
@@ -56,6 +58,7 @@
       <nav class="page-nav-inline" aria-label="On this page">
         <a href="#install-quickstart">Quickstart</a>
         <a href="#install-download">Downloads</a>
+        <a href="#check-download">Check a file</a>
         <a href="#install-monitoring">Monitoring</a>
         <a href="#install-requirements">Requirements</a>
         <a href="#install-modes">Modes</a>
@@ -94,21 +97,70 @@ contextlattice doctor --pretty</code></pre>
       </article>
     </section>
 
-    <section class="section" id="install-download">
-      <article class="card">
-        <div class="kicker">Distribution</div>
-        <h3>Download options by user type</h3>
-        <div class="priority-row"><span class="priority-chip recommended">Recommended</span></div>
-        <p>The <a href="https://github.com/sheawinkler/ContextLattice/releases/tag/v5.2.0">v5.2.0 public release</a> is an unsigned technical preview. Its installer artifacts are not signed or notarized. Check the release notes and published checksums before installing.</p>
-        <ul class="spec-list">
-          <li><strong>macOS technical preview:</strong> <a href="https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-macOS-universal.dmg" target="_blank" rel="noreferrer">Download unsigned macOS DMG</a>. Expect Gatekeeper warnings for this release; the source/CLI route is recommended.</li>
-          <li><strong>Homebrew macOS users:</strong> <code>brew tap sheawinkler/contextlattice</code> then <code>brew install --cask contextlattice</code></li>
-          <li><strong>Less technical Windows users:</strong> <a href="https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-windows-x64.msi" target="_blank" rel="noreferrer">Download Windows MSI</a></li>
-          <li><strong>Less technical Linux users:</strong> <a href="https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-linux-bootstrap.tar.gz" target="_blank" rel="noreferrer">Download Linux Bundle (tar.gz)</a></li>
-          <li><strong>Technical/dev users (default):</strong> clone repo or download <a href="https://github.com/sheawinkler/ContextLattice/archive/refs/heads/main.zip" target="_blank" rel="noreferrer">main ZIP</a></li>
-          <li><strong>Primary CLI path:</strong> <code>gmake quickstart</code> remains the prescribed path for technical operators and terminal-capable agents.</li>
-          <li><strong>DMG helper:</strong> writes <code>$HOME/ContextLattice/setup/agent_contextlattice_instructions.md</code> (copied to clipboard) and <code>$HOME/ContextLattice/setup/agent_smoke_write_read.md</code> for immediate write/read validation.</li>
+    <section class="section" id="install-download" aria-labelledby="download-title">
+      <article class="card release-download">
+        <div class="kicker">Public preview · <span id="release-version">v5.2.0</span></div>
+        <h2 id="download-title">Download an installer</h2>
+        <p>The <a href="https://github.com/sheawinkler/ContextLattice/releases/tag/v5.2.0">v5.2.0 public release</a> is an unsigned technical preview. The macOS installer has no notarization and may trigger a Gatekeeper warning. For the recommended source setup, use the <a href="#install-quickstart">CLI quickstart</a>.</p>
+        <ul class="release-files">
+          <li data-bytes="14054679">
+            <a href="https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-macOS-universal.dmg" rel="noreferrer">
+              <strong>macOS</strong>
+              <span>Universal DMG · 14.1 MB</span>
+              <span class="release-arrow" aria-hidden="true">↓</span>
+            </a>
+            <details>
+              <summary>SHA-256<span> for macOS</span></summary>
+              <code>967c40bfa2ade4b0923b8d1a84d30ba4e2ecfbb2af22d206ccda4d4b6f4ba87f</code>
+            </details>
+          </li>
+          <li data-bytes="14219776">
+            <a href="https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-windows-x64.msi" rel="noreferrer">
+              <strong>Windows</strong>
+              <span>x64 MSI · 14.2 MB</span>
+              <span class="release-arrow" aria-hidden="true">↓</span>
+            </a>
+            <details>
+              <summary>SHA-256<span> for Windows</span></summary>
+              <code>ef584a8e15ad762068e56bf81a81240b9dd90ac2aa911f039f8dfe8fca449e0e</code>
+            </details>
+          </li>
+          <li data-bytes="13753388">
+            <a href="https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-linux-bootstrap.tar.gz" rel="noreferrer">
+              <strong>Linux</strong>
+              <span>Bootstrap tar.gz · 13.8 MB</span>
+              <span class="release-arrow" aria-hidden="true">↓</span>
+            </a>
+            <details>
+              <summary>SHA-256<span> for Linux</span></summary>
+              <code>ae5fc799d06149a2617dc39cb35a35d8097d9b7714918b32c2524bad2c6006b1</code>
+            </details>
+          </li>
         </ul>
+        <section id="check-download" aria-labelledby="check-title">
+          <h3 id="check-title">Check a download</h3>
+          <p id="check-help">Compare one of these three files with the <a rel="noreferrer" href="https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-SHA256SUMS.txt">published checksums</a>. The file stays in this tab. A match tells you the bytes agree. It cannot prove who published them.</p>
+          <div id="release-check" hidden>
+            <div class="release-input">
+              <label class="release-picker">
+                <input id="release-file" type="file" aria-label="Choose installer to check" aria-describedby="check-help" />
+                Choose installer
+              </label>
+              <button type="button" id="release-clear" hidden>Clear</button>
+            </div>
+            <div id="release-result" role="status" aria-atomic="true"></div>
+          </div>
+          <noscript>To check manually, compare the SHA-256 of your file against the checksum for your platform above.</noscript>
+        </section>
+        <details class="release-more">
+          <summary>Source, Homebrew and setup instructions</summary>
+          <ul class="spec-list">
+            <li><strong>Primary CLI path</strong> · <code>gmake quickstart</code> remains the prescribed path for technical operators and terminal-capable agents.</li>
+            <li>Clone the <a href="https://github.com/sheawinkler/ContextLattice" rel="noreferrer">repository</a> or get the <a href="https://github.com/sheawinkler/ContextLattice/archive/refs/heads/main.zip" rel="noreferrer">main ZIP</a>. The development branch can include changes made after the release.</li>
+            <li>For Homebrew, run <code>brew tap sheawinkler/contextlattice</code> then <code>brew install --cask sheawinkler/contextlattice/contextlattice</code>. Open ContextLattice to start setup. Read the <a href="https://github.com/sheawinkler/homebrew-contextlattice" rel="noreferrer">tap guide</a> before removing local data.</li>
+            <li>The DMG helper puts agent instructions and a write/read example under <code>$HOME/ContextLattice/setup/</code>.</li>
+          </ul>
+        </details>
       </article>
     </section>
 
