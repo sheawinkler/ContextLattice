@@ -851,6 +851,34 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertIn('src="assets/note-finder.js?v=', page)
         self.assertTrue((site / "assets/note-finder.js").is_file())
 
+    def test_pilot_is_one_download_with_local_inputs_and_a_pinned_policy(self) -> None:
+        site = ROOT / "docs/public_overview"
+        page = (site / "pilot.html").read_text(encoding="utf-8")
+        self.assertLess(len(page.encode("utf-8")), 32 * 1024)
+        self.assertIn("connect-src 'none'", page)
+        self.assertIn("form-action 'none'", page)
+        for element in ("style", "script"):
+            blocks = re.findall(f"<{element}>(.*?)</{element}>", page, re.S)
+            self.assertEqual(1, len(blocks))
+            digest = base64.b64encode(hashlib.sha256(blocks[0].encode("utf-8")).digest()).decode("ascii")
+            self.assertIn(f"{element}-src 'sha256-{digest}'", page)
+        for entry in ("index.html", "premium.html", "app.html"):
+            self.assertIn('href="pilot.html"', (site / entry).read_text(encoding="utf-8"))
+        guide = (site / "assets/plan-guide.js").read_text(encoding="utf-8")
+        self.assertIn("https://contextlattice.io/pilot.html", guide)
+        commands = re.findall(r'<code translate="no" class="command" id="cmd-\d">([^<]+)</code>', page)
+        self.assertEqual(3, len(commands))
+        for command in commands:
+            self.assertIn(command, guide)
+        self.assertIn(" --project handoff-demo --file notes/archive.md", commands[0])
+        self.assertIn("--project handoff-demo --no-auto-session", commands[1])
+        self.assertEqual(commands[1].replace("handoff-demo", "handoff-empty"), commands[2])
+        for forbidden in ("<script src", "fetch(", "localStorage", "sessionStorage", "innerHTML",
+                          "document.cookie", "sendBeacon", "XMLHttpRequest", "indexedDB", "<form"):
+            self.assertNotIn(forbidden, page)
+        self.assertEqual(page.count('type="file"'), 2)
+        self.assertIn('id="export" hidden', page)
+
     def test_offline_review_is_a_reproducible_blank_copy(self) -> None:
         site = ROOT / "docs/public_overview"
         link = 'href="assets/contextlattice-offline.html" download="ContextLattice.html"'
@@ -1074,7 +1102,7 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertNotIn('class="lane-table"', premium)
         self.assertIn('href="styles-editorial.css?v=20260724c"', premium)
         self.assertIn('href="styles-pricing.css?v=20270102a"', premium)
-        self.assertIn('src="assets/plan-guide.js?v=20270102b"', premium)
+        self.assertIn('src="assets/plan-guide.js?v=20270102c"', premium)
 
         for plan, (attrs, card) in zip(contract["plans"], cards, strict=True):
             self.assertEqual(attrs.get("id"), f"plan-{plan['id']}")

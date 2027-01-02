@@ -1,6 +1,6 @@
 """Build the blank offline viewer from the same markup and readers as app.html.
 
-Run python3 scripts/build_offline_review.py --write after changing the viewer.
+Run python3 scripts/build_offline_review.py --write after changing the viewer or pilot.
 Only versioned site assets are inputs. Never serialize an open review.
 """
 
@@ -152,6 +152,24 @@ def render() -> str:
 """
 
 
+def pilot_page() -> str:
+    """Pin the two inline blocks in the self-contained trial, including whitespace."""
+    page = (SITE / "pilot.html").read_text(encoding="utf-8")
+    styles = re.findall(r"<style>(.*?)</style>", page, re.S)
+    scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
+    if len(styles) != 1 or len(scripts) != 1:
+        raise ValueError("Expected one stylesheet and one script in pilot.html")
+    policy = (
+        "default-src 'none'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; "
+        f"style-src {digest(styles[0])}; script-src {digest(scripts[0])}"
+    )
+    prefix = '<meta http-equiv="Content-Security-Policy" content="'
+    result, matches = re.subn(re.escape(prefix) + '[^"]*"', prefix + policy + '"', page)
+    if matches != 1:
+        raise ValueError("Expected one content security policy in pilot.html")
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -159,8 +177,14 @@ def main() -> int:
     mode.add_argument("--check", action="store_true")
     args = parser.parse_args()
     data = render().encode("utf-8")
+    trial = SITE / "pilot.html"
+    expected = pilot_page().encode("utf-8")
     if args.write:
         OUTPUT.write_bytes(data)
+        trial.write_bytes(expected)
+    elif trial.read_bytes() != expected:
+        print("Pilot policy differs. Run python3 scripts/build_offline_review.py --write")
+        return 1
     elif not OUTPUT.is_file() or OUTPUT.read_bytes() != data:
         print("Offline app differs. Run python3 scripts/build_offline_review.py --write")
         return 1
