@@ -324,8 +324,9 @@
     return pairs;
   }
 
+  const includedCheck = "Matched as part of the selection.";
   const checkMessages = {
-    unchecked: "No separate check for this quote.",
+    unchecked: "Original not checked.",
     written: "Entered in this tab. Compare a saved copy to check the file.",
     checking: "Checking the selected file…",
     matched: "File digest and cited lines match. Confirm the context in the original.",
@@ -363,6 +364,12 @@
     byId("verdict").dataset.severity = severity;
     byId("reasons").replaceChildren(...reasons.map((reason) => node("li", reason)));
     byId("review").classList.toggle("recheck-needed", Boolean(setBlocked(current)));
+    if (current.review) {
+      const unchecked = "#evidence .current .original[data-outcome=unchecked] .check-result";
+      for (const result of document.querySelectorAll(unchecked)) {
+        result.textContent = current.setCheck === "matched" ? includedCheck : checkMessages.unchecked;
+      }
+    }
     const allowed = canPreview(current);
     byId("preview").disabled = !allowed;
     const pilot = byId("team-next");
@@ -631,7 +638,7 @@
       for (const [key, value] of notes(row)) lines.push(key + "  " + quote(value));
       if (row.file) {
         const included = current.setCheck === "matched" && row.check === "unchecked";
-        lines.push("Local check  " + quote(included ? "Matched as part of the selection." : checkMessages[row.check || "unchecked"]));
+        lines.push("Local check  " + quote(included ? includedCheck : checkMessages[row.check || "unchecked"]));
       }
     }
     return lines.join("\n");
