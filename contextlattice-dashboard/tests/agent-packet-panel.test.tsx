@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import FirstHandoff from "../components/FirstHandoff";
 import {
-  exampleNote, findCitedDecision, matchesCurrentNote, memoryId, noteIssue,
+  checkedDecisionBrief, exampleNote, findCitedDecision, matchesCurrentNote, memoryId, noteIssue,
   terminalCheck, terminalWrite, writeReceipt,
 } from "../lib/firstHandoff";
 import { packetFailure, questionIssue } from "../lib/packetQuestion";
@@ -224,6 +224,37 @@ test("a matching note cannot override the evidence checks in Console", () => {
     assert.equal(reviewPacket(evidence).decision, expected);
     assert.equal(findCitedDecision(evidence, note, packet.query)?.decision, expected);
   }
+});
+
+test("the first brief carries only the checked note, with limits and no authority to act", () => {
+  const note = { projectName: "atlas", fileName: "decision.md", content: 'Review "Beta"\nbefore publication.' };
+  const receipt = { eventId: "event-private", hash: "hash-private" };
+  const memory = { project: "atlas", file: note.fileName, content: note.content, event_id: receipt.eventId, content_hash: receipt.hash };
+  const raw = { memory, memory_id: memoryId(note) };
+  const row = { text: note.content, citation: "atlas / decision.md / notes" };
+  const packet = {
+    ...readyPacket, evidence: [row, { text: "another-private-note", citation: "other.md" }],
+    continuation: { status: "running", token: "private-continuation" },
+    decision_gate: { ...readyPacket.decision_gate, contradiction_count: 1, reasons: ["private-details"] },
+  };
+  const now = new Date("2027-01-01T00:15:30Z");
+  const text = checkedDecisionBrief(packet, note, packet.query, receipt, raw, now);
+  for (const field of [JSON.stringify(note.content), note.projectName, note.fileName, packet.query,
+    now.toISOString(), "Verification required", "Sources disagree", "other sources", "pending"]) {
+    assert.ok(text.includes(field), field);
+  }
+  assert.doesNotMatch(text, /private|other\.md|cat release-proof|\nbefore publication/);
+  for (const invalid of [null, {}, { eventId: "stale" }, { hash: "stale" }]) {
+    assert.equal(checkedDecisionBrief(packet, note, packet.query, invalid, raw, now), "");
+  }
+  for (const invalid of [
+    { ...packet, project: "elsewhere" },
+    { ...packet, query: "different" },
+    { ...packet, evidence: [row, { text: "uncited" }] },
+    { ...packet, decision_gate: { decision: "abstain" } },
+    { ...packet, evidence: [{ ...row, proof: { support: [{ project: "another" }] } }] },
+  ]) assert.equal(checkedDecisionBrief(invalid, note, packet.query, receipt, raw, now), "");
+  assert.equal(checkedDecisionBrief(packet, note, packet.query, receipt, { ...raw, error: "stale" }, now), "");
 });
 
 test("receipts and current records must agree even when two versions have the same text", () => {

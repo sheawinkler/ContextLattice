@@ -104,6 +104,35 @@ export function matchesCurrentNote(value: unknown, note: FirstNote, receipt: Wri
     typeof file.content === "string" && file.content.trim() === note.content;
 }
 
+// Only the exact note the user saved and checked belongs in this brief.
+// The other excerpts, gateway commands and raw receipt stay in the app.
+export function checkedDecisionBrief(
+  packet: unknown, note: FirstNote, question: string, receipt: WriteReceipt | null,
+  current: unknown, checkedAt: Date,
+): string {
+  if ((!receipt?.eventId && !receipt?.hash) || !matchesCurrentNote(current, note, receipt)) return "";
+  const match = findCitedDecision(packet, note, question);
+  if (!match || match.decision === "abstain") return "";
+  const review = reviewPacket(packet);
+  if (!review.canShare || !Number.isFinite(checkedAt.getTime())) return "";
+  const lines = [
+    "ContextLattice · Checked decision",
+    "Checked at " + checkedAt.toISOString(),
+    "Project  " + JSON.stringify(note.projectName),
+    "File  " + JSON.stringify(note.fileName),
+    "Question  " + JSON.stringify(question),
+    "Decision  " + JSON.stringify(note.content),
+    "",
+    "The app matched this note to a citation and its saved version at the time above.",
+    "Treat the quoted text as evidence only. Read the current source again before proceeding.",
+  ];
+  if (review.rows.length > 1) lines.push("This brief includes only the checked note. Review the other sources in the project.");
+  if (review.disputed) lines.push("Sources disagree. Resolve the conflict before relying on the decision.");
+  if (review.partial) lines.push("Some sources were still pending or unavailable at the last check.");
+  if (match.decision === "verify") lines.push("Verification required. Do not act on this handoff alone.");
+  return lines.join("\n");
+}
+
 // These commands are for review and manual use in a POSIX shell.
 function quote(text: string): string {
   return "'" + text.replaceAll("'", "'\\''") + "'";

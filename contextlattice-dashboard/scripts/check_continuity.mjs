@@ -186,6 +186,11 @@ try {
     }
     return route.fallback();
   });
+  await handoff.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (text) => { window.fixtureHandoff = text; } },
+    });
+  });
   await handoff.goto(base + "/setup");
   const button = (name) => handoff.getByRole("button", { name, exact: true });
   const handoffError = handoff.locator(".handoff [role=alert]");
@@ -209,6 +214,14 @@ try {
   await receipt.getByText("Citation and saved note match").waitFor();
   check("retry sends only a question and project", !wrongQuestionFields && writes === 1 && checks === 2 && reads === 1);
   check("handoff fits a phone", await handoff.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  check("copy requires a review", !await button("Copy handoff").count());
+  await receipt.getByText("Review handoff", { exact: true }).click();
+  const brief = await receipt.getByLabel("Handoff text").inputValue();
+  await button("Copy handoff").click();
+  await handoff.getByText("Handoff copied.").waitFor();
+  check("only the reviewed decision is copied", brief.includes("Verification required") &&
+    brief.includes(note.content) && (await handoff.evaluate(() => window.fixtureHandoff)) === brief &&
+    checks === 2 && reads === 1 && writes === 1);
   change = true;
   await button("Check again").click();
   await handoffError.getByText(/could not be matched/).waitFor();
@@ -219,6 +232,7 @@ try {
   await handoffError.getByText(/could not be confirmed/).waitFor();
   await button("Check recall").click();
   await receipt.getByText("Source found without a write receipt").waitFor();
+  check("a missing receipt cannot create a transferable note", !await receipt.getByText("Review handoff").count());
   check("recovery never claims a missing write receipt", writes === 2 &&
     !(await handoff.getByText("Write confirmed", { exact: true }).count()));
   await handoff.close();
