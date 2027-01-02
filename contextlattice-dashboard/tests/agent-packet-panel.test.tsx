@@ -8,7 +8,8 @@ import {
   checkedDecisionBrief, exampleNote, findCitedDecision, matchesCurrentNote, memoryId, noteIssue,
   terminalCheck, terminalWrite, writeReceipt,
 } from "../lib/firstHandoff";
-import { packetFailure, questionIssue } from "../lib/packetQuestion";
+import { packetFailure, questionIssue, topicIssue } from "../lib/packetQuestion";
+import { POST as packetPost } from "../app/api/memory/agent-packet/route";
 import { AgentPacketView, AgentPacketWorkbench } from "../components/AgentPacketWorkbench";
 import { packetHandoff, reviewPacket } from "../lib/packetReview";
 
@@ -292,4 +293,85 @@ test("the guided exercise rejects ambiguous ids and quotes local copy-only comma
   assert.equal(terminalCheck("demo", "two\nlines"), "");
   assert.equal(terminalWrite({ ...note, content: "two\nlines" }), "");
   assert.match(terminalWrite(note), /^contextlattice write --project 'handoff-demo' --file 'notes\/hold-/);
+});
+
+const branch = "ship/配送";
+const scopedRow = { ...readyPacket.evidence[0], project: readyPacket.project, topic_path: branch };
+const scopedPacket = { ...readyPacket, topic_path: branch, evidence: [scopedRow] };
+
+test("a selected topic requires a canonical path within the transport byte budget", () => {
+  for (const path of ["", " ", ".", "../a", "a//b", "a\\b", "/a", "a/", "ship/../ops",
+      "a/ b", "a /b", "a/./b", "a\nb", "bad\0id", "\ud800", "語".repeat(81), 12, null]) {
+    assert.ok(topicIssue(path));
+  }
+  for (const path of ["work", "team 4/.versions", branch, "語".repeat(80), "💡".repeat(60)]) {
+    assert.equal(topicIssue(path), "");
+  }
+});
+
+test("the handoff names the selected topic and a more specific cited source", () => {
+  const child = branch + "/east";
+  const review = reviewPacket({ ...scopedPacket, evidence: [{ ...scopedRow, topic_path: child }] });
+  assert.equal(review.decision, "act");
+  assert.equal(review.topic, branch);
+  assert.ok(packetHandoff(review).includes('Topic  "' + branch + '"'));
+  assert.ok(packetHandoff(review).includes('Source topic  "' + child + '"'));
+  assert.doesNotMatch(packetHandoff(reviewPacket(readyPacket)), /Topic  /);
+  const limited = reviewPacket({ ...scopedPacket, provenance: { topic_exclusions: 2 } });
+  assert.equal(limited.decision, "verify");
+  assert.equal(limited.actions.length, 0);
+  assert.match(packetHandoff(limited), /withheld/);
+});
+
+test("a topic echo alone cannot qualify its sources", () => {
+  for (const change of [
+    { topic_path: undefined }, { topic_path: branch + "-old" }, { project: undefined },
+    { topic_path: "ship" }, { topic_path: "ship/orders" }, { project: "beta" },
+    { topic_path: branch + "/../orders" }, { proof: { support: [{ topic_path: "ship/orders" }] } },
+    { proof: { opposition: [{ project: "beta" }] } },
+  ]) {
+    const packet = { ...scopedPacket, evidence: [scopedRow, {
+      ...scopedRow, citation: "atlas / lookalike / memory / " + branch, ...change,
+    }] };
+    const review = reviewPacket(packet);
+    assert.equal(review.decision, "abstain");
+    assert.deepEqual(review.rows, []);
+    assert.deepEqual(review.actions, []);
+    assert.equal(packetHandoff(review), "");
+    const html = renderToStaticMarkup(<AgentPacketView packet={packet} />);
+    assert.doesNotMatch(html, /lookalike|Release test passed|Copy command/);
+    assert.match(html, /could not confirm/);
+  }
+});
+
+test("the API preserves a chosen topic, never cuts it and checks the response before returning data", async (t) => {
+  let reply: unknown = scopedPacket;
+  const sent: Record<string, unknown>[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json(reply);
+  });
+  const ask = (path?: unknown) => packetPost(new Request("http://localhost/api/memory/agent-packet", {
+    method: "POST", body: JSON.stringify({ project: readyPacket.project, query: readyPacket.query, topic_path: path }),
+  }));
+  for (const path of [" ", null, false, ["topic"], "not/../allowed", "語".repeat(81)]) {
+    assert.equal((await ask(path)).status, 400);
+  }
+  assert.equal(sent.length, 0);
+  const result = await ask(branch);
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get("cache-control"), "no-store");
+  assert.equal(sent[0].topic_path, branch);
+  assert.deepEqual(await result.json(), scopedPacket);
+  for (reply of [readyPacket, { ...scopedPacket, topic_path: "ship" }, { ...scopedPacket, evidence: readyPacket.evidence },
+      { ...scopedPacket, evidence: [...scopedPacket.evidence, { ...scopedRow, topic_path: "ship/orders" }] }]) {
+    const mismatch = await ask(branch);
+    assert.equal(mismatch.status, 502);
+    assert.deepEqual(await mismatch.json(), { ok: false, error: "topic_not_confirmed" });
+  }
+  reply = scopedPacket;
+  assert.equal((await ask()).status, 502);
+  reply = readyPacket;
+  assert.equal((await ask()).status, 200);
+  assert.equal(sent.at(-1)?.topic_path, "");
 });
