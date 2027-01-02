@@ -2027,8 +2027,37 @@ body,
 
 .cl-tree-meta {
   display: flex;
-  gap: 0.7rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.7rem;
   padding: 0.35rem 0.65rem 0.55rem;
+}
+
+.cl-tree-meta .cl-ask-topic {
+  padding: .5rem .2rem;
+  min-height: 44px;
+  color: var(--cl-accent);
+  background: transparent;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: .22em;
+  font: 700 .82rem/1.35 var(--cl-mono);
+  cursor: pointer;
+}
+
+.cl-tree-meta .cl-ask-topic:hover {
+  color: var(--cl-paper);
+}
+
+.cl-tree-meta .cl-ask-topic:focus-visible {
+  outline: 2px solid var(--cl-accent);
+  outline-offset: 2px;
+}
+
+.cl-tree-branch,
+.cl-tree-branch summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .cl-tree-children {

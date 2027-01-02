@@ -195,6 +195,27 @@ try {
   check("a follow-up keeps the earlier Topics pointer valid",
     await page.locator(".cl-topic-tree-panel h3").textContent() === "second");
 
+  const topic = form.getByLabel("Topic path", { exact: true });
+  await page.getByRole("button", { name: /Ask about this topic .*second-only/ }).first().click();
+  await topic.waitFor();
+  check("a topic selection carries the checked path without posting a question",
+    await project.inputValue() === "second" && await topic.inputValue() === "second-only" &&
+    !await ask.inputValue() && await submit.isDisabled() && packetCalls === previousCalls);
+  check("topic pointer is opaque", new URL(page.url()).pathname === "/console" &&
+    !page.url().includes("second") && !new URL(page.url()).search);
+  blank = true;
+  await page.reload();
+  await page.getByText(/linked topic could not be confirmed/).waitFor();
+  await ask.fill("new question");
+  check("a missing topic cannot silently broaden the question",
+    await submit.isDisabled() && await topic.inputValue() === "" && packetCalls === previousCalls);
+  await page.getByRole("button", { name: "Use whole project" }).click();
+  check("broadening is explicit and keeps the question", !await topic.count() &&
+    await ask.inputValue() === "new question" && await submit.isEnabled() && packetCalls === previousCalls);
+  blank = false;
+  await page.goto(target);
+  await page.locator(".cl-tree-branch").first().waitFor();
+
   const handoff = await context.newPage();
   handoff.setDefaultTimeout(8000);
   handoff.on("pageerror", (error) => errors.push(error.message));

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { asArray, asRecord, formatCompact, formatTimestamp, toInt, toText } from "@/lib/dashboardMetrics";
 import { TopicBranches } from "@/components/TopicBranches";
 import { consoleDestination, readTopicSelection, topicDestination } from "@/lib/topicSelection";
+import { topicIssue } from "@/lib/packetQuestion";
 
 type TopicTree = {
   id: string;
@@ -54,7 +55,7 @@ function buildProjectTree(nodes: any[], project: string): TopicTree[] {
   return roots;
 }
 
-function TreeBranch({ node, depth = 1 }: { node: TopicTree; depth?: number }) {
+function TreeBranch({ node, project, depth = 1 }: { node: TopicTree; project: string; depth?: number }) {
   const open = depth <= 2;
   return (
     <details className="cl-tree-branch" open={open}>
@@ -67,10 +68,16 @@ function TreeBranch({ node, depth = 1 }: { node: TopicTree; depth?: number }) {
         <span>{formatCompact(node.recentEventCount)} recent</span>
         <span>{formatCompact(node.uniqueAgents)} agents</span>
         <span>{formatCompact(node.uniqueSessions)} sessions</span>
+        {!topicIssue(node.path) && (
+          <button type="button" className="cl-ask-topic" aria-label={"Ask about this topic · " + node.path}
+            onClick={() => window.location.assign(consoleDestination(project, node.path))}>
+            Ask about this topic →
+          </button>
+        )}
       </div>
       {node.children.length ? (
         <div className="cl-tree-children">
-          {node.children.map((child) => <TreeBranch key={child.id} node={child} depth={depth + 1} />)}
+          {node.children.map((child) => <TreeBranch key={child.id} project={project} node={child} depth={depth + 1} />)}
         </div>
       ) : null}
     </details>
@@ -208,7 +215,7 @@ export function TopicHierarchyConsole() {
             <span className="cl-badge">{tree.length} roots</span>
           </div>
           <div className="cl-tree">
-            {tree.length ? tree.map((node) => <TreeBranch key={node.id} node={node} />) : (
+            {tree.length ? tree.map((node) => <TreeBranch key={node.id} node={node} project={activeProject} />) : (
               failed || unavailable ? (
                 <p className="cl-empty" role="alert">This project is unavailable. Check your access or <a href="/mindmap">reopen Topics</a>.</p>
               ) : (

@@ -1,14 +1,15 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { readConsoleSelection } from "@/lib/topicSelection";
-import { packetFailure, questionIssue } from "@/lib/packetQuestion";
+import { packetFailure, packetTopicMatches, projectIssue, questionIssue, topicIssue } from "@/lib/packetQuestion";
 import { asRecord, toText } from "@/lib/dashboardMetrics";
 import { packetCount, packetHandoff, reviewPacket, type Verdict } from "@/lib/packetReview";
 
 type AgentPacketWorkbenchProps = {
   initialPacket?: unknown;
   projects?: string[];
+  suggestions?: { project: string; path: string }[];
   directory?: "loading" | "ready" | "unavailable";
   onResultProject?: (project: string) => void;
 };
@@ -70,7 +71,7 @@ export function AgentPacketView({ packet }: { packet: unknown }) {
         <strong className={`cl-gate cl-gate--${decision}`}>{decision}</strong>
         <div>
           <h3>{verdictLabel[decision]}</h3>
-          <p>{review.project} · {rows.length} {rows.length === 1 ? "excerpt" : "excerpts"} · {sources} distinct {sources === 1 ? "citation" : "citations"}</p>
+          <p>{review.project}{review.topic && <> · {review.topic}</>} · {rows.length} {rows.length === 1 ? "excerpt" : "excerpts"} · {sources} distinct {sources === 1 ? "citation" : "citations"}</p>
         </div>
       </div>
       {reasons.length > 0 && (
@@ -100,6 +101,7 @@ export function AgentPacketView({ packet }: { packet: unknown }) {
               <span aria-hidden="true" className="cl-packet-rank">{String(index + 1).padStart(2, "0")}</span>
               <div>
                 <p>{row.text || "No excerpt supplied."}</p>
+                {review.topic && row.topic !== review.topic && <small>Topic · {row.topic}</small>}
                 <small>{row.citation || "No citation supplied"}</small>
                 {row.otherSources.map((source) => <small key={source}>Also supported by {source}</small>)}
                 <div className="cl-evidence-meta">
@@ -161,7 +163,7 @@ export function AgentPacketView({ packet }: { packet: unknown }) {
           )}
           <dl className="cl-review-budget">
             <div><dt>Response tokens</dt><dd>{tokenLabel(asRecord(source.token_budget).actual_tokens)}</dd></div>
-            <div><dt>Net token change</dt><dd>{tokenLabel(asRecord(source.token_impact).net_token_delta, true)}</dd></div>
+            <div><dt>Net token change</dt><dd>{asRecord(source.token_impact).baseline_kind === "unavailable" ? "Unknown" : tokenLabel(asRecord(source.token_impact).net_token_delta, true)}</dd></div>
           </dl>
           <small>Positive means fewer tokens than the comparison. Negative means more.</small>
         </aside>
@@ -171,16 +173,29 @@ export function AgentPacketView({ packet }: { packet: unknown }) {
 }
 
 export function AgentPacketWorkbench({
-  initialPacket = null, projects = [], directory = "unavailable", onResultProject,
+  initialPacket = null, projects = [], suggestions = [], directory = "unavailable", onResultProject,
 }: AgentPacketWorkbenchProps) {
-  const [requested, setRequested] = useState<string | null>("");
+  const [requested, setRequested] = useState<ReturnType<typeof readConsoleSelection>>("");
+  const [topic, setTopic] = useState<string | null>(toText(asRecord(initialPacket).topic_path) || null);
+  const focusOnOpen = useRef(false);
+  const mountTopic = useCallback((input: HTMLInputElement | null) => {
+    // Focus only on deliberate expansion, before the next keyboard action.
+    if (input && focusOnOpen.current) {
+      focusOnOpen.current = false;
+      input.focus();
+    }
+  }, []);
   const [query, setQuery] = useState(toText(asRecord(initialPacket).query));
   const [project, setProject] = useState(toText(asRecord(initialPacket).project));
   const [packet, setPacket] = useState(initialPacket);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const issue = questionIssue(project, query);
+  const topicProblem = topic === null ? "" : topicIssue(topic);
+  const issue = topicProblem || questionIssue(project, query);
+  const paths = topic === null ? [] : [...new Set(suggestions
+    .filter((row) => row.project === project.trim() && !topicIssue(row.path))
+    .map((row) => row.path))].slice(0, 200);
   const active = useRef<AbortController | null>(null);
 
   function invalidate() {
@@ -193,16 +208,57 @@ export function AgentPacketWorkbench({
   }
 
   useEffect(() => {
-    // A project pointer can fill an empty field once, only after the new
-    // page has seen the exact name. An edit always wins over a slow load.
     if (!requested || directory !== "ready") return;
-    if (readConsoleSelection() !== requested) {
+    const { project: name, topic: path, id } = requested;
+    const current = () => {
+      const pointer = readConsoleSelection();
+      return pointer && pointer.id === id && pointer.project === name && pointer.topic === path;
+    };
+    if (!current()) {
       setRequested(null);
-    } else if (projects.includes(requested)) {
-      setProject(requested);
-      setRequested("");
+      return;
     }
-  }, [requested, projects, directory]);
+    if (!projects.includes(name)) return;
+    const apply = () => {
+      setProject(name);
+      setTopic(path || null);
+      setRequested("");
+    };
+    if (!path || suggestions.some((row) => row.project === name && row.path === path)) {
+      apply();
+      return;
+    }
+    const unavailable = () => {
+      if (!current()) {
+        setRequested(null);
+        return;
+      }
+      setProject(name);
+      setTopic("");
+      setRequested("");
+      setError("The linked topic could not be confirmed. Enter a current topic or use the whole project.");
+    };
+    // The workspace overview can omit deeper topics. Confirm the exact
+    // path against the project's hierarchy without posting a question.
+    const controller = new AbortController();
+    const params = new URLSearchParams({ project: name, depth: "8", limit: "1800", include_system: "0" });
+    fetch("/api/telemetry/mindmap?" + params, {
+      cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
+    }).then(async (response) => {
+      const data = response.ok ? await response.json() : null;
+      if (controller.signal.aborted) return;
+      if (current() && data?.project === name && !data.error && !Object.keys(asRecord(data.errors)).length &&
+          Array.isArray(data.nodes) && data.nodes.every((node: Record<string, unknown>) => node?.project === name) &&
+          data.nodes.some((node: Record<string, unknown>) => node?.path === path)) {
+        apply();
+      } else {
+        unavailable();
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) unavailable();
+    });
+    return () => controller.abort();
+  }, [requested, projects, directory, suggestions]);
 
   useEffect(() => {
     const loadSelection = () => {
@@ -210,6 +266,7 @@ export function AgentPacketWorkbench({
       if (selection === "") return;
       invalidate();
       setProject("");
+      setTopic(null);
       setQuery("");
       setRequested(selection);
     };
@@ -234,7 +291,7 @@ export function AgentPacketWorkbench({
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const request = { query: query.trim(), project: project.trim() };
+    const request = { query: query.trim(), project: project.trim(), ...(topic !== null ? { topic_path: topic } : {}) };
     invalidate();
     if (issue) return;
     const controller = new AbortController();
@@ -254,6 +311,9 @@ export function AgentPacketWorkbench({
       if (body?.schema_id !== "agent_packet.v1" || body.ok !== true ||
           body.project !== request.project || body.query !== request.query) {
         throw new Error("The response could not be matched to this project and question.");
+      }
+      if (!packetTopicMatches(body, request.project, topic ?? "")) {
+        throw new Error(packetFailure("topic_not_confirmed"));
       }
       setPacket(body);
       onResultProject?.(request.project);
@@ -276,7 +336,7 @@ export function AgentPacketWorkbench({
         </div>
         <a className="cl-text-link" href="/setup">Try a first handoff</a>
       </header>
-      <form className="cl-packet-form" onSubmit={submit} autoComplete="off">
+      <form className="cl-packet-form" data-topic={topic !== null} onSubmit={submit} autoComplete="off">
         <label>
           <span>Task or decision</span>
           <input value={query} onChange={(event) => { invalidate(); setQuery(event.target.value); }}
@@ -284,26 +344,52 @@ export function AgentPacketWorkbench({
         </label>
         <label>
           <span>Project</span>
-          <input value={project} list="packet-projects" onChange={(event) => { invalidate(); setRequested(""); setProject(event.target.value); }}
+          <input value={project} list="packet-projects" onChange={(event) => { invalidate(); setRequested(""); setProject(event.target.value); setTopic(null); }}
             placeholder="Project name" aria-describedby="packet-help" />
           <datalist id="packet-projects">
             {projects.slice(0, 100).map((name) => <option key={name} value={name} />)}
           </datalist>
         </label>
+        {topic !== null && (
+          <label>
+            <span>Topic path</span>
+            <input ref={mountTopic} value={topic} list="packet-topics" placeholder="release/decisions"
+              aria-describedby="packet-help" aria-invalid={Boolean(topicProblem)} spellCheck={false}
+              onChange={(event) => { invalidate(); setTopic(event.target.value); }} />
+            <datalist id="packet-topics">
+              {paths.map((path) => <option key={path} value={path} />)}
+            </datalist>
+          </label>
+        )}
         <button className="cl-button" type="submit" disabled={loading || Boolean(issue)}>
           {loading ? "Retrieving" : error ? "Retry" : packet ? "Check again" : "Check evidence"}
         </button>
       </form>
       <div className="cl-question-state">
         <p id="packet-help" className="cl-panel-note" role="status">
-          {loading ? "Checking the selected project…" :
-            requested && directory === "loading" ? "Checking the project list…" :
+          {loading ? (topic ? "Checking the selected topic…" : "Checking the selected project…") :
+            requested && (directory === "loading" || (directory === "ready" && projects.includes(requested.project))) ?
+              (requested.topic ? "Checking the linked topic…" : "Checking the project list…") :
             requested !== "" ? "The linked project is unavailable. Check your workspace or enter a project." :
-            issue && (query || project) ? issue :
+            issue && (query || project || topic !== null) ? issue :
             packet ? <>Evidence for <strong>{project.trim()}</strong> · {query.trim()}</> :
+            topic ? "Include this topic and its subtopics. Only sources with a confirmed topic can be reviewed." :
             "Choose one project and ask about a decision. You can review the sources and prepare a handoff."}
         </p>
-        {loading && <button type="button" className="cl-copy-button" onClick={invalidate}>Cancel</button>}
+        {loading ? <button type="button" className="cl-copy-button" onClick={invalidate}>Cancel</button> :
+          (topic !== null || (project.trim() && !projectIssue(project))) && (
+            <button type="button" className="cl-scope-toggle"
+              aria-expanded={topic !== null} onClick={(event) => {
+                invalidate();
+                setRequested("");
+                const open = topic === null;
+                focusOnOpen.current = open;
+                if (!open) event.currentTarget.focus();
+                setTopic(open ? "" : null);
+              }}>
+              {topic === null ? "Narrow by topic" : "Use whole project"}
+            </button>
+          )}
       </div>
       {error && <div className="cl-alert-strip" role="alert"><strong>Evidence unavailable.</strong><span>{error}</span></div>}
       {packet ? <AgentPacketView packet={packet} /> : null}

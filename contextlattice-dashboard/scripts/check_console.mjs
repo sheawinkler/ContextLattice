@@ -60,6 +60,10 @@ try {
   page.setDefaultTimeout(8000);
   const errors = [];
   const posts = [];
+  const topicRequests = [];
+  let beginTopic, releaseTopic;
+  const topicStarted = new Promise((resolve) => { beginTopic = resolve; });
+  const topicDelay = new Promise((resolve) => { releaseTopic = resolve; });
   page.on("pageerror", (err) => errors.push(err.message));
   await page.addInitScript(() => {
     window.copies = [];
@@ -78,12 +82,31 @@ try {
     if (route.request().method() !== "GET") posts.push(url.pathname);
     if (!url.pathname.startsWith("/api/")) return route.continue();
     if (url.pathname === "/api/memory/agent-packet") {
-      const { project, query } = route.request().postDataJSON();
+      const { project, query, topic_path: topic } = route.request().postDataJSON();
+      topicRequests.push(topic);
+      if (topic) {
+        const body = response(project, query);
+        body.topic_path = query === "wrong echo" ? "release" : topic;
+        body.token_impact = { baseline_kind: "unavailable", net_token_delta: -900 };
+        if (query !== "unconfirmed topic") {
+          body.evidence[0].project = project;
+          body.evidence[0].topic_path = query === "sibling topic" ? topic + "-old" : topic + "/current";
+          body.evidence[0].citation = "scoped-source";
+        }
+        if (query === "old topic") { beginTopic(); await topicDelay; }
+        return route.fulfill({ json: body });
+      }
       if (query === "late") { started(); await delayed; }
       return route.fulfill({ json: response(project, query) });
     }
     if (url.pathname === "/api/telemetry/mindmap") {
-      return route.fulfill({ json: { projects: [{ project: "atlas" }, { project: "atlas" }, { project: "__all__" }] } });
+      return route.fulfill({ json: {
+        project: "__all__", projects: [{ project: "atlas" }, { project: "atlas" }, { project: "__all__" }],
+        nodes: [
+          { project: "atlas", path: "release/配送" }, { project: "other", path: "other/path" },
+          { project: "atlas", path: "bad//example" }, { project: "atlas", path: "release/配送" },
+        ],
+      } });
     }
     return route.fulfill({ json: { authRequired: false } });
   });
@@ -182,6 +205,83 @@ try {
   }
   check("only manual packet requests posted", posts.length === 10 && posts.every((p) => p === "/api/memory/agent-packet"));
   check("project and question stay out of the URL", page.url() === base + "/console");
+  const topic = form.getByLabel("Topic path", { exact: true });
+  const narrow = page.getByRole("button", { name: "Narrow by topic" });
+  const clear = page.getByRole("button", { name: "Use whole project" });
+  await narrow.focus();
+  await page.keyboard.press("Enter");
+  await topic.waitFor();
+  await page.waitForFunction(() => document.activeElement?.getAttribute("list") === "packet-topics");
+  check("filter starts empty and invalidates the previous answer",
+    !await result.count() && await submit.isDisabled() && await ask.inputValue() === "wide");
+  check("suggest only this project's valid topics", JSON.stringify(await form.locator("#packet-topics option")
+    .evaluateAll((nodes) => nodes.map((node) => node.value))) === JSON.stringify(["release/配送"]));
+  for (const invalid of ["release//other", "release/../orders", "語".repeat(81)]) {
+    await topic.fill(invalid);
+    check("invalid path cannot submit", await submit.isDisabled());
+  }
+  await topic.fill("release/配送");
+  await run("packet topic");
+  await preview.click();
+  const scopedText = await handoff.inputValue();
+  check("matching topic and child travel with the handoff", scopedText.includes('Topic  "release/配送"') &&
+    scopedText.includes('Source topic  "release/配送/current"') && topicRequests.at(-1) === "release/配送");
+  check("missing comparison is not a measured token change",
+    (await result.locator(".cl-review-budget").innerText()).includes("Unknown"));
+  for (const size of [100, 200]) {
+    await page.evaluate((percent) => { document.documentElement.style.fontSize = percent + "%"; }, size);
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 800 });
+      const fits = await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 &&
+        [...document.querySelectorAll(".cl-packet-form input, .cl-scope-toggle")].every((control) => {
+          const box = control.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth + 1 && box.height >= 44;
+        }));
+      check(width + "px at " + size + "% fits the topic field and switch", fits);
+    }
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  await ask.fill("old topic");
+  await submit.click();
+  await topicStarted;
+  await topic.fill("release/other");
+  releaseTopic();
+  await page.waitForLoadState("networkidle");
+  check("editing a topic invalidates an in-flight result", !await result.count() && await submit.isEnabled());
+  for (const name of ["wrong echo", "sibling topic", "unconfirmed topic"]) {
+    await ask.fill(name);
+    await submit.click();
+    await page.getByText(/could not confirm the topic/).waitFor();
+    check(name + " requires a fresh result", !await result.count() && !await handoff.count());
+  }
+  await clear.click();
+  check("whole project keeps the question", !await topic.count() && await ask.inputValue() === "unconfirmed topic");
+  await run("whole project");
+  check("no stale topic on project-wide submission", topicRequests.at(-1) === undefined);
+  await narrow.click();
+  await topic.fill("release/配送");
+  await project.fill("second");
+  check("new project drops the prior filter and result", !await topic.count() && !await result.count());
+  check("no data in page URL or persistent storage", page.url() === base + "/console" &&
+    await page.evaluate(() => !/(release|packet topic)/.test(JSON.stringify([localStorage, sessionStorage]))));
+  const followsFocus = await page.evaluate(async () => {
+    const toggle = document.querySelector(".cl-scope-toggle");
+    const question = document.querySelector(".cl-packet-form input");
+    const frame = () => new Promise((done) => requestAnimationFrame(done));
+    await frame();
+    for (const expanded of [true, false]) {
+      toggle.focus();
+      toggle.click();
+      await Promise.resolve();
+      if (Boolean(document.querySelector('[list="packet-topics"]')) !== expanded) return false;
+      question.focus();
+      await frame();
+      if (document.activeElement !== question) return false;
+    }
+    return true;
+  });
+  check("opening or closing a topic respects the next focus change", followsFocus);
+  check("topic actions only post on submit", posts.length === 16 && posts.every((p) => p === "/api/memory/agent-packet"));
   assert.deepEqual(errors, []);
   console.log("PASS no page errors");
 } catch (error) {
