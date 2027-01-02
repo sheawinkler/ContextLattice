@@ -9,7 +9,7 @@
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
   <link rel="stylesheet" href="styles-editorial.css?v=20260724c" />
   <link rel="stylesheet" href="styles-pricing.css?v=20270102a" />
-  <script src="assets/plan-guide.js?v=20270102a" defer></script>
+  <script src="assets/plan-guide.js?v=20270102b" defer></script>
 </head>
 <body class="pricing-page">
   <a class="skip-link" href="#main-content">Skip to pricing</a>
@@ -68,7 +68,7 @@
           </tbody>
         </table>
         <!-- END GENERATED COMMERCIAL TRUTH: premium-overview -->
-        <p class="access-note">Confirm hosted access before you pay. Requesting a pilot is free.</p>
+        <p class="access-note"><strong>Hosted checkout is paused.</strong> You can install free, compare prices and ask about a pilot. <a href="app.html#account">Account help</a></p>
         <div class="hero-actions">
           <a class="cta primary" href="#choose">Find my plan</a>
           <a class="cta secondary" href="app.html#write">Try a note</a>
@@ -220,7 +220,7 @@
               <div class="plan-cell plan-action">
                 <a class="plan-draft" href="mailto:hello@contextlattice.io?subject=ContextLattice%20Starter%20pilot">Draft a pilot email for Starter</a>
                 <a class="plan-request" href="https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&amp;plan=Starter&amp;title=%5BPlan+request%5D+Starter" target="_blank" rel="noreferrer">Ask about Starter on GitHub (public)</a>
-                <a class="plan-cta" href="https://app.contextlattice.io/billing?plan=starter" target="_blank" rel="noreferrer">Starter billing for existing accounts</a>
+                <a class="plan-cta" href="app.html#account">Starter account help</a>
               </div>
               <details class="plan-entitlements">
                 <summary>All 14 capabilities</summary>
@@ -268,7 +268,7 @@
               <div class="plan-cell plan-action">
                 <a class="plan-draft" href="mailto:hello@contextlattice.io?subject=ContextLattice%20Team%20pilot">Draft a pilot email for Team</a>
                 <a class="plan-request" href="https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&amp;plan=Team&amp;title=%5BPlan+request%5D+Team" target="_blank" rel="noreferrer">Ask about Team on GitHub (public)</a>
-                <a class="plan-cta" href="https://app.contextlattice.io/billing?plan=team" target="_blank" rel="noreferrer">Team billing for existing accounts</a>
+                <a class="plan-cta" href="app.html#account">Team account help</a>
               </div>
               <details class="plan-entitlements">
                 <summary>All 22 capabilities</summary>
@@ -324,7 +324,7 @@
               <div class="plan-cell plan-action">
                 <a class="plan-draft" href="mailto:hello@contextlattice.io?subject=ContextLattice%20Operator%20pilot">Draft a pilot email for Operator</a>
                 <a class="plan-request" href="https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&amp;plan=Operator&amp;title=%5BPlan+request%5D+Operator" target="_blank" rel="noreferrer">Ask about Operator on GitHub (public)</a>
-                <a class="plan-cta" href="https://app.contextlattice.io/billing?plan=operator" target="_blank" rel="noreferrer">Operator billing for existing accounts</a>
+                <a class="plan-cta" href="app.html#account">Operator account help</a>
               </div>
               <details class="plan-entitlements">
                 <summary>All 31 capabilities</summary>
@@ -389,7 +389,7 @@
               <div class="plan-cell plan-action">
                 <a class="plan-draft" href="mailto:hello@contextlattice.io?subject=ContextLattice%20Enterprise%20pilot">Draft a pilot email for Enterprise</a>
                 <a class="plan-request" href="https://github.com/sheawinkler/ContextLattice/issues/new?template=plan-request.yml&amp;plan=Enterprise&amp;title=%5BPlan+request%5D+Enterprise" target="_blank" rel="noreferrer">Ask about Enterprise on GitHub (public)</a>
-                <a class="plan-cta" href="mailto:hello@contextlattice.io?subject=ContextLattice%20Enterprise" target="_blank" rel="noreferrer">Discuss Enterprise</a>
+                <a class="plan-cta" href="app.html#account">Enterprise account help</a>
               </div>
               <details class="plan-entitlements">
                 <summary>All 34 capabilities</summary>
@@ -842,7 +842,7 @@
           </div>
           <button type="button" id="pilot-close">Close</button>
         </div>
-        <p id="pilot-scope">Try the handoff free. Check paid access with the team before you buy. Nothing is sent from this page.</p>
+        <p id="pilot-scope">Hosted checkout is paused. Try the handoff for free or take your brief to a team review.</p>
         <div class="pilot-fields">
           <label for="pilot-count">People in the workspace
             <input type="number" min="1" step="1" inputmode="numeric" id="pilot-count" required />
@@ -865,6 +865,7 @@
           <a href="index.html#first-handoff" target="_blank" rel="noreferrer">See the two commands in a new tab</a>
         </div>
         <div class="pilot-options">
+          <a id="pilot-public" target="_blank" rel="noreferrer" hidden>Ask on GitHub (public)</a>
           <button type="button" id="pilot-download">Download brief (.md)</button>
           <button type="button" id="pilot-copy">Copy brief</button>
           <a id="pilot-inquiry" href="mailto:hello@contextlattice.io">Draft an email</a>
@@ -874,7 +875,7 @@
           <summary>Review the brief</summary>
           <textarea rows="10" readonly spellcheck="false" aria-label="Pilot brief text" id="pilot-text"></textarea>
         </details>
-        <p class="pilot-privacy">The email draft includes the plan, billing preference and seat count. Review it before sending. Keep project data and payment details private.</p>
+        <p class="pilot-privacy">GitHub requests are public. Only the plan goes into the link. Leave out private details. Email drafts include your seat count and billing preference. Delivery is unconfirmed.</p>
       </div>
     </dialog>
 
@@ -885,8 +886,7 @@
         <p>
           <a href="index.html#handoff">Explore a recorded handoff</a> or
           <a href="index.html#first-handoff">try the two CLI commands</a> on your machine.
-          For a pilot, <a href="mailto:hello@contextlattice.io?subject=ContextLattice%20pilot">email us</a>
-          or use the GitHub link for your plan.
+          For a pilot, use the public GitHub link on <a href="#plans">your plan</a>.
         </p>
         <p>
           GitHub requests are public. Leave out personal information, project
@@ -894,7 +894,7 @@
         </p>
         <div class="pricing-release">
       <!-- BEGIN GENERATED COMMERCIAL TRUTH: premium-release -->
-      <p class="muted-note">Current public release: <code>v5.2.0</code>. Confirm paid availability separately. Use the CLI for local memory and the dashboard for your account.</p>
+      <p class="muted-note">Current public release: <code>v5.2.0</code>. You can use the CLI for free while hosted checkout is paused.</p>
       <!-- END GENERATED COMMERCIAL TRUTH: premium-release -->
         </div>
       </div>

@@ -78,11 +78,6 @@
         ? "per year or " + money.format(plan.monthly) + " monthly"
         : "per month or " + money.format(plan.annual) + " annually";
       card.querySelector(".plan-price").replaceChildren(money.format(plan[interval]), other);
-      const link = card.querySelector(".plan-cta");
-      const billing = new URL(link.href);
-      if (annual) billing.searchParams.set("interval", "annual");
-      else billing.searchParams.delete("interval");
-      link.href = billing.href;
     }
     summary.textContent = annual
       ? "Annual totals in USD. Savings compare 12 monthly payments."
@@ -307,6 +302,7 @@
     const download = pilot.querySelector("#pilot-download");
     const copy = pilot.querySelector("#pilot-copy");
     const contact = pilot.querySelector("#pilot-inquiry");
+    const request = pilot.querySelector("#pilot-public");
     const status = pilot.querySelector("#pilot-status");
     let selected;
     let revision = 0;
@@ -320,6 +316,8 @@
       preview.hidden = contact.hidden = !valid;
       status.textContent = text.value = "";
       contact.removeAttribute("href");
+      request.hidden = true;
+      request.removeAttribute("href");
       if (!valid) {
         quote.textContent = selected.capacity === 1 ? "This plan is for one person. Enter 1 or choose a shared plan."
           : "Enter a whole number from 1 to " + selected.capacity + ". For more seats, ask about a custom arrangement.";
@@ -334,6 +332,13 @@
       const capacity = selected.capacity + " included " + (selected.capacity === 1 ? "seat" : "seats");
       quote.textContent = price + " · " + capacity;
       const label = selected.name;
+      // Use the plan's existing public form. Counts and estimates stay out of this link.
+      const form = document.getElementById(selected.id)?.querySelector(".plan-request");
+      if (form) {
+        request.href = form.href;
+        request.textContent = "Ask about " + label + " on GitHub (public)";
+        request.hidden = false;
+      }
       const size = count + (count === 1 ? " person" : " people");
       const subject = "ContextLattice " + label + " pilot";
       const question = [
@@ -348,7 +353,7 @@
         size + " · " + price + " · " + capacity,
         describeLimits(selected),
         ...(custom ? ["Confirm seat and API key counts in your quote."] : []),
-        "Check availability before paying. Prices are in USD. A pilot request creates no order.",
+        "Hosted checkout is paused. Prices are in USD. A pilot request creates no order.",
         "Plan details: https://contextlattice.io/premium.html" + (annual && !custom ? "?interval=annual" : "") + "#" + selected.id,
         "",
         "## Local evaluation",
@@ -383,7 +388,7 @@
         "- [ ] The empty project returned no evidence from the first project.",
         "- [ ] We confirmed the paid features we need, access requirements and price separately.",
         "",
-        "Keep the test results private. Ask about a pilot at hello@contextlattice.io.",
+        "Keep the test results private. Use the plan’s public GitHub link to ask about a pilot.",
         "",
       ].join("\n");
       return true;
