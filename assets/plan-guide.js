@@ -104,6 +104,173 @@
     }
   }
 
+  function initComparison() {
+    const panel = document.getElementById("plan-comparison");
+    if (!panel || plans.length < 2) return;
+    const features = [...document.querySelectorAll(".capability-row")].map((row) => ({
+      id: row.dataset.feature,
+      label: row.querySelector("h3")?.textContent.trim(),
+      info: row.querySelector("p")?.textContent.trim(),
+      status: row.dataset.availability,
+    }));
+    const known = new Set(features.map((item) => item.id));
+    if (!features.length || known.size !== features.length ||
+        features.some((item) => !item.id || !item.label || !item.info || !["included", "preview"].includes(item.status)) ||
+        plans.some((plan) => [...plan.features].some((id) => !known.has(id)))) return;
+
+    const field = (id) => panel.querySelector("#compare-" + id);
+    const left = field("from"), right = field("to");
+    const search = field("query"), onlyChanges = field("changes");
+    const table = panel.querySelector("table");
+    const element = (tag, text) => {
+      const node = document.createElement(tag);
+      node.textContent = text;
+      return node;
+    };
+    const byId = new Map(plans.map((plan) => [document.getElementById(plan.id).dataset.plan, plan]));
+    const pairs = new URLSearchParams(location.search).getAll("compare");
+    const chosen = pairs.length === 1 ? pairs[0].split(",") : [];
+    const valid = chosen.length === 2 && chosen[0] !== chosen[1] && chosen.every((id) => byId.has(id));
+    for (const [id, plan] of byId) {
+      left.add(new Option(plan.name, id));
+      right.add(new Option(plan.name, id));
+    }
+    const defaults = [...byId.keys()].slice(0, 2);
+    [left.value, right.value] = valid ? chosen : defaults;
+    let revision = 0;
+    let rows = [];
+    function clearLink() {
+      revision++;
+      field("message").textContent = "";
+      field("address").value = "";
+      field("share").hidden = true;
+    }
+
+    const state = (plan, feature) => plan.features.has(feature.id) ? feature.status : "excluded";
+    const badge = (plan, status) => {
+      const names = { included: "Included", preview: "Preview", excluded: "Not included" };
+      const mark = element("span", names[status]);
+      mark.className = "compare-mark is-" + status;
+      mark.prepend(element("small", plan.name));
+      return mark;
+    };
+
+    function filter() {
+      const tokens = search.value.toLowerCase().trim().split(/\s+/);
+      const matches = rows.filter((row) => tokens.every((word) => row.words.includes(word)));
+      const visible = matches.filter((row) => !onlyChanges.checked || row.changed);
+      const hidden = matches.length - visible.length;
+      field("features").replaceChildren(...visible.map((row) => row.node));
+      const count = visible.length;
+      field("count").textContent = matches.length
+        ? (onlyChanges.checked ? count + (count === 1 ? " difference" : " differences") : count + (count === 1 ? " feature" : " features")) +
+          (hidden ? " · " + hidden + " unchanged" : "")
+        : "No features match your search.";
+      field("reset").hidden = count > 0;
+    }
+
+    function render() {
+      clearLink();
+      const from = byId.get(left.value), to = byId.get(right.value);
+      for (const [select, other] of [[left, right], [right, left]]) {
+        for (const opt of select.options) opt.disabled = opt.value === other.value;
+      }
+      const delta = (period) => {
+        const amount = to[period] - from[period];
+        return !amount ? "the same" : money.format(Math.abs(amount)) + (amount > 0 ? " more" : " less");
+      };
+      field("cost").textContent = Number.isFinite(from.monthly) && Number.isFinite(to.monthly)
+        ? to.name + " costs " + delta("monthly") + " per month or " + delta("annual") + " per year with annual billing."
+        : "Ask for an Enterprise quote to compare prices.";
+      const price = (period) => (plan) => Number.isFinite(plan[period]) ? money.format(plan[period]) : "Quote";
+      const limit = (key) => (plan) => plan.monthly === 0 ? "Local only"
+        : plan.limits[key] === null ? "No plan cap" : plan.limits[key].toLocaleString("en-US");
+      table.rows[0].cells[1].textContent = from.name;
+      table.rows[0].cells[2].textContent = to.name;
+      table.tBodies[0].replaceChildren();
+      for (const [label, value] of [
+        ["Monthly", price("monthly")], ["Annual", price("annual")], ["Seats", (plan) => plan.capacity],
+        ["Projects", limit("projects")], ["Active API keys", limit("keys")], ["Bytes per write", limit("writeBytes")],
+      ]) {
+        const row = table.tBodies[0].insertRow();
+        const heading = element("th", label);
+        heading.scope = "row";
+        row.append(heading);
+        for (const plan of [from, to]) {
+          const cell = element("td", value(plan));
+          cell.dataset.label = plan.name;
+          row.append(cell);
+        }
+      }
+      const tally = { removed: 0, added: 0, preview: 0 };
+      rows = features.map((feature) => {
+        const a = state(from, feature), b = state(to, feature);
+        const changed = a !== b;
+        const lost = changed && b === "excluded";
+        if (changed) tally[feature.status === "preview" ? "preview" : lost ? "removed" : "added"]++;
+        const node = document.createElement("li");
+        const details = document.createElement("details");
+        const title = document.createElement("summary");
+        title.append(element("strong", feature.label), badge(from, a), badge(to, b));
+        details.append(title, element("p", feature.info));
+        node.append(details);
+        return { node, words: (feature.label + " " + feature.info).toLowerCase(), changed, order: lost ? 0 : changed ? 1 : 2 };
+      }).sort((a, b) => a.order - b.order);
+      const seats = to.capacity - from.capacity;
+      const seatChange = !seats ? "Same seat count" : Math.abs(seats) + (seats > 0 ? " more" : " fewer") +
+        (Math.abs(seats) === 1 ? " seat" : " seats");
+      const summary = [seatChange];
+      for (const key of ["removed", "added"]) {
+        const n = tally[key];
+        if (n) summary.push(n + (n === 1 ? " feature " : " features ") + key);
+      }
+      if (tally.preview) summary.push(tally.preview + (tally.preview === 1 ? " preview change" : " preview changes"));
+      field("summary").textContent = summary.join(" · ");
+      field("view").textContent = "See " + to.name + " details";
+      field("view").href = "#" + to.id;
+      filter();
+    }
+
+    for (const select of [left, right]) select.addEventListener("change", render);
+    field("swap").addEventListener("click", () => {
+      [left.value, right.value] = [right.value, left.value];
+      render();
+    });
+    search.addEventListener("input", filter);
+    onlyChanges.addEventListener("change", filter);
+    field("reset").addEventListener("click", () => {
+      search.value = "";
+      onlyChanges.checked = false;
+      filter();
+      search.focus();
+    });
+    field("copy").addEventListener("click", async () => {
+      clearLink();
+      const expected = revision;
+      // Share only the public plan identifiers and billing interval.
+      const url = new URL("https://contextlattice.io/premium.html#capabilities");
+      url.searchParams.set("compare", left.value + "," + right.value);
+      if (interval === "annual") url.searchParams.set("interval", interval);
+      try {
+        await navigator.clipboard.writeText(url.href);
+        if (expected === revision) field("message").textContent = "Link copied with plan names and billing period only.";
+      } catch {
+        if (expected !== revision) return;
+        const input = field("address");
+        field("share").hidden = false;
+        input.value = url.href;
+        input.focus();
+        input.select();
+        field("message").textContent = "Copy the selected link.";
+      }
+    });
+    period.addEventListener("click", clearLink);
+    window.addEventListener("pageshow", clearLink);
+    window.addEventListener("popstate", clearLink);
+    render();
+    panel.hidden = false;
+  }
+
   function describeLimits(plan) {
     const format = (value) => value === null ? "no plan cap" : value.toLocaleString("en-US");
     const { projects, keys, writeBytes } = plan.limits;
@@ -392,4 +559,5 @@
   period.hidden = false;
   document.querySelector(".pricing-brief-grid").hidden = true;
   guide.hidden = false;
+  initComparison();
 })();
