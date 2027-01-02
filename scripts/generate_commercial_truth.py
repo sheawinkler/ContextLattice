@@ -640,11 +640,164 @@ def replace_once(text: str, pattern: str, replacement: str, description: str, fl
     return updated
 
 
+# Keep buyer-facing copy separate from the entitlement contract used by installed runtimes.
+# Price, membership and release availability always come from the contract.
+PRICING_COPY: dict[str, tuple[str, str]] = {
+    "cli_workflows": (
+        "Command-line tools",
+        "Save context, resume a session, record a correction or check the installation from your terminal.",
+    ),
+    "local_go_rust_runtime": (
+        "Local runtime",
+        "Run the Go and Rust components on your own machine without a separate Python service.",
+    ),
+    "durable_memory": (
+        "Project memory",
+        "Save notes for a project and retrieve them in a later session.",
+    ),
+    "staged_retrieval": (
+        "Search in stages",
+        "Read the first matches while deeper searches continue through configured sources.",
+    ),
+    "agent_session_context": (
+        "Agent handoffs",
+        "Give an agent a bounded packet of context, checkpoints and session status.",
+    ),
+    "dashboard_visibility": (
+        "Local dashboard",
+        "Check memory, searches, sessions and runtime status.",
+    ),
+    "premium_artifact_downloads": (
+        "Paid downloads",
+        "Download the packages available with an active license.",
+    ),
+    "premium_runtime_keys": (
+        "Signed runtime licenses",
+        "Verify a signed license offline without contacting the licensing service.",
+    ),
+    "shared_workspace_controls": (
+        "Workspace roles and access",
+        "Manage member roles, keys and access in a shared workspace.",
+    ),
+    "pro_analytics": (
+        "Workspace analytics",
+        "View analytics for your workspace with an eligible role.",
+    ),
+    "protected_runtime_operations": (
+        "Runtime administration",
+        "Use restricted tools for inference, maintenance, policies, skills and connected runtimes.",
+    ),
+    "scim_token_management": (
+        "SCIM tokens",
+        "Issue and manage SCIM tokens for your organization.",
+    ),
+    "frontier_semantic_continuity_automation": (
+        "Task matching",
+        "Reconnect a renamed task to earlier work automatically when the evidence points to a single match.",
+    ),
+    "frontier_shared_objective_graph": (
+        "Project dependencies",
+        "Trace how goals, branches, decisions and outcomes relate. Earlier evidence stays in the history.",
+    ),
+    "frontier_shared_decision_provenance": (
+        "Shared decision reviews",
+        "Review, approve and export decision changes with the original supporting evidence.",
+    ),
+    "frontier_delta_packet_automation": (
+        "Cross-device updates",
+        "Transfer changes to a previous handoff across devices and workspaces. Use the full packet "
+        "when needed.",
+    ),
+    "frontier_shared_proof_timeline": (
+        "Agent activity history",
+        "Review and export what an agent saw, changed, corrected and verified in a workspace.",
+    ),
+    "frontier_verified_utility_ledger": (
+        "Verified results and token use",
+        "Compare verified results with the context tokens the model saw. Inspect costs, delays and "
+        "failures separately.",
+    ),
+    "frontier_utility_analytics": (
+        "Cost by task",
+        "Compare costs and verified outcomes across task types and matched groups, including "
+        "unsuccessful runs.",
+    ),
+    "frontier_verified_efficiency_operations": (
+        "Efficiency policies",
+        "Compare similar runs and withhold efficiency recommendations when the evidence is too weak.",
+    ),
+    "frontier_retrieval_receipt_governance": (
+        "Search decision history",
+        "Keep a record of how a shared search selected its evidence.",
+    ),
+    "frontier_causal_bridge_governance": (
+        "Links between workspaces",
+        "Review the evidence for cause and effect across workspaces and manage which links agents can use.",
+    ),
+    "frontier_continuous_counterfactual_eval": (
+        "Source impact tests",
+        "Schedule tests that remove one source or memory at a time and compare the results.",
+    ),
+    "frontier_evidence_reputation_activation": (
+        "Source reputation",
+        "Control when a source’s track record may affect the evidence your workspace uses.",
+    ),
+    "frontier_continuous_retrieval_regression": (
+        "Search regression tests",
+        "Turn verified outcomes into proposed tests and review them before they can affect a release.",
+    ),
+    "frontier_adversarial_defense_operations": (
+        "Incident and quarantine controls",
+        "Manage workspace reviews, test suites and quarantine rules. Core trust protections stay in place.",
+    ),
+    "frontier_policy_laboratory_automation": (
+        "Policy simulations",
+        "Compare, schedule and reverse changes to search and memory retention rules.",
+    ),
+    "frontier_agent_fit_governance": (
+        "Agent profiles",
+        "Prepare context from agent profiles and measured results. The selected agent or model runs "
+        "outside ContextLattice.",
+    ),
+    "frontier_portable_continuation_governance": (
+        "Handoff permissions",
+        "Track permissions, imports and delivery by digest and revoke access in bulk. External tools "
+        "run the work.",
+    ),
+    "frontier_skill_evolution_governance": (
+        "Skill reviews",
+        "Find repeated successes, review reusable skills, track results and undo changes.",
+    ),
+    "frontier_continuity_zero_automation": (
+        "Session preparation",
+        "Prepare the current objective, checkpoint, repository, risks and next step for an external agent.",
+    ),
+    "recall_response_component_canary_governance": (
+        "Staged response rollouts",
+        "Test individual parts of a response under an operator policy and keep a record for rollback.",
+    ),
+    "frontier_aggregate_signal": (
+        "Local statistics",
+        "Preview a queue of limited statistics locally and opt out. Small groups are suppressed. Raw "
+        "notes and prompts stay local.",
+    ),
+    "frontier_private_aggregate_learning": (
+        "Learning from group statistics",
+        "Review controls for learning within a workspace. Production use requires independent privacy "
+        "and usefulness reviews.",
+    ),
+}
+
+
+def pricing_copy(feature: dict[str, Any]) -> tuple[str, str]:
+    return PRICING_COPY.get(feature["id"], (feature["buyer_label"], feature["description"]))
+
+
 def feature_labels(contract: dict[str, Any]) -> dict[str, str]:
     labels: dict[str, str] = {}
     availability = contract["release_availability"]
     for feature in contract["features"]:
-        label = feature["buyer_label"]
+        label, _ = pricing_copy(feature)
         posture = availability.get(feature["id"], {})
         if posture.get("availability") == "controlled_activation_preview":
             label += " (controlled preview)"
@@ -835,29 +988,34 @@ def render_capability_rows(contract: dict[str, Any]) -> str:
     for feature in contract["features"]:
         feature_id = feature["id"]
         eligible = [plan["buyer_label"] for plan in plans if plan["paid"] and feature_id in plan["feature_ids"]]
-        public_label = "Included" if feature_id in free_features else "Not included"
+        label, description = pricing_copy(feature)
         posture = contract["release_availability"].get(feature_id, {})
-        if posture.get("availability") == "controlled_activation_preview":
+        preview = posture.get("availability") == "controlled_activation_preview"
+        included = "Controlled preview" if preview else "Included"
+        state = "is-preview" if preview else "is-included"
+        public_label = included if feature_id in free_features else "Not included"
+        public_state = state if feature_id in free_features else "is-excluded"
+        premium_state = state if eligible else "is-excluded"
+        if not eligible:
+            premium_label = "Not included"
+        elif preview:
             premium_label = "Controlled activation preview: " + ", ".join(eligible)
+        elif len(eligible) == sum(plan["paid"] for plan in plans):
+            premium_label = included
         else:
-            premium_label = "Included" if len(eligible) == len([plan for plan in plans if plan["paid"]]) else ", ".join(eligible)
-        public_state = "is-included" if public_label == "Included" else "is-excluded"
-        if premium_label.startswith("Controlled activation preview"):
-            premium_state = "is-preview"
-        elif premium_label and premium_label != "Not included":
-            premium_state = "is-included"
-        else:
-            premium_state = "is-excluded"
+            premium_label = ", ".join(eligible)
+        status = "preview" if preview else "included"
         rows.extend(
             [
-                '<article class="capability-row">',
+                f'<article class="capability-row" data-feature="{html.escape(feature_id, quote=True)}" '
+                f'data-availability="{status}">',
                 '  <div class="capability-copy">',
-                f"    <h3>{html.escape(feature['buyer_label'])}</h3>",
-                f"    <p>{html.escape(feature['description'])}</p>",
+                f"    <h3>{html.escape(label)}</h3>",
+                f"    <p>{html.escape(description)}</p>",
                 "  </div>",
                 '  <div class="capability-availability">',
                 f'    <div class="availability-cell {public_state}"><span>Public free</span><strong>{public_label}</strong></div>',
-                f'    <div class="availability-cell {premium_state}"><span>Premium</span><strong>{html.escape(premium_label or "Not included")}</strong></div>',
+                f'    <div class="availability-cell {premium_state}"><span>Premium</span><strong>{html.escape(premium_label)}</strong></div>',
                 "  </div>",
                 "</article>",
             ]
