@@ -68,7 +68,7 @@ export function planSelectionHref(
   const plan = ALL_PLANS.find((entry) => entry.id === planId);
   if (!plan) return "/pricing";
   if (!plan.paid) return "/downloads";
-  if (!plan.purchasable) return "mailto:hello@contextlattice.io?subject=ContextLattice%20Enterprise";
+  if (!plan.purchasable) return "https://contextlattice.io/premium.html#plan-" + encodeURIComponent(plan.id);
   const id = encodeURIComponent(plan.id);
   const annual = interval === "annual" && plan.annual !== null;
   if (localBillingEnabled) return `/billing?plan=${id}${annual ? "&interval=annual" : ""}`;

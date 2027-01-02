@@ -30,7 +30,9 @@ test("plan choice survives public pricing and sanitized hosted-login callback", 
     assert.equal(sanitizeCallbackUrl(login.searchParams.get("callbackUrl")), billing);
   }
   assert.equal(planSelectionHref("free", true), "/downloads");
-  assert.ok(planSelectionHref("enterprise", true).startsWith("mailto:"));
+  for (const hosted of [false, true]) {
+    assert.equal(planSelectionHref("enterprise", hosted), "https://contextlattice.io/premium.html#plan-enterprise");
+  }
   for (const invalid of ["", "unknown", "//evil.invalid", "starter&next=https://evil.invalid"]) {
     assert.equal(planSelectionHref(invalid, true), "/pricing");
     assert.equal(planSelectionHref(invalid, false), "/pricing");
