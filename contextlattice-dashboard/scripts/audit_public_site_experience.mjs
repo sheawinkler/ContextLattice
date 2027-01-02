@@ -277,8 +277,7 @@ async function auditWrittenNote(page, prefix, failures) {
     await field("ask").click();
     await field("finder").waitFor({ state: "hidden", timeout: 4000 });
   };
-  await field("find").click();
-  await page.locator("#note-editor summary").click();
+  await field("write-now").click();
   await field("note-query").fill("parcel 1048");
   await field("note-text").fill(first);
   await page.keyboard.press("Escape");
@@ -318,6 +317,45 @@ async function auditWrittenNote(page, prefix, failures) {
   await field("find").click();
   if (await field("note-text").inputValue()) failures.push(`${prefix}: clear retained private text`);
   await page.keyboard.press("Escape");
+
+  const selected = Buffer.concat(bytes);
+  await field("write-now").click();
+  await field("note-files").setInputFiles({ name: "Harbor.md", mimeType: "text/markdown", buffer: selected });
+  await field("edit-copy").click();
+  await page.locator('#finder[aria-busy="false"] #note-text:enabled').waitFor();
+  if (await field("note-text").inputValue() !== note || await field("file-list").textContent()) {
+    failures.push(`${prefix}: a reopened copy must replace the selection, not duplicate it`);
+  }
+  const revised = "Hold parcel 1048 until Friday.";
+  const latest = note.replace(correction, revised);
+  await field("note-query").fill("parcel 1048");
+  await field("note-text").fill(latest);
+  await field("first-change").click();
+  const offset = await field("note-text").evaluate((el) => document.activeElement === el && el.selectionStart);
+  if (offset !== latest.indexOf("Friday") || !(await field("edit-summary").textContent()).includes("line 3")) {
+    failures.push(`${prefix}: first edit needs the right cursor and line`);
+  }
+  await search();
+  const history = await field("evidence").innerText();
+  if (!history.includes(correction) || !history.includes(revised) ||
+      history.indexOf(revised) > history.indexOf(correction) ||
+      await page.locator(".current .original[data-outcome=written]").count() !== 1 ||
+      await page.locator(".original[data-outcome=matched]").count() !== 1) {
+    failures.push(`${prefix}: distinguish the current edit from the selected original`);
+  }
+  await field("preview").click();
+  const changedBrief = await field("brief").inputValue();
+  if (!changedBrief.includes("Harbor.md:3") || !changedBrief.includes(revised) ||
+      !changedBrief.includes(createHash("sha256").update(latest).digest("hex")) ||
+      changedBrief.includes(correction) || changedBrief.includes("Excluded paragraph")) {
+    failures.push(`${prefix}: expected only the edited passage and its current digest`);
+  }
+  await page.keyboard.press("Escape");
+  await field("reset").click();
+  await field("write-now").click();
+  if (await field("note-text").inputValue() || await field("draft-filename").textContent() !== "Decision.md" ||
+      await field("edit-details").isVisible()) failures.push(`${prefix}: the last copy survived reset`);
+  await page.keyboard.press("Escape");
 }
 
 // Hold the interactive reader so we check the document a slow connection
@@ -352,7 +390,7 @@ async function auditFirstReview(page, prefix, failures) {
     const sources = first.locator("#evidence summary");
     if (!(await first.locator('#fallback a[href="#start"]').isVisible()) ||
         !(await first.locator("#evidence .current blockquote").isVisible()) ||
-        await first.locator("#find:enabled, #open:enabled, [data-demo]:enabled, #preview:enabled").count()) {
+        await first.locator("#write-now:enabled, #find:enabled, #open:enabled, [data-demo]:enabled, #preview:enabled").count()) {
       failures.push(`${prefix}: expected a readable example with local setup and inactive actions before scripts`);
       return;
     }
