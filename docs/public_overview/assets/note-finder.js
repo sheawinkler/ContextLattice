@@ -107,6 +107,21 @@
     return { direct, item: { ...p, citation, matched_terms: hits } };
   }
 
+  // Match the native reader. Reserve places for different passages first.
+  // Headings affect meaning. Keep exact copies in rank order for spare places.
+  function reviewWindow(hits, limit) {
+    const chosen = [], repeated = [];
+    for (const { item } of hits) {
+      if (chosen.length === limit) break;
+      if (!chosen.some((prior) => prior.heading === item.heading && prior.text === item.text)) {
+        chosen.push(item);
+      } else if (repeated.length < limit) {
+        repeated.push(item);
+      }
+    }
+    return chosen.concat(repeated.slice(0, limit - chosen.length));
+  }
+
   function inspect(files) {
     const chosen = ordered(files);
     return { names: chosen.map((file) => file.name), size: chosen.reduce((n, f) => n + f.size, 0) };
@@ -226,8 +241,9 @@
     review.matched_passages = hits.length;
     // Keep every paragraph intact, including its caveats. Use the CLI's
     // default six passages and 12 KiB compact JSON limit.
-    for (let n = Math.min(6, hits.length); n >= 0; n--) {
-      review.evidence = hits.slice(0, n).map((hit) => hit.item);
+    const ranked = reviewWindow(hits, 6);
+    for (let n = ranked.length; n >= 0; n--) {
+      review.evidence = ranked.slice(0, n);
       review.omitted_matches = hits.length - n;
       review.result = n ? "review" : hits.length ? "budget_too_small" : "no_match";
       if (bytes(serialize(review)) + 1 <= 12288) break;
