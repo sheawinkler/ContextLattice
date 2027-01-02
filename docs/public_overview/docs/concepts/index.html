@@ -69,13 +69,16 @@
       </div>
       <div class="docs-prose">
         <h1 id="core-concepts">Core concepts<a class="heading-anchor" href="#core-concepts" aria-label="Link to Core concepts">#</a></h1>
-<p>ContextLattice sits between agent harnesses and durable context. Models still reason and harnesses still act; ContextLattice preserves the mission, selects relevant evidence, carries bounded state forward, and records what actually worked.</p>
+<p>A later session needs to know what changed, why it changed and what remains open. ContextLattice keeps those records together and gives the next agent a limited selection of evidence to check before acting.</p>
 <h2 id="the-five-product-pillars">The five product pillars<a class="heading-anchor" href="#the-five-product-pillars" aria-label="Link to The five product pillars">#</a></h2>
 <ul class="doc-list"><li><strong>Durable continuity</strong> preserves objectives, decisions, constraints, and verified checkpoints across sessions.</li><li><strong>Explainable retrieval</strong> returns evidence and scope, not an unexplained text blob.</li><li><strong>Portable context</strong> lets the same mission move between supported harnesses without transcript replay.</li><li><strong>Verified skill evolution</strong> records outcomes and corrections so reusable behavior can improve under evidence.</li><li><strong>Aggregate Signal</strong> remains a controlled preview gated by independent privacy and utility review.</li></ul>
 <h2 id="context-is-not-a-transcript">Context is not a transcript<a class="heading-anchor" href="#context-is-not-a-transcript" aria-label="Link to Context is not a transcript">#</a></h2>
 <p>Raw conversation history is large, noisy, and often stale. A useful context packet is a bounded reconstruction of what matters now:</p>
 <ul class="doc-list"><li>the current objective;</li><li>relevant evidence and provenance;</li><li>constraints and risks;</li><li>unresolved questions;</li><li>likely next actions;</li><li>explicit uncertainty.</li></ul>
 <p>This shape gives the receiving agent something it can inspect rather than something it must blindly trust.</p>
+<h2 id="when-a-decision-changes">When a decision changes<a class="heading-anchor" href="#when-a-decision-changes" aria-label="Link to When a decision changes">#</a></h2>
+<p>A clarification adds a condition to an existing decision. Imagine a team has paused publication. If a reviewer says private testing can continue, the public release stays on hold. The <a href="https://contextlattice.io/app.html#clarification" target="_blank" rel="noreferrer">decision example</a> shows the original rule and its new detail together.</p>
+<p>When a decision is retracted, the reader hides the withdrawn guidance. If the latest evidence is incomplete or two records conflict, check the source before acting. An older instruction can still appear in a historical record.</p>
 <h2 id="projects-topics-and-sessions">Projects, topics, and sessions<a class="heading-anchor" href="#projects-topics-and-sessions" aria-label="Link to Projects, topics, and sessions">#</a></h2>
 <p>A <strong>project</strong> is the durable top-level scope used by the normal CLI lifecycle. A <strong>topic path</strong> narrows memory inside that project. A <strong>session</strong> tracks the live objective and its retrieval, checkpoint, correction, and completion events.</p>
 <p>Use stable project names. Create narrower topics when a repository, incident, release, or customer thread would otherwise collide with unrelated work.</p>
@@ -92,7 +95,8 @@
 <h2 id="outcomes-and-corrections">Outcomes and corrections<a class="heading-anchor" href="#outcomes-and-corrections" aria-label="Link to Outcomes and corrections">#</a></h2>
 <p><code>contextlattice finish</code> closes a session. Use <code>--success</code> only when the first attempt passed. Use <code>--repair</code> after a fix or <code>--failure</code> if the task failed. When the result is unknown, use <code>--no-outcome</code>. <code>contextlattice correct</code> labels retrieved context as useful, wrong, stale, or superseded. These signals close the loop without pretending that model confidence is ground truth.</p>
 <h2 id="local-first-storage-posture">Local-first storage posture<a class="heading-anchor" href="#local-first-storage-posture" aria-label="Link to Local-first storage posture">#</a></h2>
-<p>The public local-lite core uses topic rollups and Qdrant. Full and operator stacks can add more sources behind the same agent-facing contract. Storage selection does not change the basic rule: preserve the durable record, keep retrieval scoped, and expose degraded sources rather than manufacturing certainty.</p>
+<p>The local-lite profile uses topic rollups and Qdrant. Rollups summarize a topic, while Qdrant supports searching for related records. Start here for a local project. Full and operator profiles can add more sources.</p>
+<p>Keep the durable record and its source together. Check the project and topic before reusing a result. If a source was unavailable, call out that gap in the next handoff.</p>
 <h2 id="next">Next<a class="heading-anchor" href="#next" aria-label="Link to Next">#</a></h2>
 <p>Use the <a href="/docs/cli/">CLI reference</a> for the normal workflow, or move to <a href="/docs/integrations/">Integrations</a> when an application needs HTTP or MCP.</p>
       </div>
@@ -105,6 +109,7 @@
       <span>On this page</span>
       <a class="toc-level-2" href="#the-five-product-pillars">The five product pillars</a>
 <a class="toc-level-2" href="#context-is-not-a-transcript">Context is not a transcript</a>
+<a class="toc-level-2" href="#when-a-decision-changes">When a decision changes</a>
 <a class="toc-level-2" href="#projects-topics-and-sessions">Projects, topics, and sessions</a>
 <a class="toc-level-2" href="#retrieval-modes">Retrieval modes</a>
 <a class="toc-level-2" href="#liveness-readiness-and-real-retrieval">Liveness, readiness, and real retrieval</a>

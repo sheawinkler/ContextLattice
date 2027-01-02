@@ -7,7 +7,21 @@ slug: getting-started
 ---
 # Getting started
 
-The canonical technical path is a repository checkout driven by `gmake quickstart`. Installers and the Homebrew cask are bootstrap alternatives; they do not replace the CLI-first operating model.
+You can try a decision review in your browser or install ContextLattice to save and recover your own work across sessions.
+
+## Try a decision without installing
+
+[Open the archive review](https://contextlattice.io/app.html#clarification). A teammate paused publication. A later note allows testing to continue in private. Should the next agent reopen the public download?
+
+1. Find **Details changed** in the comparison. The decision still says to pause publication.
+2. Read the new detail. Keep testing the restore in private and leave the public download closed.
+3. Check the source before acting on a real handoff. This example uses sample records and makes no change to your project.
+
+For a disconnected review, [save the offline reader](https://contextlattice.io/assets/contextlattice-offline.html). Open the saved file in your browser and choose the clarification example. You can also inspect an exported handoff there.
+
+## Compare plans and seats
+
+Start with the free tools for a local project. If you work with other people, [compare plans and seats](https://contextlattice.io/premium.html?compare=free%2Cteam#capabilities). Check included seats, project limits and features you would lose as well as those you would gain. The comparison shows what each plan provides. Choosing a pair leaves your subscription unchanged.
 
 ## Prerequisites
 

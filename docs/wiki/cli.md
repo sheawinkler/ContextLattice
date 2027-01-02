@@ -139,7 +139,9 @@ contextlattice_agent_trace --session-id <session-id> --preset proof
 contextlattice_agent_trace --session-id <session-id> --preset export
 ```
 
-Use synthesis packs when a complex decision needs findings, topic gravity, graph bridges, constraints, next actions, and open questions over the same bounded evidence. Use traces to inspect the run-shaping trail; missing links remain visible rather than inferred.
+Use a synthesis pack when a decision spans several sources. It puts the findings, constraints and unanswered questions together so you can check which source supports each claim.
+
+To share a trace for review, use `--preset export` for Markdown output. Check the trace for private text and local paths before sharing. Missing links indicate where the record is incomplete.
 
 ## Exit discipline
 

@@ -7,7 +7,7 @@ slug: concepts
 ---
 # Core concepts
 
-ContextLattice sits between agent harnesses and durable context. Models still reason and harnesses still act; ContextLattice preserves the mission, selects relevant evidence, carries bounded state forward, and records what actually worked.
+A later session needs to know what changed, why it changed and what remains open. ContextLattice keeps those records together and gives the next agent a limited selection of evidence to check before acting.
 
 ## The five product pillars
 
@@ -29,6 +29,12 @@ Raw conversation history is large, noisy, and often stale. A useful context pack
 - explicit uncertainty.
 
 This shape gives the receiving agent something it can inspect rather than something it must blindly trust.
+
+## When a decision changes
+
+A clarification adds a condition to an existing decision. Imagine a team has paused publication. If a reviewer says private testing can continue, the public release stays on hold. The [decision example](https://contextlattice.io/app.html#clarification) shows the original rule and its new detail together.
+
+When a decision is retracted, the reader hides the withdrawn guidance. If the latest evidence is incomplete or two records conflict, check the source before acting. An older instruction can still appear in a historical record.
 
 ## Projects, topics, and sessions
 
@@ -66,7 +72,9 @@ High-value records carry enough context to be checked later: source identity, pr
 
 ## Local-first storage posture
 
-The public local-lite core uses topic rollups and Qdrant. Full and operator stacks can add more sources behind the same agent-facing contract. Storage selection does not change the basic rule: preserve the durable record, keep retrieval scoped, and expose degraded sources rather than manufacturing certainty.
+The local-lite profile uses topic rollups and Qdrant. Rollups summarize a topic, while Qdrant supports searching for related records. Start here for a local project. Full and operator profiles can add more sources.
+
+Keep the durable record and its source together. Check the project and topic before reusing a result. If a source was unavailable, call out that gap in the next handoff.
 
 ## Next
 
