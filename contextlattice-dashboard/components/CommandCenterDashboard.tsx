@@ -177,10 +177,15 @@ export function CommandCenterDashboard({ initialState = EMPTY_STATE }: { initial
   const sessions = asArray(agentRuntime.sessions).slice(0, 5);
   const projectNames = useMemo(() => {
     const names = asArray(asRecord(mindmap).projects)
-      .map((entry) => toText(asRecord(entry).project) || toText(entry))
-      .filter((name) => name && !/^(all|__all__)$/i.test(name));
-    return [...new Set(names)].slice(0, 100);
+      .map((entry) => typeof entry === "string" ? entry : asRecord(entry).project)
+      .filter((name): name is string => typeof name === "string" && !!name &&
+        name === name.trim() && !/^(all|__all__)$/i.test(name));
+    return [...new Set(names)];
   }, [mindmap]);
+  const directory = asRecord(mindmap);
+  const directoryReady = directory.project === "__all__" && Array.isArray(directory.projects) &&
+    !directory.error && !Object.keys(asRecord(directory.errors)).length &&
+    !(snapshot.stale && snapshot.succeededAt !== null);
   const topPaths = asArray(asRecord(mindmap).topPaths).slice(0, 8);
   const statusWarnings = asArray(asRecord(asRecord(overview).status).warnings).map(String);
   const endpointErrors = Object.values(asRecord(asRecord(overview).errors)).map(String);
@@ -199,7 +204,8 @@ export function CommandCenterDashboard({ initialState = EMPTY_STATE }: { initial
       className="cl-page cl-console-page"
       data-visual-state={loading ? "loading" : "settled"}
     >
-      <AgentPacketWorkbench onResultProject={setResultProject} projects={projectNames} />
+      <AgentPacketWorkbench onResultProject={setResultProject} projects={projectNames}
+        directory={loading ? "loading" : directoryReady ? "ready" : "unavailable"} />
 
       <section className="cl-runtime-summary" aria-label="Live runtime summary">
         <div className="cl-runtime-state">

@@ -26,6 +26,8 @@ try {
   let denied = false;
   let blank = false;
   let graphCalls = 0;
+  let packetCalls = 0;
+  let holdProjects;
   let release;
   let started;
   const waiting = new Promise((resolve) => { started = resolve; });
@@ -36,6 +38,7 @@ try {
     if (url.origin !== base) return route.abort();
     if (!url.pathname.startsWith("/api/")) return route.continue();
     if (url.pathname === "/api/memory/agent-packet") {
+      packetCalls++;
       const { query, project } = route.request().postDataJSON();
       if (query === "late") { started(); await delayed; }
       if (query === "denied" || query === "failed") {
@@ -49,6 +52,7 @@ try {
     }
     if (url.pathname === "/api/telemetry/mindmap") {
       graphCalls++;
+      if (holdProjects) await holdProjects;
       if (denied) return route.fulfill({ status: 403, json: { error: "unavailable" } });
       const project = url.searchParams.get("project");
       const projects = ["first", "second"].map((project) => ({ project, events: 3 }));
@@ -140,6 +144,57 @@ try {
   await page.waitForLoadState("networkidle");
   await page.locator(".cl-tree-branch").first().waitFor();
   check("restored page reloads selected topics", (await page.locator(".cl-topic-layout").innerText()).includes("second-only"));
+  const previousCalls = packetCalls;
+  await page.getByRole("link", { name: /Ask about this project/ }).click();
+  await page.waitForURL("**/console#selection=*");
+  await page.waitForFunction(() => document.querySelector(".cl-packet-form input[list]")?.value === "second");
+  const follow = page.url();
+  check("Topics resumes only the verified project", !await ask.inputValue() && !await result.count() &&
+    !follow.includes("second") && !follow.includes("latest") && await submit.isDisabled());
+  const detached = await context.newPage();
+  await detached.goto(follow);
+  await detached.getByText(/linked project is unavailable/).waitFor({ timeout: 5000 });
+  check("Console pointer stays in its tab", !await detached.getByLabel("Project", { exact: true }).inputValue());
+  await detached.close();
+  denied = true;
+  await page.reload();
+  await page.getByText(/linked project is unavailable/).waitFor();
+  check("denied directory cannot preselect an earlier project", !await project.inputValue() && await submit.isDisabled());
+  denied = false;
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector(".cl-packet-form input[list]")?.value === "second");
+  async function delayDirectory() {
+    let unblock;
+    holdProjects = new Promise((resolve) => { unblock = resolve; });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByText(/Checking the project list/).waitFor();
+    return async () => {
+      holdProjects = undefined;
+      unblock();
+      await form.locator('option[value="second"]').waitFor({ state: "attached" });
+    };
+  }
+  const afterEdit = await delayDirectory();
+  await project.fill("first");
+  await afterEdit();
+  check("a delayed directory preserves manual input", await project.inputValue() === "first");
+  const afterExpiry = await delayDirectory();
+  await page.evaluate(() => {
+    const key = "contextlattice.consoleSelection.v1";
+    const latest = JSON.parse(sessionStorage.getItem(key));
+    sessionStorage.setItem(key, JSON.stringify({ ...latest, expires: 0 }));
+  });
+  await afterExpiry();
+  check("expiry while waiting prevents preselection", !await project.inputValue() && await submit.isDisabled());
+  await page.reload();
+  await page.getByText(/linked project is unavailable/).waitFor();
+  check("an expired selection reveals no prior name", !await project.inputValue() && await submit.isDisabled());
+  check("project selection never starts a question", packetCalls === previousCalls);
+  await page.goto(target);
+  await page.locator(".cl-tree-branch").first().waitFor();
+  check("a follow-up keeps the earlier Topics pointer valid",
+    await page.locator(".cl-topic-tree-panel h3").textContent() === "second");
+
   const handoff = await context.newPage();
   handoff.setDefaultTimeout(8000);
   handoff.on("pageerror", (error) => errors.push(error.message));

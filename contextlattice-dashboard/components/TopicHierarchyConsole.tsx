@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { asArray, asRecord, formatCompact, formatTimestamp, toInt, toText } from "@/lib/dashboardMetrics";
 import { TopicBranches } from "@/components/TopicBranches";
-import { readTopicSelection, topicDestination } from "@/lib/topicSelection";
+import { consoleDestination, readTopicSelection, topicDestination } from "@/lib/topicSelection";
 
 type TopicTree = {
   id: string;
@@ -197,6 +197,13 @@ export function TopicHierarchyConsole() {
             <div>
               <p className="cl-kicker">selected hierarchy</p>
               <h3>{workspace ? "All projects" : activeProject || "Choose a project"}</h3>
+              {activeProject && (
+                <a className="cl-text-link" href="/console" onClick={(event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
+                  window.location.assign(consoleDestination(activeProject));
+                }}>Ask about this project →</a>
+              )}
             </div>
             <span className="cl-badge">{tree.length} roots</span>
           </div>

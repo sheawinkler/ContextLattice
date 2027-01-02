@@ -6,6 +6,7 @@ import {
   terminalCheck, terminalWrite, writeReceipt, type FirstNote, type HandoffMatch, type WriteReceipt,
 } from "@/lib/firstHandoff";
 import { packetFailure, questionIssue } from "@/lib/packetQuestion";
+import { consoleDestination } from "@/lib/topicSelection";
 
 type Sample = FirstNote & { question: string };
 type Phase = "draft" | "saving" | "saved" | "uncertain" | "checking" | "matched";
@@ -412,7 +413,11 @@ export default function FirstHandoff({ allowWriteKey, requireWriteKey, diagnosti
 
       <div className="handoff-controls">
         <button className="cl-button" type="button" onClick={reset} disabled={busy}>New example</button>
-        <a href="/console" className="handoff-link">Explore project memory →</a>
+        <a href="/console" className="handoff-link" onClick={(event) => {
+          if (!match || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          window.location.assign(consoleDestination(note.projectName));
+        }}>{match ? "Ask another question" : "Explore project memory"} →</a>
       </div>
       <details className="handoff-services">
         <summary>Connection and service status</summary>

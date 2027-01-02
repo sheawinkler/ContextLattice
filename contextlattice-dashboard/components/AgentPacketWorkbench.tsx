@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { readConsoleSelection } from "@/lib/topicSelection";
 import { packetFailure, questionIssue } from "@/lib/packetQuestion";
 import { asRecord, toText } from "@/lib/dashboardMetrics";
 import { packetCount, packetHandoff, reviewPacket, type Verdict } from "@/lib/packetReview";
@@ -8,6 +9,7 @@ import { packetCount, packetHandoff, reviewPacket, type Verdict } from "@/lib/pa
 type AgentPacketWorkbenchProps = {
   initialPacket?: unknown;
   projects?: string[];
+  directory?: "loading" | "ready" | "unavailable";
   onResultProject?: (project: string) => void;
 };
 
@@ -168,7 +170,10 @@ export function AgentPacketView({ packet }: { packet: unknown }) {
   );
 }
 
-export function AgentPacketWorkbench({ initialPacket = null, projects = [], onResultProject }: AgentPacketWorkbenchProps) {
+export function AgentPacketWorkbench({
+  initialPacket = null, projects = [], directory = "unavailable", onResultProject,
+}: AgentPacketWorkbenchProps) {
+  const [requested, setRequested] = useState<string | null>("");
   const [query, setQuery] = useState(toText(asRecord(initialPacket).query));
   const [project, setProject] = useState(toText(asRecord(initialPacket).project));
   const [packet, setPacket] = useState(initialPacket);
@@ -188,6 +193,28 @@ export function AgentPacketWorkbench({ initialPacket = null, projects = [], onRe
   }
 
   useEffect(() => {
+    // A project pointer can fill an empty field once, only after the new
+    // page has seen the exact name. An edit always wins over a slow load.
+    if (!requested || directory !== "ready") return;
+    if (readConsoleSelection() !== requested) {
+      setRequested(null);
+    } else if (projects.includes(requested)) {
+      setProject(requested);
+      setRequested("");
+    }
+  }, [requested, projects, directory]);
+
+  useEffect(() => {
+    const loadSelection = () => {
+      const selection = readConsoleSelection();
+      if (selection === "") return;
+      invalidate();
+      setProject("");
+      setQuery("");
+      setRequested(selection);
+    };
+    loadSelection();
+    window.addEventListener("hashchange", loadSelection);
     // A restored tab must obtain a new response under the current session.
     const restore = (event: PageTransitionEvent) => {
       if (event.persisted) invalidate();
@@ -200,6 +227,7 @@ export function AgentPacketWorkbench({ initialPacket = null, projects = [], onRe
     return () => {
       document.removeEventListener("visibilitychange", hide);
       window.removeEventListener("pageshow", restore);
+      window.removeEventListener("hashchange", loadSelection);
       active.current?.abort();
     };
   }, [onResultProject]);
@@ -256,10 +284,10 @@ export function AgentPacketWorkbench({ initialPacket = null, projects = [], onRe
         </label>
         <label>
           <span>Project</span>
-          <input value={project} list="packet-projects" onChange={(event) => { invalidate(); setProject(event.target.value); }}
+          <input value={project} list="packet-projects" onChange={(event) => { invalidate(); setRequested(""); setProject(event.target.value); }}
             placeholder="Project name" aria-describedby="packet-help" />
           <datalist id="packet-projects">
-            {projects.map((name) => <option key={name} value={name} />)}
+            {projects.slice(0, 100).map((name) => <option key={name} value={name} />)}
           </datalist>
         </label>
         <button className="cl-button" type="submit" disabled={loading || Boolean(issue)}>
@@ -269,6 +297,8 @@ export function AgentPacketWorkbench({ initialPacket = null, projects = [], onRe
       <div className="cl-question-state">
         <p id="packet-help" className="cl-panel-note" role="status">
           {loading ? "Checking the selected project…" :
+            requested && directory === "loading" ? "Checking the project list…" :
+            requested !== "" ? "The linked project is unavailable. Check your workspace or enter a project." :
             issue && (query || project) ? issue :
             packet ? <>Evidence for <strong>{project.trim()}</strong> · {query.trim()}</> :
             "Choose one project and ask about a decision. You can review the sources and prepare a handoff."}
