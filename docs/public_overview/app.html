@@ -9,10 +9,10 @@
   <meta name="description" content="Search Markdown, check a saved Git handoff and compare revisions in your browser. Keep your notes and session files on your device." />
   <link rel="canonical" href="https://contextlattice.io/app.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
-  <link rel="stylesheet" href="assets/handoff-review.css?v=20270101g" />
+  <link rel="stylesheet" href="assets/handoff-review.css?v=20270102a" />
   <script defer src="assets/note-finder.js?v=20270101f"></script>
   <script defer src="assets/session-review.js?v=20270101g"></script>
-  <script defer src="assets/handoff-review.js?v=20270101g"></script>
+  <script defer src="assets/handoff-review.js?v=20270102a"></script>
 </head>
 <body>
   <a class="skip" href="#review">Skip to review</a>
@@ -43,7 +43,9 @@
           </div>
         </div>
         <div id="search" class="review-actions">
-          <button type="button" id="find" class="primary" disabled>Search notes</button>
+          <button type="button" id="write-now" class="primary" disabled>Write a note</button>
+          <button type="button" id="revise" class="primary" hidden>Compare newer notes</button>
+          <button type="button" id="find" disabled>Search notes</button>
           <button type="button" id="open" disabled>Open handoff <span aria-hidden="true">↗</span></button>
         </div>
       </div>
@@ -57,7 +59,6 @@
           </div>
           <div class="example" id="file-controls" hidden>
             <span class="eyebrow">Your handoff</span>
-            <button type="button" id="revise" hidden>Compare newer notes</button>
             <button type="button" id="compare">Add earlier handoff</button>
             <button type="button" id="remove" hidden>Remove earlier</button>
             <button type="button" id="reset">Clear files</button>
@@ -167,7 +168,8 @@
 
     <details class="notes-start" id="notes">
       <summary>Review local Markdown notes</summary>
-      <p>Choose <strong>Search notes</strong> to enter text or select Markdown files. Use a date, topic or exact reference. After your first search, choose <strong>Edit and compare</strong> to see a correction beside the original. Check all excerpts before sharing.</p>
+      <p>Choose <strong>Write a note</strong> and save a Markdown file to keep it. To continue later, select one file and choose <strong>Edit a copy</strong>. Enter a date, topic or reference to compare the matching passages. The reader leaves the original file alone.</p>
+      <p>Choose <strong>Search notes</strong> to read several files together. Check the current excerpts before sharing a brief.</p>
       <button type="button" class="primary" id="find-here" disabled>Search notes</button>
       <p>If your CLI has <code>contextlattice notes --help</code>, choose files in your current directory. Use the <a href="https://github.com/sheawinkler/ContextLattice/blob/main/docs/local-note-review.md">two-note example</a> or replace the paths and question below. Use only notes suitable for the intended reader.</p>
       <!-- note-commands -->
@@ -226,16 +228,20 @@
       <label for="note-query">Question or keywords</label>
       <input id="note-query" type="text" placeholder="Try parcel 1048" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" translate="no" required />
       <details id="note-editor">
-        <summary>Write or paste a note<span id="draft-state"></span></summary>
-        <label for="note-text">Decision.md</label>
-        <textarea id="note-text" rows="3" autocorrect="off" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no" aria-describedby="draft-help draft-size" placeholder="Hold parcel 1048 until the next inspection."></textarea>
+        <summary><span id="editor-caption">Write or paste a note</span><span id="draft-state"></span></summary>
+        <label id="draft-filename" for="note-text" translate="no">Decision.md</label>
+        <textarea id="note-text" rows="3" autocorrect="off" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no" aria-describedby="draft-help draft-size edit-summary" placeholder="Hold parcel 1048 until the next inspection."></textarea>
+        <div id="edit-details" hidden>
+          <span id="edit-summary"></span>
+          <button type="button" id="first-change" hidden>Go to change</button>
+        </div>
         <div class="draft-actions">
           <span id="draft-size"></span>
           <button type="button" id="save-note" disabled>Save Decision.md</button>
         </div>
         <p id="draft-help">Save includes the full note, even text skipped by search.</p>
       </details>
-      <div class="note-controls">
+      <div class="note-controls" id="note-controls">
         <label class="file-picker" for="note-files">
           <span id="picker-label">Choose .md files</span>
           <input type="file" id="note-files" accept=".md,text/markdown" multiple aria-describedby="limits" />
@@ -245,6 +251,10 @@
       <p id="limits">32 files · 256 KiB each · 2 MiB total</p>
       <p id="selection-count" role="status"></p>
       <ul id="file-list" aria-label="Selected files" translate="no"></ul>
+      <div id="copy-actions" hidden>
+        <button type="button" id="edit-copy">Edit a copy</button>
+        <span>Compare edits with the selected file.</span>
+      </div>
       <details id="project-label">
         <summary>Project label <span id="name-hint"></span></summary>
         <label for="note-project">Use the same label when comparing reviews.</label>

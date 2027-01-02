@@ -256,6 +256,20 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
 }
 .heading > div:first-child { max-width: 36rem; }
 .review-actions { max-width: 100%; }
+.heading .review-actions button { padding-inline: .95rem; }
+#draft-filename, #draft-state, #discard-title { overflow-wrap: anywhere; }
+#copy-actions, #edit-details {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  gap: .45rem .8rem; color: var(--muted); font-size: .87rem; margin-top: .6rem;
+}
+#copy-actions { border-block: 1px solid var(--rule); padding-block: .65rem; }
+#copy-actions span { flex: 1 1 11rem; }
+#edit-copy, #first-change { color: var(--lime); font-size: .88rem; }
+#edit-summary { flex: 1 1 10rem; }
+#first-change { padding-inline: .65rem; }
+#review.reading .heading { margin: 1.2rem 0 .8rem; align-items: center; }
+#review.reading h1 { font-size: clamp(1.5rem, 3vw, 2rem); }
+#review.reading .review-intro, #file-controls .eyebrow { display: none; }
 .note-controls { margin-top: 1rem; }
 .file-picker {
   position: relative; padding: .85rem 1rem; margin: 0; display: flex; align-items: center;
@@ -312,6 +326,8 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
   .heading .review-actions { width: 100%; gap: .5rem; }
   .heading .review-actions button { justify-content: center; flex: 1 0 auto; width: auto; max-width: 100%; }
   .review-actions #open span { display: none; }
+  .heading .review-actions .primary { flex-basis: 100%; }
+  .heading .review-actions button { padding-inline: .6rem; }
   #finder .dialog-heading h2 { font-size: 1.28rem; }
   #note-sample, .note-controls label { flex: 1 auto; min-height: 48px; justify-content: center; padding: .65rem; }
   #finder .dialog-buttons button { padding-inline: .6rem; }

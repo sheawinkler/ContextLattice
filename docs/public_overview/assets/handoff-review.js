@@ -179,6 +179,7 @@
         p.result !== (p.evidence.length ? "review" : p.matched_passages ? "budget_too_small" : "no_match")) {
       fail(wrongNote);
     }
+    const edited = typeof p.typed_file === "string" && /\.md$/i.test(p.typed_file);
     const revisions = new Map(), locations = new Set();
     const rows = p.evidence.map((e) => {
       if (!record(e) || !bounded(e.file, 220) || !/\.md$/i.test(e.file) || /[:\\\n\t]/.test(e.file) ||
@@ -214,9 +215,9 @@
       coverage: p.source_count + (p.source_count === 1 ? " file selected" : " files selected"),
       reviewNotes: [
         ...(p.sample === true ? ["Sample notes · illustrative only"] : []),
-        ...(direct ? [p.typed_file === noteName ? "Selected sources read in this tab" : "Selected files read in this tab"] : []),
-        ...(p.typed_file === noteName ? [direct ? "Decision.md entered in this tab" :
-          "Review labels Decision.md as text entered in a browser"] : []),
+        ...(direct ? [edited ? "Selected sources read in this tab" : "Selected files read in this tab"] : []),
+        ...(edited ? [direct ? "Includes text entered in this tab" :
+          "Review labels one source as text entered in a browser"] : []),
         "Observed · " + p.observed_at, "Bytes read · " + p.bytes_read, "Passages searched · " + p.passages,
         "Selection SHA-256 · " + p.selection_sha256, "Snapshot SHA-256 · " + p.snapshot_sha256,
       ],
@@ -427,8 +428,13 @@
       heading.append(node("span", label, "marker" + color));
     }
     const entries = node("div", undefined, "stream");
-    if (previous && label !== "Unchanged") entries.append(excerpt(previous, earlierLabel));
     if (row) entries.append(excerpt(row, currentLabel));
+    if (previous && label !== "Unchanged") {
+      // Show the active Markdown edit first. Gateway timelines run oldest to newest.
+      const old = excerpt(previous, earlierLabel);
+      if (row?.file) entries.append(old);
+      else entries.prepend(old);
+    }
     block.append(heading, entries);
     return block;
   }
@@ -664,10 +670,16 @@
     byId("reset").textContent = current.local?.draft ? "Clear review" : "Clear files";
     byId("revise").textContent = current.local?.draft ? "Edit and compare" : "Compare newer notes";
     byId("find").textContent = current.local ? "Search again" : "Search notes";
+    byId("write-now").hidden = !byId("revise").hidden;
+    byId("review").classList.toggle("reading", !demo);
+    byId("title").textContent = !demo && earlier ? "Review changes" :
+      current.selection ? "Review your notes" : "Review a handoff";
     byId("sample-controls").hidden = !demo;
     byId("file-controls").hidden = Boolean(demo);
     byId("open").firstChild.textContent = demo ? "Open handoff " : "Replace handoff ";
-    byId("compare").textContent = earlier ? "Replace earlier handoff" : "Add earlier handoff";
+    byId("compare").textContent = !demo && current.selection
+      ? (earlier ? "Replace earlier" : "Add earlier")
+      : (earlier ? "Replace earlier handoff" : "Add earlier handoff");
     byId("remove").hidden = !earlier;
     document.querySelectorAll("[data-demo]").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.demo === demo));
@@ -688,14 +700,96 @@
   const noteName = "Decision.md";
   const encoder = new TextEncoder();
 
+  // Keep the exact selected bytes for comparison. A browser File may
+  // become unreadable if the user changes the original after opening it.
+  let editBase, cleanText = "";
+  const copyName = () => editBase?.file.name || noteName;
+  const editing = () => Boolean(editBase && draft.value !== editBase.text);
+  const canOpenCopy = () => !work && !sample && !revising && !selectionError &&
+    !editBase && !draft.value && !cleanText && chosen.length === 1;
+
+  function firstChange() {
+    const before = editBase.text, after = draft.value;
+    let index = 0, line = 1;
+    while (index < before.length && before[index] === after[index]) {
+      if (before[index] === "\n") line++;
+      index++;
+    }
+    // Two emoji can share the first half of a UTF-16 pair.
+    if (index && /[\uDC00-\uDFFF]/.test(after[index] || "")) index--;
+    return { line, index };
+  }
+
+  byId("first-change").addEventListener("click", () => {
+    if (work || !editing()) return;
+    const { index } = firstChange();
+    draft.focus();
+    draft.setSelectionRange(index, index);
+  });
+
+  byId("edit-copy").addEventListener("click", async () => {
+    if (!finder.open || !canOpenCopy()) return;
+    const file = chosen[0];
+    const job = new AbortController();
+    work = job;
+    setBusy(true);
+    let opened = false;
+    try {
+      const raw = await file.arrayBuffer();
+      if (work !== job || !finder.open || draft.value) return;
+      if (raw.byteLength !== file.size) fail("Select the file again.");
+      // Only edited downloads use the textarea's normalized line endings.
+      const text = new TextDecoder("utf-8", { fatal: true }).decode(raw).replaceAll("\r\n", "\n");
+      if (text.includes("\r") || text.includes("\0")) fail("Unsupported text.");
+      editBase = { file: new File([raw], file.name, { type: "text/markdown" }), text };
+      draft.value = cleanText = text;
+      selection([]);
+      editor.open = true;
+      byId("find-title").textContent = "Edit a copy";
+      byId("find-help").textContent = "The original stays on your device. Enter a question to compare matching excerpts.";
+      opened = true;
+    } catch {
+      if (work !== job) return;
+      notice.textContent = "Couldn’t open this copy. Choose UTF-8 Markdown with LF or CRLF line endings.";
+    } finally {
+      if (work === job) {
+        work = undefined;
+        setBusy(false);
+        if (opened) draft.focus();
+        else fileInput.focus();
+      }
+    }
+  });
+
+  function refreshCopy() {
+    const name = copyName();
+    byId("copy-actions").hidden = !canOpenCopy();
+    byId("edit-details").hidden = !editBase;
+    byId("note-controls").hidden = byId("limits").hidden = Boolean(editBase);
+    byId("editor-caption").textContent = editBase ? "Markdown" : "Write or paste a note";
+    byId("draft-filename").textContent = name;
+    byId("discard-title").textContent = "Discard your changes to " + name + "?";
+    byId("save-note").textContent = editBase ? "Save a copy" : "Save Decision.md";
+    byId("draft-help").textContent = editBase
+      ? "Save includes the full file. Edits use UTF-8 and LF line endings."
+      : "Save includes the full note, even text skipped by search.";
+    const changed = editing();
+    byId("edit-summary").textContent = changed ? "First change on line " + firstChange().line :
+      editBase ? "No edits yet" : "";
+    byId("first-change").hidden = !changed;
+    byId("ask").firstChild.textContent = work ? "Reading… " : revising || changed ? "Compare notes " : "Find excerpts ";
+  }
+
   function refreshEditor() {
-    const size = draft.value.length > MAX_BYTES ? null : encoder.encode(draft.value).length;
+    refreshCopy();
+    const size = editBase && !editing() ? editBase.file.size :
+      draft.value.length > MAX_BYTES ? null : encoder.encode(draft.value).length;
     const over = size === null || size > MAX_BYTES;
     const label = byId("draft-size");
     label.classList.toggle("over", over);
     label.textContent = over ? "Over 256 KiB" : size.toLocaleString() + " bytes";
     draft.setAttribute("aria-invalid", String(over));
-    byId("draft-state").textContent = draft.value ? " · " + (over ? "Too large" : noteName) : "";
+    byId("draft-state").textContent = draft.value ? " · " + (over ? "Too large" : editBase ? "Copy" : noteName) : "";
     byId("save-note").disabled = Boolean(work) || over || !draft.value.trim();
     byId("note-sample").disabled = Boolean(work) || Boolean(draft.value);
     editor.hidden = sample;
@@ -709,10 +803,11 @@
     }
     if (!draft.value.trim()) fail("Type a note or clear the empty lines.");
     if (sample) fail("Clear the sample before entering a note.");
+    if (editBase && !editing()) return editBase.file;
     if (chosen.some((file) => file.name.toLowerCase() === noteName.toLowerCase())) {
       fail("Your text uses Decision.md. Remove the file with that name or clear the text.");
     }
-    return new File([draft.value], noteName, { type: "text/markdown;charset=utf-8" });
+    return new File([draft.value], copyName(), { type: "text/markdown;charset=utf-8" });
   }
 
   draft.addEventListener("input", () => {
@@ -722,8 +817,9 @@
   byId("save-note").addEventListener("click", () => {
     if (!finder.open || work || !draft.value.trim()) return;
     // Use exactly the UTF-8 bytes searched, with no extra line ending.
-    const copy = new Blob([draft.value], { type: "text/markdown;charset=utf-8" });
-    if (copy.size <= MAX_BYTES) saveBlob(copy, noteName);
+    const copy = editBase && !editing() ? editBase.file :
+      new Blob([draft.value], { type: "text/markdown;charset=utf-8" });
+    if (copy.size <= MAX_BYTES) saveBlob(copy, copyName());
   });
 
   function setBusy(busy) {
@@ -731,7 +827,6 @@
     for (const control of finder.querySelectorAll("form button, input, textarea")) control.disabled = busy;
     refreshEditor();
     project.readOnly = query.readOnly = revising;
-    byId("ask").firstChild.textContent = busy ? "Reading… " : revising ? "Compare notes " : "Find excerpts ";
   }
 
   function resetFinder() {
@@ -740,6 +835,8 @@
     chosen = [];
     selectionError = "";
     sample = revising = false;
+    editBase = undefined;
+    cleanText = "";
     discard.hidden = true;
     draft.value = query.value = project.value = fileInput.value = "";
     editor.open = false;
@@ -789,19 +886,23 @@
     resetFinder();
     const current = state.current;
     revising = compare;
-    draft.value = current.local?.draft || "";
+    const blank = writing && !current.local?.draft;
+    draft.value = cleanText = current.local?.draft || "";
+    editBase = current.local?.editBase;
     editor.open = writing || Boolean(draft.value);
     byId("find-title").textContent = compare && draft.value ? "Edit and compare" :
-      compare ? "Compare newer notes" : "Search your notes";
+      compare ? "Compare newer notes" : editBase ? "Edit a copy" :
+      writing ? "Write a note" : "Search your notes";
     byId("find-help").textContent = compare && draft.value ?
       "Edit your note below. Keep the same question and file names to compare both versions." :
       compare ? "Choose the same file names from the newer version. This review will become the earlier one." :
+      writing && blank ? "Type or paste a note. To edit a saved copy, choose one Markdown file below." :
       "Search by word, date or ID. No uploads.";
     byId("note-sample").hidden = compare;
-    project.value = current.selection ? current.project : "local-notes";
+    project.value = !blank && current.selection ? current.project : "local-notes";
     byId("name-hint").textContent = " · " + project.value;
-    query.value = current.selection ? current.query : "";
-    selection(compare && !draft.value ? [] : current.local?.files || [], !compare && current.sample);
+    query.value = !blank && current.selection ? current.query : "";
+    selection(blank || (compare && !draft.value) ? [] : current.local?.files || [], !blank && !compare && current.sample);
     setBusy(false);
     show(finder);
     finder.scrollTop = 0;
@@ -810,6 +911,7 @@
     else query.focus();
   }
 
+  byId("write-now").addEventListener("click", () => openFinder(false, true));
   byId("find").addEventListener("click", () => openFinder(false));
   byId("find-here").addEventListener("click", () => openFinder(false));
   byId("revise").addEventListener("click", () => openFinder(true));
@@ -819,7 +921,7 @@
     byId("name-hint").textContent = project.value ? " · " + project.value : "";
   });
   fileInput.addEventListener("change", () => {
-    if (fileInput.files.length) selection(Array.from(fileInput.files));
+    if (!work && !editBase && fileInput.files.length) selection(Array.from(fileInput.files));
   });
   byId("discard-files").addEventListener("click", () => {
     selection([]);
@@ -873,16 +975,25 @@
     setBusy(true);
     try {
       const files = note ? [...chosen, note] : chosen;
-      const { review, skips } = await reader.ask(files, project.value.trim(), query.value.trim(), job.signal, note);
+      const entered = editBase && !editing() && !editBase.entered ? undefined : note;
+      const ask = (list, typed) => reader.ask(list, project.value.trim(), query.value.trim(), job.signal, typed);
+      const { review, skips } = await ask(files, entered);
       if (job.signal.aborted || !finder.open) return;
       if (sample) review.sample = true;
       const current = readNoteReview(review, true);
       current.local = { files: chosen, review, draft: draft.value };
+      if (editBase) current.local.editBase = { file: note, text: draft.value, entered: Boolean(entered) };
       current.skips = skips;
       // Text entered here has no independently checked original. Reopening
       // a saved review starts every source unchecked.
-      for (const row of current.rows) row.check = row.file === note?.name ? "written" : "matched";
-      const earlier = revising ? { ...state.current, local: undefined } : undefined;
+      for (const row of current.rows) row.check = row.file === entered?.name ? "written" : "matched";
+      let earlier = revising ? { ...state.current, local: undefined } : undefined;
+      if (!earlier && editing()) {
+        const original = await ask([editBase.file], editBase.entered ? editBase.file : undefined);
+        if (job.signal.aborted || !finder.open) return;
+        earlier = readNoteReview(original.review, true);
+        for (const row of earlier.rows) row.check = editBase.entered ? "written" : "matched";
+      }
       render({ current, earlier });
       hide(finder);
       byId("question").focus();
@@ -940,7 +1051,7 @@
     event.preventDefault();
     if (!discard.hidden) {
       keepEditing();
-    } else if (draft.value !== (state.current.local?.draft || "")) {
+    } else if (draft.value !== cleanText) {
       work?.abort();
       work = undefined;
       setBusy(false);
@@ -1124,7 +1235,7 @@
   }
   revealGuide();
   window.addEventListener("hashchange", revealGuide);
-  byId("find").disabled = byId("find-here").disabled = !reader;
+  byId("write-now").disabled = byId("find").disabled = byId("find-here").disabled = !reader;
   if (reader) {
     const fallback = byId("fallback");
     const introduce = () => {
