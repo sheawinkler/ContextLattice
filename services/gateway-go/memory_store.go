@@ -163,7 +163,19 @@ type topicRollupAggregate struct {
 	filePartitions  []map[string]any
 }
 
+// A topic path alone cannot identify a project on an unscoped read.
+// Use the same project normalization as the current-state index.
+type topicRollupKey struct {
+	project string
+	path    string
+}
+
+func rollupKey(project, path string) topicRollupKey {
+	return topicRollupKey{project: normalizeRollupProject(project), path: path}
+}
+
 type topicRollupSignal struct {
+	project            string
 	recentCount        int
 	writeCount         int
 	unattributedWrites int
@@ -3050,9 +3062,9 @@ func (m *memoryStore) topicRollupsWithContext(
 	return m.topicRollupsWithOptions(ctx, project, minCount, limit, offset, includeCold, false)
 }
 
-func (m *memoryStore) topicRollupSignals(project string, includeCold bool, includeEphemeral bool) map[string]*topicRollupSignal {
+func (m *memoryStore) topicRollupSignals(project string, includeCold bool, includeEphemeral bool) map[topicRollupKey]*topicRollupSignal {
 	if m == nil || !m.isEnabled() {
-		return map[string]*topicRollupSignal{}
+		return map[topicRollupKey]*topicRollupSignal{}
 	}
 	windowHours := envInt("GO_MEMORY_REVIEW_RECENT_WINDOW_HOURS", 72)
 	if windowHours < 1 {
@@ -3068,17 +3080,19 @@ func (m *memoryStore) topicRollupSignals(project string, includeCold bool, inclu
 	entries := append([]memoryStoreEntry(nil), m.recent...)
 	m.mu.RUnlock()
 
-	signals := map[string]*topicRollupSignal{}
-	ensure := func(path string) *topicRollupSignal {
-		signal := signals[path]
+	signals := map[topicRollupKey]*topicRollupSignal{}
+	ensure := func(project, path string) *topicRollupSignal {
+		key := rollupKey(project, path)
+		signal := signals[key]
 		if signal == nil {
 			signal = &topicRollupSignal{
+				project:         strings.TrimSpace(project),
 				uniqueAgents:    map[string]struct{}{},
 				uniqueSessions:  map[string]struct{}{},
 				lifecycleCounts: map[string]int{},
 				diffStateCounts: map[string]int{},
 			}
-			signals[path] = signal
+			signals[key] = signal
 		}
 		return signal
 	}
@@ -3123,7 +3137,7 @@ func (m *memoryStore) topicRollupSignals(project string, includeCold bool, inclu
 		}
 		recent := createdAt.IsZero() || createdAt.After(cutoff) || createdAt.Equal(cutoff)
 		for _, prefix := range topicPrefixes(topicPath) {
-			signal := ensure(prefix)
+			signal := ensure(entry.Project, prefix)
 			signal.writeCount += 1
 			if recent {
 				signal.recentCount += 1
@@ -3242,11 +3256,12 @@ func (m *memoryStore) topicRollupsWithOptions(
 		}
 	}
 
-	aggs := map[string]*topicRollupAggregate{}
+	aggs := map[topicRollupKey]*topicRollupAggregate{}
 	for _, doc := range rows {
 		prefixes := topicPrefixes(doc.TopicPath)
 		for _, prefix := range prefixes {
-			agg := aggs[prefix]
+			key := rollupKey(doc.Project, prefix)
+			agg := aggs[key]
 			if agg == nil {
 				agg = &topicRollupAggregate{
 					path:            prefix,
@@ -3261,7 +3276,7 @@ func (m *memoryStore) topicRollupsWithOptions(
 					summarySnips:    []string{},
 					filePartitions:  []map[string]any{},
 				}
-				aggs[prefix] = agg
+				aggs[key] = agg
 			}
 			agg.eventCount += 1
 			if doc.Score > 0 {
@@ -3301,20 +3316,21 @@ func (m *memoryStore) topicRollupsWithOptions(
 		for idx := 0; idx < prefixesCount-1; idx++ {
 			parent := prefixes[idx]
 			child := prefixes[idx+1]
-			if agg, ok := aggs[parent]; ok {
+			if agg, ok := aggs[rollupKey(doc.Project, parent)]; ok {
 				agg.children[child] = struct{}{}
 			}
 		}
 	}
 
 	signals := m.topicRollupSignals(project, includeCold, includeEphemeral)
-	for path, signal := range signals {
+	for key, signal := range signals {
 		if signal == nil {
 			continue
 		}
-		agg := aggs[path]
+		agg := aggs[key]
 		if agg == nil {
-			projectName := strings.TrimSpace(project)
+			path := key.path
+			projectName := signal.project
 			if projectName == "" {
 				projectName = "workspace"
 			}
@@ -3331,7 +3347,7 @@ func (m *memoryStore) topicRollupsWithOptions(
 				summarySnips:    []string{},
 				filePartitions:  []map[string]any{},
 			}
-			aggs[path] = agg
+			aggs[key] = agg
 		}
 		if agg.eventCount == 0 {
 			agg.eventCount = signal.writeCount
@@ -3352,7 +3368,7 @@ func (m *memoryStore) topicRollupsWithOptions(
 	}
 
 	topics := make([]map[string]any, 0, len(aggs))
-	for _, agg := range aggs {
+	for key, agg := range aggs {
 		if agg.eventCount < minCount {
 			continue
 		}
@@ -3385,7 +3401,7 @@ func (m *memoryStore) topicRollupsWithOptions(
 			confidenceMean = agg.confidenceSum / float64(agg.confidenceCount)
 		}
 		writeCount := agg.eventCount
-		if signal := signals[agg.path]; signal != nil && signal.writeCount > writeCount {
+		if signal := signals[key]; signal != nil && signal.writeCount > writeCount {
 			writeCount = signal.writeCount
 		}
 		rewriteCount := agg.diffStateCounts["rewrite"]
@@ -3423,7 +3439,12 @@ func (m *memoryStore) topicRollupsWithOptions(
 		leftCount := anyToInt(topics[i]["eventCount"], 0)
 		rightCount := anyToInt(topics[j]["eventCount"], 0)
 		if leftCount == rightCount {
-			return strings.TrimSpace(anyToString(topics[i]["path"])) < strings.TrimSpace(anyToString(topics[j]["path"]))
+			leftPath := strings.TrimSpace(anyToString(topics[i]["path"]))
+			rightPath := strings.TrimSpace(anyToString(topics[j]["path"]))
+			if leftPath != rightPath {
+				return leftPath < rightPath
+			}
+			return anyToString(topics[i]["project"]) < anyToString(topics[j]["project"])
 		}
 		return leftCount > rightCount
 	})

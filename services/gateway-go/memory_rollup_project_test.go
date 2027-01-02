@@ -103,3 +103,44 @@ func TestRollupRevisionRollbackRetainsPreviousPages(t *testing.T) {
 		revisionTopic(t, page, "bay", "notes/review")
 	}
 }
+
+func TestRollupRevisionSamePathAcrossProjects(t *testing.T) {
+	for _, indexed := range []string{"false", "true"} {
+		t.Run(indexed, func(t *testing.T) {
+			m := rollupRevisionStore(t, indexed)
+			for _, project := range []string{"birch", "alder"} {
+				putRollupRevision(t, m, project, "archive/review", "notes/shared.md", project+" decision")
+				putRollupRevision(t, m, project, "archive/"+project, "notes/extra.md", project+" supplement")
+			}
+			page := func(limit, offset, minCount int) map[string]any {
+				return m.topicRollupsWithOptions(context.Background(), "", minCount, limit, offset, false, false)
+			}
+			all := page(10, 0, 1)
+			if anyToInt(all["total"], 0) != 6 {
+				t.Fatalf("expected three topic rows per project, got %v", all["total"])
+			}
+			for i, project := range []string{"alder", "birch"} {
+				root := revisionTopic(t, page(1, i, 1), project, "archive")
+				children := strings.Join(anyToStringSlice(root["children"]), ",")
+				if children != "archive/"+project+",archive/review" {
+					t.Fatalf("wrong children in %s: %q", project, children)
+				}
+				row := revisionTopic(t, all, project, "archive/review")
+				if anyToInt(row["writeCount"], 0) != 1 || anyToInt(row["eventCount"], 0) != 1 ||
+					anyToInt(row["uniqueFileCount"], 0) != 1 || anyToInt(row["uniqueSessionCount"], 0) != 1 {
+					t.Fatalf("combined different writes: %#v", row)
+				}
+				if got := strings.Join(anyToStringSlice(row["uniqueAgents"]), ","); got != project+"-writer" {
+					t.Fatalf("wrong agent for %q: %q", project, got)
+				}
+				body := strings.ToLower(strings.Join(anyToStringSlice(row["summarySnippets"]), " "))
+				if body != project+" decision" {
+					t.Fatalf("wrong summary for %q: %q", project, body)
+				}
+			}
+			if anyToInt(page(10, 0, 2)["total"], 0) != 2 {
+				t.Fatal("minimum count applied across projects instead of per project")
+			}
+		})
+	}
+}
