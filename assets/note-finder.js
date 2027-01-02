@@ -127,7 +127,9 @@
     return { names: chosen.map((file) => file.name), size: chosen.reduce((n, f) => n + f.size, 0) };
   }
 
-  async function scan(file, data, hash, wanted, review, hits, skips, signal) {
+  async function scan(file, data, hash, wanted, review, hits, skips, signal, graph) {
+    const source = graph?.index.get(file.name);
+    const headings = source && new Set();
     const text = new TextDecoder("utf-8", { fatal: true }).decode(data).replaceAll("\r\n", "\n");
     if (text.includes("\r")) reject("Use UTF-8 Markdown with LF or CRLF line endings.");
     const lines = text.split("\n");
@@ -138,6 +140,10 @@
       if (review.passages + review.omitted_passages > maxBlocks) reject("Choose fewer notes. The limit is 8,192 blocks.");
     }
     function skip(line, reason) {
+      if (source) {
+        source.omissions++;
+        if (source.skipped.length < 8) source.skipped.push(line + " · " + reason);
+      }
       review.omitted_passages++;
       checkLimit();
       if (skips.length < 8) skips.push(file.name + ":" + line + " · " + reason);
@@ -151,10 +157,12 @@
       if (withheld(body.replace(/\x60\/(?:healthz?|readyz)\x60/g, "probe"))) return skip(start, "withheld");
       review.passages++;
       checkLimit();
-      const result = match({
+      const p = {
         file: file.name, sha256: hash, line_start: start, line_end: last,
         ...(heading ? { heading } : {}), text: body,
-      }, wanted);
+      };
+      if (graph) return graph.handle(p);
+      const result = match(p, wanted);
       if (!result) return;
       const key = result.item.matched_terms + "/" + result.direct;
       const turn = ranks.get(key) || 0;
@@ -195,6 +203,9 @@
         if (bytes(heading) > 180 || withheld(heading)) {
           heading = "";
           skip(i + 1, "heading");
+        } else if (source && heading) {
+          if (headings.has(heading)) source.sections.set(heading, null);
+          headings.add(heading);
         }
       } else {
         if (!paragraph.length) start = i + 1;
@@ -204,7 +215,7 @@
     flush();
   }
 
-  async function collect(files, project, query, signal, written, expectedSelection) {
+  async function collect(files, project, query, signal, written, expectedSelection, graph) {
     if (!globalThis.crypto?.subtle) reject("File checks need Web Crypto. Open the offline file in a desktop browser that supports it, or use the HTTPS site.");
     if (bytes(project) > 80 || !/^[\p{L}\p{Nd}][\p{L}\p{Nd}_.-]*$/u.test(project) || withheld(project)) {
       reject("Use a short project name with letters, digits, dots, dashes or underscores.");
@@ -213,7 +224,7 @@
       reject("Use a short question without private details or local paths.");
     }
     const wanted = terms(query, false);
-    if (!wanted.size) reject("Include a subject, a date or a reference number in the question.");
+    if (!wanted.size && !graph) reject("Include a subject, a date or a reference number in the question.");
     const chosen = ordered(files);
     const selection = await fingerprint([schema, project, ...chosen.map((file) => file.name)]);
     if (expectedSelection && selection !== expectedSelection) return null;
@@ -233,7 +244,7 @@
       const hash = await digest(data);
       versions.push(hash);
       review.bytes_read += data.byteLength;
-      await scan(file, data, hash, wanted, review, hits, skips, signal);
+      await scan(file, data, hash, wanted, review, hits, skips, signal, graph);
     }
     review.snapshot_sha256 = await fingerprint(versions);
     signal.throwIfAborted();
@@ -287,10 +298,94 @@
     return same(fields, counts) && ranked.every((item, i) => same(evidence[i], item)) ? "matched" : "different";
   }
 
+  // Scan just the approved paragraphs, like "notes plan". No reference is
+  // turned into a URL or filesystem operation. An unmatched code span
+  // hides the rest of the paragraph from the index.
+  function references(p, visit) {
+    let ticks = 0, line = p.line_start;
+    for (const s of p.text.split("\n")) {
+      for (let i = 0; i < s.length;) {
+        if (s[i] === "\x60") {
+          let j = i + 1;
+          while (s[j] === "\x60") j++;
+          if (!ticks) ticks = j - i;
+          else if (ticks === j - i) ticks = 0;
+          i = j;
+          continue;
+        }
+        if (ticks) { i++; continue; }
+        if (s[i] === "\\") { i += 2; continue; }
+        if (s[i] !== "[") { i++; continue; }
+        const wiki = s[i + 1] === "[";
+        const start = i + (wiki ? 2 : 1);
+        const n = s.slice(start).search(/[[\]\x60]/);
+        if (n < 0) break;
+        const end = start + n;
+        let dest;
+        if (wiki && s.startsWith("]]", end)) {
+          dest = s.slice(start, end).split("|", 1)[0];
+          i = end + 2;
+        } else if (!wiki && s.startsWith("](", end)) {
+          const image = s[i - 1] === "!";
+          const url = s.slice(end + 2);
+          const cut = url.search(/[()[\]\x60]/);
+          if (cut < 0) break;
+          i = end + 2 + cut;
+          if (url[cut] !== ")") continue;
+          i++;
+          if (image) continue;
+          dest = url.slice(0, cut);
+        } else { i = end; continue; }
+        const [name, anchor = ""] = dest.split("#", 2);
+        let key;
+        try { key = wiki ? name.trim() : decodeURIComponent(name); } catch { continue; }
+        if (!key || /[:\\\r\n\t]/.test(key) || (!wiki && (!/\.md$/i.test(key) || key.includes("?"))) ||
+            key.split("/").some((v) => !v || v === "." || v === "..") || bytes(key) > 220) continue;
+        let section;
+        try { section = wiki ? anchor : decodeURIComponent(anchor); } catch { section = anchor; }
+        visit(key.toLowerCase().replace(/\.md$/, ""), line, section.trim());
+      }
+      line++;
+    }
+  }
+
+  // Store a single first mention per directed pair. A backlink points to
+  // the paragraph with that reference. A section is usable only when one
+  // selected heading matches it. Never guess from a similar name.
+  async function links(files, project = "local-notes", signal = new AbortController().signal) {
+    const chosen = ordered(files);
+    const sources = chosen.map((f) => ({
+      file: f.name, links: [], backlinks: [], link_sites: [], unresolved_links: 0,
+      sections: new Map(), skipped: [], omissions: 0, passages: 0,
+    }));
+    const names = new Map(sources.map((s) => [s.file.toLowerCase().slice(0, -3), s]));
+    const index = new Map(sources.map((s) => [s.file, s]));
+    const handle = (p) => {
+      const source = index.get(p.file);
+      source.passages++;
+      source.first ||= p;
+      if (p.heading && !source.sections.has(p.heading)) source.sections.set(p.heading, p);
+      references(p, (name, line, section) => {
+        const target = names.get(name);
+        if (!target) { source.unresolved_links++; return; }
+        if (target === source) return;
+        const existing = source.link_sites.find((site) => site.target === target.file);
+        if (existing) { existing.mentions++; return; }
+        source.links.push(target.file);
+        source.link_sites.push({ target: target.file, line, mentions: 1, passage: p, section });
+        target.backlinks.push(p.file);
+      });
+    };
+    const { review } = await collect(chosen, project, "", signal, null, null, {
+      handle, index,
+    });
+    return { sources, snapshot_sha256: review.snapshot_sha256, omitted: review.omitted_passages };
+  }
+
   function advice(error) {
     return error instanceof InputError ? error.message :
       "Could not read this selection. Choose the files again and use UTF-8 Markdown.";
   }
 
-  globalThis.ContextLatticeNotes = Object.freeze({ inspect, ask, advice, digest, verify });
+  globalThis.ContextLatticeNotes = Object.freeze({ inspect, ask, advice, digest, verify, links });
 })();
