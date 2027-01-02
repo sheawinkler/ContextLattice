@@ -933,13 +933,11 @@ def render_plan_rows(contract: dict[str, Any]) -> str:
             for feature_id in feature_ids
         )
         if plan["paid"]:
-            action_href = (
-                "mailto:hello@contextlattice.io?subject=ContextLattice%20Enterprise"
-                if plan["pricing"]["custom"]
-                else "https://app.contextlattice.io/billing?" + urlencode({"plan": plan["id"]})
-            )
-            action_label = "Discuss Enterprise" if plan["pricing"]["custom"] else f"{plan['buyer_label']} billing for existing accounts"
-            action_attrs = ' target="_blank" rel="noreferrer"'
+            # Hosted checkout is paused. Keep public navigation on the site
+            # until the service, account access and fulfilment are verified.
+            action_href = "app.html#account"
+            action_label = f"{plan['buyer_label']} account help"
+            action_attrs = ""
             highlight_label = "Included features"
         else:
             action_href = "installation.html"
@@ -1034,7 +1032,7 @@ def update_premium(text: str, contract: dict[str, Any]) -> str:
     version = contract["product"]["version"]
     intro = marker_block(
         "premium-release",
-        f'<p class="muted-note">Current public release: <code>v{version}</code>. Confirm paid availability separately. Use the CLI for local memory and the dashboard for your account.</p>',
+        f'<p class="muted-note">Current public release: <code>v{version}</code>. You can use the CLI for free while hosted checkout is paused.</p>',
         indent="      ",
     )
     text = replace_or_bootstrap(
