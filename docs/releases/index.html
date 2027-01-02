@@ -76,11 +76,12 @@
 <h2 id="install-or-upgrade" tabindex="-1">Install or upgrade<a class="heading-anchor" href="#install-or-upgrade" aria-label="Link to Install or upgrade">#</a></h2>
 <p>Source operators should use the repository instructions and <code>gmake quickstart</code>. Homebrew and installer users should use the matching artifact from the same release.</p>
 <p>Managed public installer releases also support a verified CLI update:</p>
-<div class="code-frame"><div class="code-frame-label"><span>zsh</span></div><pre><code class="language-zsh">contextlattice update --check --install-dir /path/to/managed-install
-contextlattice update --apply --install-dir /path/to/managed-install</code></pre></div>
-<p>Normal apply delegates runtime launch/readiness and tool refresh to the existing installer. Source checkouts are deliberately not overwritten; use the explicit Git procedure below after preserving local work and stopping the owned runtime. Windows uses its native MSI, and paid installations never fall back to public assets. The <a href="https://github.com/sheawinkler/ContextLattice/blob/main/docs/cli-updates.md" target="_blank" rel="noreferrer">CLI update guide</a> describes file-only opt-outs, integrity checks and recovery limits.</p>
-<div class="code-frame"><div class="code-frame-label"><span>zsh</span></div><pre><code class="language-zsh">git fetch --tags origin
-git checkout v5.2.0
+<div class="code-frame"><div class="code-frame-label"><span>zsh</span></div><pre><code class="language-zsh">contextlattice update --check --install-dir /path/to/managed-install</code></pre></div>
+<p>Check the proposed version and install directory. Confirm your backup before applying.</p>
+<div class="code-frame"><div class="code-frame-label"><span>zsh</span></div><pre><code class="language-zsh">contextlattice update --apply --install-dir /path/to/managed-install</code></pre></div>
+<p>Normal apply delegates runtime launch/readiness and tool refresh to the existing installer. Source checkouts are deliberately not overwritten; use the explicit Git procedure below from a clean source checkout. Back up local work, configuration (including <code>.env</code>) and data. Stop that installation’s runtime, check the remote and release tag, and proceed only if a detached checkout is appropriate. Stop if a command fails. Windows uses its native MSI, and paid installations never fall back to public assets. The <a href="https://github.com/sheawinkler/ContextLattice/blob/main/docs/cli-updates.md" target="_blank" rel="noreferrer">CLI update guide</a> describes file-only opt-outs, integrity checks and recovery limits.</p>
+<div class="code-frame"><div class="code-frame-label"><span>zsh</span></div><pre><code class="language-zsh">git fetch --tags origin &amp;&amp;
+git switch --detach refs/tags/v5.2.0 &amp;&amp;
 gmake quickstart</code></pre></div>
 <p>Do not move a production checkout across releases while its owned runtime is writing. Follow the repository release notes when a version includes migration or rollback guidance.</p>
 <h2 id="verify-after-upgrade" tabindex="-1">Verify after upgrade<a class="heading-anchor" href="#verify-after-upgrade" aria-label="Link to Verify after upgrade">#</a></h2>
