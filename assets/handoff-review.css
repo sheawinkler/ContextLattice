@@ -152,6 +152,9 @@ aside { background: #131411; border-left: 1px solid var(--edge); border-radius: 
 .rail h2 { margin: .6rem 0 .9rem; color: var(--amber); font-size: clamp(1.25rem, 2.4vw, 1.76rem); }
 .rail h2[data-severity="stop"] { color: var(--red); }
 .rail h2[data-severity="read"] { color: var(--ink); }
+.rail h2[data-severity="matched"] { color: var(--lime); }
+.recheck-needed .entry.current .phase { color: var(--amber); }
+.recheck-needed .entry.current::before { border-color: var(--amber); background: var(--amber); }
 #reasons { margin: 0 0 1rem; padding-left: 1.05rem; font-size: .93rem; }
 #reasons li { margin: .55rem 0; }
 #reasons li::marker { color: var(--edge); }
@@ -171,6 +174,25 @@ dd { font: 500 .84rem var(--mono); text-align: right; }
 .original input { margin: .7rem 0; }
 .original button { margin-top: .6rem; }
 .check-result { font-size: .9rem; }
+.selection-check {
+  border-top: 1px solid var(--rule);
+  padding: 1rem var(--pad) 1.2rem;
+  display: flex; flex-wrap: wrap; align-items: center; gap: .85rem 1.4rem;
+  background: var(--face);
+}
+.selection-check > :first-child { flex: 1 1 19rem; min-width: 0; }
+.selection-check h3 { color: var(--amber); font-size: .98rem; font-weight: 580; line-height: 1.45; }
+.selection-check[data-outcome="unchecked"] h3 { color: var(--ink); }
+.selection-check[data-outcome="matched"] h3 { color: var(--lime); }
+#set-result { max-width: 55ch; margin-top: .3rem; font-size: .9rem; }
+.check-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+#check-selection { color: var(--lime); }
+#clear-selection-check { border-color: transparent; text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 550px) {
+  .check-actions { flex: 1 0 100%; }
+  #compare-checked { flex-basis: 100%; justify-content: center; }
+}
+@media print { .check-actions { display: none; } }
 .notes-start { border-top: 1px solid var(--rule); padding: .6rem 0; }
 .notes-start summary { font-size: 1.12rem; }
 .notes-start p { max-width: 72ch; margin: .45rem 0 1rem; }
