@@ -78,6 +78,34 @@ or bytes change, this read stops without excerpts. Run the plan again and
 review the difference. Changing the order of the two flags leaves the
 fingerprint unchanged.
 
+## Check a saved review against every original
+
+Keep the output of `notes ask` in a new file such as `Saved.json`. A
+reader with the original files can check the whole selection, including
+files that contributed no quote. Repeat the question and project you
+expected, using the same relative paths below the working directory.
+
+~~~sh
+contextlattice notes verify --project harbor \
+  --file Decisions.md --file meetings/Review.md \
+  --query "parcel 1048" --review Saved.json
+~~~
+
+A match prints a short `contextlattice.notes.verify.v1` report with
+`files_checked`, `excerpts_checked`, `result`, `omitted_matches` and
+`omitted_passages`. The check reads only the explicit file arguments.
+Use a visible, local UTF-8 JSON file up to 256 KiB. A difference or read
+error exits unsuccessfully without a report. If the snapshot changed,
+ask again and compare both reviews before using the earlier quotes.
+
+The check compares every file name and revision, counts, and each returned
+paragraph in rank order with its heading, source lines and match count.
+The original question, project, files, counts and first N excerpts can
+match even when more evidence exists. Version 1 does not record the
+original byte or excerpt limit. A result with zero excerpts compares the
+selection and counts only. Check both omission counts. A match cannot
+establish the sender, observation time, completeness or truth of the notes.
+
 ## Read the result
 
 The JSON format is `contextlattice.notes.v1`. A plan and a review share a

@@ -21,11 +21,14 @@ import (
 
 const notesUsage = `contextlattice notes plan --project NAME --file Notes.md [--file other/Decision.md ...]
 contextlattice notes ask --project NAME --file Notes.md --query "What changed?" [--snapshot SHA256] [--limit 6] [--max-bytes 12288]
+contextlattice notes verify --review Saved.json --project NAME --file Notes.md --query "What changed?"
 
 Select up to 32 local Markdown files below the current directory. Repeat --file for each one.
 Plan reports paths, revisions, sizes, omissions and links between selected notes. It shows no excerpts.
 Ask returns direct excerpts with source lines for review. Pin a plan with --snapshot to reject changes.
 Different passages come before repeats with identical headings and text. Counts include every match.
+Verify repeats your question on the whole selection. Supply the project and question you expected.
+It checks the snapshot, returned excerpts and omission counts. It cannot confirm authorship.
 A missing result covers only the passages searched. Check skipped blocks with notes plan.
 Only select notes suitable for your terminal or agent. No network, indexing or automatic link following.`
 
@@ -38,14 +41,23 @@ const (
 )
 
 type notesOptions struct {
-	pretty                   bool
-	project, query, snapshot string
-	files                    []string
-	limit, maxBytes          int
+	pretty                           bool
+	project, query, snapshot, review string
+	files                            []string
+	limit, maxBytes                  int
 }
 
-func parseNotesOptions(ask bool, args []string) (notesOptions, error) {
+func parseNotesOptions(mode string, args []string) (notesOptions, error) {
 	var opts notesOptions
+	verify := mode == "verify"
+	querying := mode == "ask" || verify
+	if verify {
+		for _, name := range []string{"project", "query", "review"} {
+			if err := rejectDuplicateCLIFlag(args, name); err != nil {
+				return opts, err
+			}
+		}
+	}
 	f := flag.NewFlagSet("notes", flag.ContinueOnError)
 	f.SetOutput(io.Discard)
 	f.StringVar(&opts.project, "project", "", "")
@@ -57,8 +69,12 @@ func parseNotesOptions(ask bool, args []string) (notesOptions, error) {
 		opts.files = append(opts.files, filepath.ToSlash(value))
 		return nil
 	})
-	if ask {
+	if querying {
 		f.StringVar(&opts.query, "query", "", "")
+	}
+	if verify {
+		f.StringVar(&opts.review, "review", "", "")
+	} else if mode == "ask" {
 		f.StringVar(&opts.snapshot, "snapshot", "", "")
 		f.IntVar(&opts.limit, "limit", 6, "")
 		f.IntVar(&opts.maxBytes, "max-bytes", 12288, "")
@@ -74,16 +90,24 @@ func parseNotesOptions(ask bool, args []string) (notesOptions, error) {
 	sort.Strings(opts.files)
 	for _, name := range opts.files {
 		fold := strings.ToLower(name)
-		if !validNotePath(name) || seen[fold] {
+		if !validNotePath(name, ".md") || seen[fold] {
 			return opts, errors.New("use distinct, visible .md files with paths relative to this directory")
 		}
 		seen[fold] = true
 	}
-	if ask {
+	if querying {
 		opts.query = strings.TrimSpace(opts.query)
 		if len(opts.query) > 512 || strings.ContainsAny(opts.query, "\r\n\t") || !noteTextAllowed(opts.query) || len(noteTerms(opts.query, false)) == 0 {
 			return opts, errors.New("provide a short, non-sensitive --query naming the decision or topic")
 		}
+	}
+	if verify {
+		opts.review = filepath.ToSlash(opts.review)
+		if !validNotePath(opts.review, ".json") {
+			return opts, errors.New("provide --review with a visible .json file relative to this directory")
+		}
+	}
+	if mode == "ask" {
 		if opts.limit < 1 || opts.limit > 8 || opts.maxBytes < 2048 || opts.maxBytes > 32768 {
 			return opts, errors.New("choose --limit from 1 to 8 and --max-bytes from 2048 to 32768")
 		}
@@ -119,8 +143,8 @@ func noteTextAllowed(text string) bool {
 	return ok && clean == text
 }
 
-func validNotePath(name string) bool {
-	if len(name) > 220 || !fs.ValidPath(name) || !filepath.IsLocal(name) || strings.ContainsAny(name, ":\\\r\n\t") || !strings.EqualFold(path.Ext(name), ".md") || !noteTextAllowed(name) {
+func validNotePath(name, extension string) bool {
+	if len(name) > 220 || !fs.ValidPath(name) || !filepath.IsLocal(name) || strings.ContainsAny(name, ":\\\r\n\t") || !strings.EqualFold(path.Ext(name), extension) || !noteTextAllowed(name) {
 		return false
 	}
 	for part := range strings.SplitSeq(name, "/") {
@@ -134,7 +158,7 @@ func validNotePath(name string) bool {
 // A source selection lasts for this invocation. Never expand a directory,
 // discover siblings, resolve links in the document or modify a file grant.
 func openSelectedNote(root *os.Root, name string, remaining int) ([]byte, error) {
-	const invalid = "select an unchanged regular UTF-8 Markdown file without symlinks"
+	const invalid = "select an unchanged regular UTF-8 file without symlinks"
 	var info os.FileInfo
 	var err error
 	prefix := ""
@@ -255,10 +279,10 @@ func (c *cli) cmdNotes(args []string) error {
 	if len(args) == 0 || (len(args) == 1 && args[0] == "--pretty") || cliArgPresent(args, "help", "h") {
 		return c.emitUsage(notesUsage)
 	}
-	if args[0] != "ask" && args[0] != "plan" {
-		return errors.New("choose notes plan or notes ask")
+	if args[0] != "ask" && args[0] != "plan" && args[0] != "verify" {
+		return errors.New("choose notes plan, notes ask or notes verify")
 	}
-	opts, err := parseNotesOptions(args[0] == "ask", args[1:])
+	opts, err := parseNotesOptions(args[0], args[1:])
 	if err != nil {
 		return err
 	}
@@ -268,6 +292,13 @@ func (c *cli) cmdNotes(args []string) error {
 	}
 	if args[0] == "plan" {
 		return c.emit(plan, opts.pretty)
+	}
+	if args[0] == "verify" {
+		report, err := verifySelectedNotes(opts, plan, passages)
+		if err != nil {
+			return err
+		}
+		return c.emit(report, opts.pretty)
 	}
 	review, err := selectNoteExcerpts(opts, plan, passages)
 	if err != nil {

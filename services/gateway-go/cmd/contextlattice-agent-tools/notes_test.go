@@ -184,7 +184,7 @@ func TestNotesLeavesOutSensitiveAndAmbiguousMaterial(t *testing.T) {
 	localNote(t, "Ports.md", "Harbor planning [[Log]] [[missing]] [[A/Log|meeting]].\n\n<!-- old\nHarbor draft -->\n\nHarbor password: [removed]\n\n```markdown\nHarbor code\n```\n")
 	localNote(t, "A/Log.md", "# A\n\nCheck the pier.")
 	localNote(t, "B/Log.md", "# B\n\nInspect the dock.")
-	opts, err := parseNotesOptions(true, []string{"--project", "atlas", "--file", "A/Log.md", "--file", "B/Log.md", "--file", "Ports.md", "--query", "Harbor"})
+	opts, err := parseNotesOptions("ask", []string{"--project", "atlas", "--file", "A/Log.md", "--file", "B/Log.md", "--file", "Ports.md", "--query", "Harbor"})
 	if err != nil {
 		t.Fatal(err)
 	}
