@@ -230,6 +230,7 @@ type memoryStore struct {
 	lastAccess                                    map[string]time.Time
 	confidence                                    map[string]confidenceState
 	rollupCache                                   map[string]topicRollupCacheEntry
+	rollupCacheEpoch                              uint64
 	edges                                         map[string]memoryEdgeEntry
 	edgeOrder                                     []string
 	edgeOrdinal                                   map[string]int64
@@ -1363,50 +1364,64 @@ func topicRollupCacheKey(project string, minCount int, includeCold bool, include
 	return normalizeRollupProject(project) + "|" + strconv.Itoa(minCount) + "|" + mode + "|" + lifecycleMode
 }
 
+// A project write also changes the aggregate across all projects. Match the
+// complete prefix, including the delimiter, for every page and lifecycle mode.
+func topicRollupAffected(key, project string) bool {
+	return strings.HasPrefix(key, "|") || strings.HasPrefix(key, normalizeRollupProject(project)+"|")
+}
+
 func (m *memoryStore) invalidateTopicRollupCacheLocked(project string) {
-	if m == nil || len(m.rollupCache) == 0 {
+	if m == nil {
 		return
 	}
-	prefix := normalizeRollupProject(project)
+	// A collector may already be building the first page on a cache miss.
+	m.rollupCacheEpoch++
 	for key := range m.rollupCache {
-		parts := strings.SplitN(key, "|", 2)
-		if len(parts) == 0 {
-			continue
-		}
-		if strings.EqualFold(parts[0], prefix) {
+		if topicRollupAffected(key, project) {
 			delete(m.rollupCache, key)
 		}
 	}
 }
 
-func (m *memoryStore) getTopicRollupCache(project string, minCount int, includeCold bool, includeEphemeral bool) (topicRollupCacheEntry, bool) {
+func (m *memoryStore) getTopicRollupCache(project string, minCount int, includeCold bool, includeEphemeral bool) (topicRollupCacheEntry, uint64, bool) {
 	if m == nil || m.policy.rollupCacheTTL <= 0 {
-		return topicRollupCacheEntry{}, false
+		return topicRollupCacheEntry{}, 0, false
 	}
 	key := topicRollupCacheKey(project, minCount, includeCold, includeEphemeral)
 	now := time.Now()
 	m.mu.RLock()
+	epoch := m.rollupCacheEpoch
 	entry, ok := m.rollupCache[key]
 	m.mu.RUnlock()
 	if !ok {
-		return topicRollupCacheEntry{}, false
+		return topicRollupCacheEntry{}, epoch, false
 	}
 	if now.Sub(entry.generatedAt) > m.policy.rollupCacheTTL {
 		m.mu.Lock()
-		delete(m.rollupCache, key)
+		if m.rollupCache[key].generatedAt.Equal(entry.generatedAt) {
+			delete(m.rollupCache, key)
+		}
 		m.mu.Unlock()
-		return topicRollupCacheEntry{}, false
+		return topicRollupCacheEntry{}, epoch, false
 	}
 	entry.topics = cloneTopicRows(entry.topics)
-	return entry, true
+	return entry, epoch, true
 }
 
-func (m *memoryStore) putTopicRollupCache(project string, minCount int, includeCold bool, includeEphemeral bool, rows []map[string]any, total int) {
+func (m *memoryStore) putTopicRollupCache(project string, minCount int, includeCold bool, includeEphemeral bool, rows []map[string]any, total int, epoch uint64) {
 	if m == nil || m.policy.rollupCacheTTL <= 0 {
 		return
 	}
 	key := topicRollupCacheKey(project, minCount, includeCold, includeEphemeral)
 	m.mu.Lock()
+	// Invalidation also covers collectors that were still reading the store.
+	if m.rollupCacheEpoch != epoch {
+		m.mu.Unlock()
+		return
+	}
+	if m.rollupCache == nil {
+		m.rollupCache = map[string]topicRollupCacheEntry{}
+	}
 	m.rollupCache[key] = topicRollupCacheEntry{
 		generatedAt: time.Now(),
 		total:       total,
@@ -3184,7 +3199,8 @@ func (m *memoryStore) topicRollupsWithOptions(
 	if offset < 0 {
 		offset = 0
 	}
-	if cached, ok := m.getTopicRollupCache(project, minCount, includeCold, includeEphemeral); ok {
+	cached, epoch, ok := m.getTopicRollupCache(project, minCount, includeCold, includeEphemeral)
+	if ok {
 		topics := cached.topics
 		total := cached.total
 		if offset >= total {
@@ -3413,7 +3429,7 @@ func (m *memoryStore) topicRollupsWithOptions(
 	})
 
 	total := len(topics)
-	m.putTopicRollupCache(project, minCount, includeCold, includeEphemeral, topics, total)
+	m.putTopicRollupCache(project, minCount, includeCold, includeEphemeral, topics, total, epoch)
 	if offset >= total {
 		topics = []map[string]any{}
 	} else {
