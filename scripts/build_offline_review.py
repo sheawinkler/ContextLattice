@@ -15,6 +15,16 @@ SITE = Path(__file__).resolve().parents[1] / "docs/public_overview"
 OUTPUT = SITE / "assets/contextlattice-offline.html"
 
 
+# The dashboard's layer mark stays legible in a small tab. Avoid embedding a
+# 512-pixel image in every offline copy.
+ICON = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+    '<rect width="24" height="24" rx="4" fill="#10100f"/>'
+    '<path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"'
+    ' fill="none" stroke="#c7ff4a" stroke-width="2"/></svg>'
+)
+
+
 def split_section(page: str, name: str) -> tuple[str, str, str]:
     """Fail the build when the boundaries of a shared section move or disappear."""
     start, end = f"<!-- {name} -->", f"<!-- /{name} -->"
@@ -29,11 +39,14 @@ def asset(name: str) -> str:
     text = (SITE / "assets" / name).read_text(encoding="utf-8")
     if any(tag in text.lower() for tag in ("</script", "</style", "<!--", "<script")):
         raise ValueError(f"Cannot inline raw HTML boundaries from {name}")
-    # Keep every line, comment and token. Strip only leading ASCII spaces
-    # from scripts where indentation cannot be part of a multiline string.
-    # Template literals and escaped newlines keep the entire input verbatim.
-    if name.endswith(".js") and "`" not in text and "\\\n" not in text:
-        return "\n".join(line.lstrip(" ") for line in text.split("\n"))
+    # Only compact plain scripts. Keep the line breaks, inline comments,
+    # license notices and string contents. A template, escaped newline or
+    # block comment can make apparently empty lines part of another token.
+    if any(token in text.lower() for token in ("copyright", "license", "spdx-")):
+        return text
+    if name.endswith(".js") and not any(token in text for token in ("`", "\\\n", "/*")):
+        lines = (line.lstrip(" ") for line in text.split("\n"))
+        return "\n".join("" if line.startswith("// ") else line for line in lines)
     return text
 
 
@@ -52,7 +65,7 @@ def render() -> str:
     # The local copy has no account, team, external navigation or purchase actions.
     before, _, after = split_section(review, "online-pilot")
     review = before + "\n" + after
-    icon = base64.b64encode((SITE / "assets/contextlattice-icon-512.png").read_bytes()).decode("ascii")
+    icon = base64.b64encode(ICON.encode("ascii")).decode("ascii")
     style = asset("handoff-review.css")
     finder = asset("note-finder.js")
     sessions = asset("session-review.js")
@@ -70,7 +83,7 @@ def render() -> str:
   <meta http-equiv="Content-Security-Policy" content="{policy}" />
   <meta name="referrer" content="no-referrer" />
   <title>ContextLattice · Offline review</title>
-  <link rel="icon" type="image/png" sizes="512x512" href="data:image/png;base64,{icon}" />
+  <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml;base64,{icon}" />
   <style>{style}</style>
 </head>
 <body>
