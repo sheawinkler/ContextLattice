@@ -204,8 +204,12 @@ python -I -B integrations/hermes-memory-provider/tests/replay_installed_hooks.py
 
 This zero-model probe imports the installed memory-provider and pre/post-hook
 APIs under temporary Hermes state, blocks socket connections, disables tool
-discovery and substitutes HTTP/lifecycle routing. It exercises argument merges,
-identity propagation, reverse same-goal completions and exact echo digests.
+discovery and substitutes HTTP/lifecycle routing. It requires Hermes with
+`agent.runtime_scope.bind_state` and runs with Python assertions enabled.
+It initializes the provider in a disposable profile with a synthetic key.
+Changing either the profile or its key must suppress recall. After returning to
+the original scope it checks argument merges, identity propagation, reverse
+same-goal completions and exact echo digests.
 Its source-hashed receipt does not establish actual agent execution, middleware
 dispatch fidelity, authentication, model consumption or retrieval efficacy.
 It never repairs or installs a harness or changes an operator profile.
