@@ -78,14 +78,19 @@ func buildAgentPacket(response map[string]any, request map[string]any, surface s
 		sourceCoverage = anyMap(contextPack["source_coverage"])
 	}
 
+	scope := requestedPacketTopic(request, project, topicPath)
+	exclusions := 0
 	ranked := contextPackAnyList(contextPack["ranked_evidence"])
 	proofMode := false
 	if synthesis := anyMap(response["synthesis_pack"]); len(synthesis) > 0 {
 		if _, proofMode = synthesis["proof_claims"]; proofMode {
-			ranked = agentPacketProofEvidence(contextPackAnyList(synthesis["proof_claims"]))
+			ranked, exclusions = agentPacketProofEvidence(contextPackAnyList(synthesis["proof_claims"]), scope)
 		} else if findings := contextPackAnyList(synthesis["high_signal_findings"]); len(findings) > 0 {
 			ranked = findings
 		}
+	}
+	if !proofMode {
+		ranked, exclusions = scope.selectRows(ranked)
 	}
 	shortened := len(query) > 1600
 	query = clipText(query, 1600)
@@ -109,6 +114,7 @@ func buildAgentPacket(response map[string]any, request map[string]any, surface s
 			}
 		}
 	}
+	constrainPacketTopic(decisionGate, exclusions)
 	quality := anyMap(response["context_pack_quality"])
 	if len(quality) == 0 {
 		quality = anyMap(firstNonEmptyAny(contextPack["context_pack_quality"], contextPack["contextPackQuality"]))
@@ -126,7 +132,10 @@ func buildAgentPacket(response map[string]any, request map[string]any, surface s
 		"citation_count": agentPacketCitationCount(evidence),
 	}
 	if proofMode {
-		provenance["proof_claim_candidates"] = len(ranked)
+		provenance["proof_claim_candidates"] = len(ranked) + exclusions
+	}
+	if exclusions > 0 {
+		provenance["topic_exclusions"] = exclusions
 	}
 	if disabled := anyToStringList(sourceCoverage["disabled"], 12); len(disabled) > 0 {
 		provenance["disabled_sources"] = disabled
