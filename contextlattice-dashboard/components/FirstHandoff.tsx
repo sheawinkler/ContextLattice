@@ -111,6 +111,45 @@ const gateHelp = {
   abstain: "This result is too uncertain to act on. Ask a more specific question.",
 };
 
+// Download only the authored decision. A local copy never counts as a write,
+// changes the recall phase or includes a project name, file path or key.
+function DraftDownload({ content }: { content: string }) {
+  const [message, setMessage] = useState("");
+  useEffect(() => setMessage(""), [content]);
+
+  function download() {
+    if (!content.trim()) return;
+    let url: string | undefined;
+    const link = document.createElement("a");
+    try {
+      url = URL.createObjectURL(new Blob([content], { type: "text/markdown;charset=utf-8" }));
+      link.href = url;
+      link.download = "ContextLattice-draft.md";
+      document.body.appendChild(link);
+      link.click();
+      setMessage("Download requested. This local copy has no write receipt.");
+    } catch {
+      setMessage("The download could not start. Copy the decision text to keep it.");
+    } finally {
+      link.remove();
+      if (url) {
+        const pending = url;
+        window.setTimeout(() => URL.revokeObjectURL(pending), 1000);
+      }
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="cl-button cl-button--secondary" disabled={!content.trim()}
+        aria-describedby="write-hint" onClick={download}>
+        Download draft (.md)
+      </button>
+      {message && <span role="status">{message}</span>}
+    </>
+  );
+}
+
 export default function FirstHandoff({ allowWriteKey, requireWriteKey, diagnostics }: Props) {
   const [sample, setSample] = useState<Sample>({ projectName: "", fileName: "", content: "", question: "" });
   const [phase, setPhase] = useState<Phase>("draft");
@@ -344,7 +383,7 @@ export default function FirstHandoff({ allowWriteKey, requireWriteKey, diagnosti
             )}
             <p id="write-hint" className="handoff-hint">
               {editable || phase === "saving"
-                ? "Saves a real note to this project. An existing file may change. Leave out secrets."
+                ? "Saving to the project may replace a file. A draft download contains only your decision. Leave out secrets."
                 : "Starting a new example leaves any saved notes in place."}
             </p>
             <div className="handoff-controls">
@@ -353,6 +392,7 @@ export default function FirstHandoff({ allowWriteKey, requireWriteKey, diagnosti
                   disabled={!editable || Boolean(issue) || needKey}>
                   {phase === "saving" ? "Saving…" : "Save decision"}
                 </button>}
+              {editable && <DraftDownload content={sample.content} />}
               <span role="status" className={saved ? "handoff-success" : "handoff-warning"}>
                 {editable ? (ready && issue) : phase === "saving" ? "" :
                   saved ? "Write confirmed" : "No write receipt"}
