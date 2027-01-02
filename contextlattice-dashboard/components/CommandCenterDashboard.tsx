@@ -186,6 +186,10 @@ export function CommandCenterDashboard({ initialState = EMPTY_STATE }: { initial
   const directoryReady = directory.project === "__all__" && Array.isArray(directory.projects) &&
     !directory.error && !Object.keys(asRecord(directory.errors)).length &&
     !(snapshot.stale && snapshot.succeededAt !== null);
+  const topicSuggestions = useMemo(() => directoryReady ? asArray(asRecord(mindmap).nodes)
+    .map(asRecord)
+    .filter((row) => typeof row.project === "string" && typeof row.path === "string" && !row.synthetic)
+    .map((row) => ({ project: row.project, path: row.path })) : [], [directoryReady, mindmap]);
   const topPaths = asArray(asRecord(mindmap).topPaths).slice(0, 8);
   const statusWarnings = asArray(asRecord(asRecord(overview).status).warnings).map(String);
   const endpointErrors = Object.values(asRecord(asRecord(overview).errors)).map(String);
@@ -205,6 +209,7 @@ export function CommandCenterDashboard({ initialState = EMPTY_STATE }: { initial
       data-visual-state={loading ? "loading" : "settled"}
     >
       <AgentPacketWorkbench onResultProject={setResultProject} projects={projectNames}
+        suggestions={topicSuggestions}
         directory={loading ? "loading" : directoryReady ? "ready" : "unavailable"} />
 
       <section className="cl-runtime-summary" aria-label="Live runtime summary">

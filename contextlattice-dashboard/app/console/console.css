@@ -57,6 +57,32 @@
   gap: 1rem;
 }
 
+@container (min-width: 58.01rem) {
+  .cl-console-page .cl-packet-form[data-topic="true"] {
+    grid-template-columns: minmax(0, 1fr) minmax(10rem, .6fr) minmax(12rem, .75fr) auto;
+  }
+}
+
+.cl-question-state > p {
+  flex: 1 1 19rem;
+  min-width: 0;
+}
+
+.cl-console-page .cl-scope-toggle {
+  min-height: 44px;
+  padding: .55rem .8rem;
+  border: 1px solid var(--cl-line-strong);
+  color: var(--cl-accent);
+  background: transparent;
+  cursor: pointer;
+  font: 700 .84rem/1.25 var(--cl-mono);
+}
+
+.cl-console-page .cl-scope-toggle:hover {
+  border-color: currentColor;
+  color: var(--cl-paper);
+}
+
 .cl-console-page .cl-packet-form label {
   min-width: 0;
   font-size: .76rem;
@@ -71,6 +97,10 @@
 .cl-console-page .cl-packet-form input {
   margin: 0;
   font: 1rem/1.4 var(--cl-mono);
+}
+
+.cl-console-page .cl-packet-form input:not(:focus) {
+  text-overflow: ellipsis;
 }
 
 .cl-console-page .cl-packet-form input::placeholder {
