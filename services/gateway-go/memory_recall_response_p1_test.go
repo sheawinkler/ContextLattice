@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -361,6 +362,38 @@ func TestRecallResponseRouteIncludeTestMemoryCannotProduceSupport(t *testing.T) 
 	}
 }
 
+// Both retrievals can reach the test server at once. Count them separately
+// so a duplicate request cannot stand in for a missing source.
+type recallFanoutCalls struct {
+	mindsdb atomic.Int32
+	qdrant  atomic.Int32
+}
+
+func (c *recallFanoutCalls) source(t *testing.T, request map[string]any) string {
+	t.Helper()
+	sources := anyToStringSlice(anyMap(request["request"])["sources"])
+	if len(sources) != 1 {
+		t.Errorf("expected one source per retrieval request, got %v", sources)
+		return ""
+	}
+	switch sources[0] {
+	case "mindsdb":
+		c.mindsdb.Add(1)
+	case "qdrant":
+		c.qdrant.Add(1)
+	default:
+		t.Errorf("unexpected retrieval source %q", sources[0])
+	}
+	return sources[0]
+}
+
+func (c *recallFanoutCalls) assertOnce(t *testing.T) {
+	t.Helper()
+	if m, q := c.mindsdb.Load(), c.qdrant.Load(); m != 1 || q != 1 {
+		t.Fatalf("expected one retrieval per source across all pages, got mindsdb=%d qdrant=%d", m, q)
+	}
+}
+
 func TestRecallResponseRouteRetainsTwoSourcePreClipMembership(t *testing.T) {
 	t.Setenv("GO_RETRIEVAL_STAGED_ENABLED", "true")
 	t.Setenv("ORCH_RETRIEVAL_SOURCES", "mindsdb,qdrant")
@@ -374,9 +407,8 @@ func TestRecallResponseRouteRetainsTwoSourcePreClipMembership(t *testing.T) {
 	t.Setenv("GO_CONTEXT_PACK_GRAPH_NEIGHBORS_ENABLED", "false")
 	t.Setenv("GO_CONTEXT_PACK_QUALITY_LEDGER_ENABLED", "true")
 	t.Setenv("GO_CONTEXT_PACK_QUALITY_LEDGER_PATH", filepath.Join(t.TempDir(), "quality.ndjson"))
-	paths := []string{}
+	var calls recallFanoutCalls
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		paths = append(paths, r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/health":
@@ -385,11 +417,7 @@ func TestRecallResponseRouteRetainsTwoSourcePreClipMembership(t *testing.T) {
 			body, _ := io.ReadAll(r.Body)
 			request := map[string]any{}
 			_ = json.Unmarshal(body, &request)
-			sources := anyToStringSlice(anyMap(request["request"])["sources"])
-			source := "mindsdb"
-			if len(sources) > 0 {
-				source = sources[0]
-			}
+			source := calls.source(t, request)
 			rows := make([]map[string]any, 0, 10)
 			base := 0
 			if source == "qdrant" {
@@ -469,26 +497,18 @@ func TestRecallResponseRouteRetainsTwoSourcePreClipMembership(t *testing.T) {
 		action = anyMap(page["continuation_action"])
 	}
 	if anyToString(action["kind"]) != "terminal" {
-		t.Fatalf("two-source initial response terminated silently: action=%#v initial=%#v paths=%v", action, initial, paths)
+		t.Fatalf("two-source initial response terminated silently: action=%#v initial=%#v", action, initial)
 	}
 	for index := 1; index <= 20; index++ {
 		ref := fmt.Sprintf("rtc_%024x", index)
 		if !seen[ref] {
-			t.Fatalf("safe pre-clip source identity was neither initially represented nor traversable: %s seen=%v action=%#v initial=%#v paths=%v", ref, seen, action, initial, paths)
+			t.Fatalf("safe pre-clip source identity was neither initially represented nor traversable: %s seen=%v action=%#v initial=%#v", ref, seen, action, initial)
 		}
 		if seenCount[ref] != 1 {
 			t.Fatalf("safe pre-clip source identity was not represented exactly once: %s count=%d", ref, seenCount[ref])
 		}
 	}
-	retrievalCalls := 0
-	for _, path := range paths {
-		if path == "/v1/retrieval/query" {
-			retrievalCalls++
-		}
-	}
-	if retrievalCalls != 2 {
-		t.Fatalf("continuation repeated retrieval or failed to fan out exactly once per source: paths=%v", paths)
-	}
+	calls.assertOnce(t)
 }
 
 func TestRecallResponseRouteRetainsOver128PreClipMembership(t *testing.T) {
@@ -504,9 +524,8 @@ func TestRecallResponseRouteRetainsOver128PreClipMembership(t *testing.T) {
 	t.Setenv("GO_CONTEXT_PACK_GRAPH_NEIGHBORS_ENABLED", "false")
 	t.Setenv("GO_CONTEXT_PACK_QUALITY_LEDGER_ENABLED", "true")
 	t.Setenv("GO_CONTEXT_PACK_QUALITY_LEDGER_PATH", filepath.Join(t.TempDir(), "quality.ndjson"))
-	paths := []string{}
+	var calls recallFanoutCalls
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		paths = append(paths, r.URL.Path)
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/health":
@@ -515,12 +534,8 @@ func TestRecallResponseRouteRetainsOver128PreClipMembership(t *testing.T) {
 			body, _ := io.ReadAll(r.Body)
 			request := map[string]any{}
 			_ = json.Unmarshal(body, &request)
-			sources := anyToStringSlice(anyMap(request["request"])["sources"])
-			source := "mindsdb"
+			source := calls.source(t, request)
 			base := 0
-			if len(sources) > 0 {
-				source = sources[0]
-			}
 			if source == "qdrant" {
 				base = 65
 			}
@@ -608,15 +623,7 @@ func TestRecallResponseRouteRetainsOver128PreClipMembership(t *testing.T) {
 			t.Fatalf("over128 source identity was not traversable exactly once: %s count=%d", ref, seenCount[ref])
 		}
 	}
-	retrievalCalls := 0
-	for _, path := range paths {
-		if path == "/v1/retrieval/query" {
-			retrievalCalls++
-		}
-	}
-	if retrievalCalls != 2 {
-		t.Fatalf("over128 continuation repeated retrieval or failed to fan out exactly once per source: paths=%v", paths)
-	}
+	calls.assertOnce(t)
 }
 
 func TestRecallResponseRouteSourceInputOverflowFailsClosed(t *testing.T) {
