@@ -24,7 +24,7 @@ contextlattice notes ask --project NAME --file Notes.md --query "What changed?" 
 contextlattice notes verify --review Saved.json --project NAME --file Notes.md --query "What changed?"
 
 Select up to 32 local Markdown files below the current directory. Repeat --file for each one.
-Plan reports paths, revisions, sizes, omissions and links between selected notes. It shows no excerpts.
+Plan reports file revisions, sizes, omissions, links and backlinks with first mention lines. No excerpts.
 Ask returns direct excerpts with source lines for review. Pin a plan with --snapshot to reject changes.
 Different passages come before repeats with identical headings and text. Counts include every match.
 Verify repeats your question on the whole selection. Supply the project and question you expected.
@@ -195,13 +195,17 @@ func openSelectedNote(root *os.Root, name string, remaining int) ([]byte, error)
 }
 
 type noteSource struct {
-	File     string     `json:"file"`
-	SHA256   string     `json:"sha256"`
-	Bytes    int        `json:"bytes"`
-	Passages int        `json:"passages"`
-	Links    []string   `json:"links,omitempty"`
-	Omitted  int        `json:"omitted_passages"`
-	Skipped  []noteSkip `json:"skipped_sample,omitempty"`
+	File            string         `json:"file"`
+	SHA256          string         `json:"sha256"`
+	Bytes           int            `json:"bytes"`
+	Passages        int            `json:"passages"`
+	Links           []string       `json:"links,omitempty"`
+	Backlinks       []string       `json:"backlinks,omitempty"`
+	LinkSites       []noteLinkSite `json:"link_sites,omitempty"`
+	UnresolvedLinks int            `json:"unresolved_links,omitempty"`
+	AmbiguousLinks  int            `json:"ambiguous_links,omitempty"`
+	Omitted         int            `json:"omitted_passages"`
+	Skipped         []noteSkip     `json:"skipped_sample,omitempty"`
 }
 
 type notesReceipt struct {
@@ -242,7 +246,6 @@ func prepareNotes(opts notesOptions) (notesPlan, []notePassage, error) {
 	plan.Selection = digestNoteValue(append([]string{plan.Schema, opts.project}, opts.files...))
 	versions := []string{plan.Selection}
 	var passages []notePassage
-	links := newNoteLinks(opts.files)
 	for i, name := range opts.files {
 		data, err := openSelectedNote(root, name, notesTotalBytes-plan.ReadBytes)
 		if err != nil {
@@ -262,7 +265,7 @@ func prepareNotes(opts notesOptions) (notesPlan, []notePassage, error) {
 		}
 		plan.Omitted += omitted.count
 		plan.Sources = append(plan.Sources, noteSource{File: name, SHA256: version, Bytes: len(data),
-			Passages: len(chunks), Links: links.selected(name, chunks), Omitted: omitted.count, Skipped: omitted.sample,
+			Passages: len(chunks), Omitted: omitted.count, Skipped: omitted.sample,
 		})
 		passages = append(passages, chunks...)
 	}
@@ -291,6 +294,7 @@ func (c *cli) cmdNotes(args []string) error {
 		return err
 	}
 	if args[0] == "plan" {
+		plan.indexLinks(passages)
 		return c.emit(plan, opts.pretty)
 	}
 	if args[0] == "verify" {

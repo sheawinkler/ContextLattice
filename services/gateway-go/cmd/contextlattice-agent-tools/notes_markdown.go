@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path"
 	"regexp"
 	"sort"
 	"strings"
@@ -160,61 +159,6 @@ func readNotePassages(name, version, text string, limit int) ([]notePassage, not
 		return nil, noteOmissions{}, errors.New("review fewer notes at once. The selection exceeds 8192 blocks")
 	}
 	return out, omitted, nil
-}
-
-var noteWikiLink = regexp.MustCompile(`\[\[([^\[\]\n#|]{1,220})(?:[#|][^\[\]\n]*)?\]\]`)
-
-type noteLinks struct {
-	byPath map[string]string
-	byName map[string]string
-}
-
-func noteStem(s string) string {
-	if strings.EqualFold(path.Ext(s), ".md") {
-		s = strings.TrimSuffix(s, path.Ext(s))
-	}
-	return strings.ToLower(s)
-}
-
-func newNoteLinks(files []string) noteLinks {
-	x := noteLinks{byPath: map[string]string{}, byName: map[string]string{}}
-	for _, name := range files {
-		k := noteStem(name)
-		x.byPath[k] = name
-		leaf := path.Base(k)
-		if _, present := x.byName[leaf]; present {
-			x.byName[leaf] = ""
-		} else {
-			x.byName[leaf] = name
-		}
-	}
-	return x
-}
-
-// Resolve wiki names strictly against the selection. Link text never
-// becomes an open request. Leave ambiguous basenames unresolved.
-func (links noteLinks) selected(source string, blocks []notePassage) []string {
-	seen := map[string]bool{}
-	for _, b := range blocks {
-		for _, m := range noteWikiLink.FindAllStringSubmatch(b.Text, -1) {
-			k := noteStem(strings.TrimSpace(m[1]))
-			var target string
-			if strings.Contains(k, "/") {
-				target = links.byPath[k]
-			} else {
-				target = links.byName[k]
-			}
-			if target != "" && target != source {
-				seen[target] = true
-			}
-		}
-	}
-	var names []string
-	for name := range seen {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	return names
 }
 
 var noteTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}t[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])$`)
