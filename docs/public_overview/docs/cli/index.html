@@ -129,7 +129,8 @@ contextlattice_agent_tools skill-evolution efficacy-review --payload-file review
 contextlattice_agent_trace --session-id &lt;session-id&gt;
 contextlattice_agent_trace --session-id &lt;session-id&gt; --preset proof
 contextlattice_agent_trace --session-id &lt;session-id&gt; --preset export</code></pre></div>
-<p>Use synthesis packs when a complex decision needs findings, topic gravity, graph bridges, constraints, next actions, and open questions over the same bounded evidence. Use traces to inspect the run-shaping trail; missing links remain visible rather than inferred.</p>
+<p>Use a synthesis pack when a decision spans several sources. It puts the findings, constraints and unanswered questions together so you can check which source supports each claim.</p>
+<p>To share a trace for review, use <code>--preset export</code> for Markdown output. Check the trace for private text and local paths before sharing. Missing links indicate where the record is incomplete.</p>
 <h2 id="exit-discipline">Exit discipline<a class="heading-anchor" href="#exit-discipline" aria-label="Link to Exit discipline">#</a></h2>
 <p>Interactive terminals default to readable output; pipes and redirected output stay compact for automation. Override with <code>CONTEXTLATTICE_CLI_OUTPUT=pretty|compact</code>, <code>--pretty</code>, or <code>--raw</code>. Commands should still be judged by their exit status and concrete fields. Keep secrets out of pasted examples and logs.</p>
       </div>
