@@ -1241,6 +1241,9 @@ type contextPackEvidenceAllocation struct {
 	OmittedItems  []contextPackEvidenceItem
 }
 
+// Ranked evidence, its token estimate and selection receipts share this bound.
+const contextPackRankedEvidenceLimit = 16
+
 type contextPackEvidenceItem struct {
 	CandidateID             string
 	ContentDigest           string
@@ -1672,7 +1675,7 @@ func contextPackRankedEvidenceWithLearningAt(
 		"retrieval_decision_trace",
 		"/memory/context-pack",
 	)
-	limit := minInt(len(selected), 16)
+	limit := minInt(len(selected), contextPackRankedEvidenceLimit)
 	rendered := make([]any, 0, limit)
 	for idx := 0; idx < limit; idx++ {
 		item := selected[idx]
@@ -1818,7 +1821,7 @@ func contextPackLearnedSelectionReceiptCaptureComplete(
 		return false
 	}
 	captured := make(map[string]struct{}, contextPackSelectionReceiptLimit)
-	for _, item := range selected[:minInt(len(selected), 16)] {
+	for _, item := range selected[:minInt(len(selected), contextPackRankedEvidenceLimit)] {
 		captured[contextPackLearnedEvidenceOccurrenceKey(item)] = struct{}{}
 	}
 	for _, item := range contextPackBoundedOmittedHighValueItems(omitted, 8) {
@@ -1834,7 +1837,7 @@ func contextPackLearnedSelectionReceiptCaptureComplete(
 
 func allocateContextPackEvidence(items []contextPackEvidenceItem, tokenBudget contextPackTokenBudget) ([]contextPackEvidenceItem, []contextPackEvidenceItem, int, string) {
 	if !tokenBudget.Active || tokenBudget.RankedEvidenceTokens <= 0 {
-		limit := minInt(len(items), 16)
+		limit := minInt(len(items), contextPackRankedEvidenceLimit)
 		selected := append([]contextPackEvidenceItem{}, items[:limit]...)
 		omitted := append([]contextPackEvidenceItem{}, items[limit:]...)
 		used := 0
@@ -1909,7 +1912,7 @@ func allocateContextPackEvidence(items []contextPackEvidenceItem, tokenBudget co
 	}
 	remaining = filtered
 
-	for len(remaining) > 0 && len(selected) < 16 {
+	for len(remaining) > 0 && len(selected) < contextPackRankedEvidenceLimit {
 		bestIdx := -1
 		bestAdjusted := -1.0
 		bestRawScore := -1.0
@@ -1949,6 +1952,21 @@ func allocateContextPackEvidence(items []contextPackEvidenceItem, tokenBudget co
 		}
 		return selected[i].Score > selected[j].Score
 	})
+	// The protected pass considers every qualifying row that fits. Its input
+	// order can differ from the final score order. Charge and report only the
+	// rows the reader will see, and keep the rest in the omission record.
+	if len(selected) > contextPackRankedEvidenceLimit {
+		omitted = append(omitted, selected[contextPackRankedEvidenceLimit:]...)
+		selected = selected[:contextPackRankedEvidenceLimit:contextPackRankedEvidenceLimit]
+		used = 0
+		compressionLevel = "none"
+		for _, item := range selected {
+			used += item.EstimatedTokens
+			if containsAnyInList(item.WhySelected, "compressed_to_fit_budget") {
+				compressionLevel = "compact"
+			}
+		}
+	}
 	sort.SliceStable(omitted, func(i, j int) bool {
 		if omitted[i].Score == omitted[j].Score {
 			if omitted[i].EstimatedTokens == omitted[j].EstimatedTokens {
@@ -2033,7 +2051,7 @@ func renderOmittedSelectionReceiptRefs(items []contextPackEvidenceItem) []any {
 // internal. It is deliberately limited to the same 16 rows as public ranked
 // evidence while preserving occurrence identity for V2 actuation proof.
 func renderSelectionReceiptRankedRefs(items []contextPackEvidenceItem) []any {
-	limit := minInt(len(items), 16)
+	limit := minInt(len(items), contextPackRankedEvidenceLimit)
 	out := make([]any, 0, limit)
 	for index := 0; index < limit; index++ {
 		item := items[index]

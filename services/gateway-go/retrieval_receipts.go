@@ -417,9 +417,10 @@ func buildRetrievalDecisionTrace(
 			Reasons: reasons, WhyNow: item.WhyNow, Metadata: retrievalReceiptItemMetadata(item),
 		})
 	}
+	rankedLimitReached := len(selected) >= contextPackRankedEvidenceLimit
 	for _, item := range omitted {
 		reason := "candidate_limit_or_lower_marginal_value"
-		if tokenBudget.Active {
+		if tokenBudget.Active && !rankedLimitReached {
 			reason = "token_budget_or_lower_marginal_value"
 		}
 		decision := "omitted"
@@ -456,7 +457,7 @@ func buildRetrievalDecisionTrace(
 		})
 	}
 	marginalReason := "all_eligible_candidates_selected"
-	if len(omitted) > 0 && tokenBudget.Active {
+	if len(omitted) > 0 && tokenBudget.Active && !rankedLimitReached {
 		marginalReason = "token_budget_exhausted_or_lower_value_density"
 	} else if len(omitted) > 0 {
 		marginalReason = "ranked_candidate_limit_reached"
