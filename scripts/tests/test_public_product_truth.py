@@ -869,21 +869,22 @@ class PublicProductTruthTests(unittest.TestCase):
         for filename in sources:
             source = (site / "assets" / filename).read_text(encoding="utf-8")
             tag = "style" if filename.endswith(".css") else "script"
-            # The offline edition omits script indentation only. Do not
-            # normalize the actual bundle before comparing its exact bytes.
-            if tag == "script" and not re.search(r"`|\\\n", source):
+            # Compute the expected bytes independently. Preserve newlines for
+            # automatic semicolon insertion, line numbers and inline comments.
+            if tag == "script" and not re.search(r"(?i)copyright|license|spdx-|`|\\\n|/\*", source):
                 source = re.sub(r"(?m)^ +", "", source)
+                source = re.sub(r"(?m)^// [^\n]*", "", source)
             self.assertIn(f"<{tag}>{source}</{tag}>", bundle)
             digest = base64.b64encode(hashlib.sha256(source.encode()).digest()).decode()
             self.assertEqual(bundle.count(f"'sha256-{digest}'"), 1)
 
     def test_offline_script_preserves_literal_whitespace(self) -> None:
         asset = runpy.run_path(str(ROOT / "scripts/build_offline_review.py"))["asset"]
-        regular = "  // First line\n  work('   text');\n\tmore();\n"
+        regular = "  // First line\n  //! Notice\n  work('   text'); // keep\n\tmore();\n"
         with patch.object(Path, "read_text", return_value=regular):
-            self.assertEqual(asset("reader.js"), "// First line\nwork('   text');\n\tmore();\n")
+            self.assertEqual(asset("reader.js"), "\n//! Notice\nwork('   text'); // keep\n\tmore();\n")
             self.assertEqual(asset("viewer.css"), regular)
-        for literal in ("  const text = `a\n   b`;\n", "  const text = 'a\\\n   b';\n"):
+        for literal in ("  // Copyright owner\n", "  /* title\n // */\n  done();\n", "  const text = `a\n   b`;\n", "  const text = 'a\\\n   b';\n"):
             with self.subTest(literal=literal), patch.object(Path, "read_text", return_value=literal):
                 self.assertEqual(asset("reader.js"), literal)
 
@@ -907,11 +908,14 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertNotIn("team-next", ids)
         self.assertNotIn("session-next", ids)
         self.assertNotIn("account", ids)
-        icon = base64.b64encode((site / "assets/contextlattice-icon-512.png").read_bytes()).decode()
+        icon = runpy.run_path(str(ROOT / "scripts/build_offline_review.py"))["ICON"]
+        self.assertIn('viewBox="0 0 24 24"', icon)
+        self.assertNotRegex(icon, r"(?i)<(?:script|image|use)\b|href=|url\(")
+        icon = base64.b64encode(icon.encode("ascii")).decode()
         links = [attrs for tag, attrs in parser.elements if tag == "link"]
         self.assertEqual(links, [{
-            "rel": "icon", "type": "image/png", "sizes": "512x512",
-            "href": f"data:image/png;base64,{icon}",
+            "rel": "icon", "type": "image/svg+xml", "sizes": "any",
+            "href": f"data:image/svg+xml;base64,{icon}",
         }])
         for tag, attrs in parser.elements:
             self.assertNotIn(tag, {"iframe", "object", "embed", "base"})
