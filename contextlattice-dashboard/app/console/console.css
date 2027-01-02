@@ -217,6 +217,23 @@
   font-size: .84rem;
 }
 
+.cl-passage-matches ol {
+  margin: 0;
+  padding: 0 0 0 .85rem;
+  list-style: none;
+  border-inline-start: 2px solid var(--cl-line-strong);
+}
+
+.cl-passage-matches li + li {
+  margin-top: 1rem;
+}
+
+.cl-console-page .cl-packet-evidence-row .cl-passage-matches p {
+  margin-top: .3rem;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
 .cl-evidence-meta {
   display: flex;
   flex-wrap: wrap;

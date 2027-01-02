@@ -375,3 +375,88 @@ test("the API preserves a chosen topic, never cuts it and checks the response be
   assert.equal((await ask()).status, 200);
   assert.equal(sent.at(-1)?.topic_path, "");
 });
+
+function passageRow(text: string, id: string) {
+  const citation = "atlas / notes/decision.md / memory / planning";
+  return {
+    citation, text, project: "atlas", topic_path: "planning",
+    proof: {
+      status: "supported_with_limits", claim_id: id, temporal_state: "evidence_timestamp_only",
+      support: [{ ref_id: citation, excerpt: text, memory_id: "a" }],
+      opposition: [], missing_proof: ["owner approval"],
+    },
+  };
+}
+
+test("a cited passage keeps the order, words and match scores without repeating the handoff", () => {
+  const full = "Review the build. Wait for approval.";
+  const evidence = [
+    { ...passageRow("Wait for approval.", "a"), relevance: 0.83 },
+    passageRow("Earlier work.", "other"),
+    { ...passageRow(full, "b"), relevance: 0.51 },
+    passageRow("Review the build.", "c"),
+  ];
+  const packet = { ...readyPacket, evidence };
+  const before = JSON.stringify(packet);
+  const review = reviewPacket(packet);
+  assert.equal(JSON.stringify(packet), before);
+  assert.equal(review.decision, "verify");
+  assert.equal(review.sources, 1);
+  assert.equal(review.rows.length, 4);
+  assert.deepEqual(review.passages.map((group) => group.row.text), [full, "Earlier work."]);
+  assert.deepEqual(review.passages[0].matches.map((item) => [item.rank, item.relevance]), [[1, 83], [3, 51], [4, null]]);
+  const note = packetHandoff(review);
+  assert.equal(note.split("Wait for approval.").length, 2);
+  assert.ok(note.includes(full) && note.includes("owner approval") && note.includes("Earlier work."));
+  assert.equal(note.split("Source  ").length, 3);
+  assert.match(note, /3 matches/);
+  const view = renderToStaticMarkup(<AgentPacketView packet={packet} />);
+  assert.match(view, /2 passages from 4 matches/);
+  assert.match(view, /Review 3 matches in passage 1/);
+  assert.match(view, /83% word match/);
+  assert.doesNotMatch(view, /Copy command/);
+});
+
+test("shared words alone cannot combine partial phrases, ambiguous context or distinct revisions", () => {
+  for (const [a, b, expected] of [
+    ["ship.", "Do not ship.", 2], ["Start", "Start after tests.", 2],
+    ["1.0", "1.01", 2], ["Pass.", "pass.", 2], ["Details.", "Details.", 1],
+    ["保留。", "確認後。保留。", 1], ["保留。", "本日保留。", 2],
+    ["مراجعة أولية؟", "مراجعة أولية؟ الموافقة مطلوبة.", 1],
+    ["प्रकाशित करें।", "समीक्षा करें। प्रकाशित करें।", 1],
+    ["Hold!", "Wait? Hold!", 1], ["Review.", "Review.\nThen approve.", 1],
+  ] as const) {
+    const packet = { ...readyPacket, evidence: [passageRow(a, "a"), passageRow(b, "b")] };
+    assert.equal(reviewPacket(packet).passages.length, expected, b);
+  }
+  const short = passageRow("Review.", "a");
+  const long = passageRow("Review. Wait.", "b");
+  const other = passageRow("Review. Hold.", "c");
+  assert.equal(reviewPacket({ ...readyPacket, evidence: [short, long, other] }).passages.length, 3);
+  const pair = { ...short.proof.support[0] };
+  for (const ref of [{ ...pair, memory_id: "b" }, { ...pair, valid_to: "2025-01-01" },
+    { ...pair, content_hash: "separate" }, { ...pair, observed_at: "2026-06-01" }]) {
+    const row = { ...short, proof: { ...short.proof, support: [ref] } };
+    assert.equal(reviewPacket({ ...readyPacket, evidence: [row, long] }).passages.length, 2);
+  }
+});
+
+test("disagreement and missing proof stay visible even when one quote contains another", () => {
+  const short = passageRow("Review.", "a");
+  const long = passageRow("Review. Wait.", "b");
+  for (const change of [
+    { opposition: [{ ref_id: "notes/earlier", historical: true }] },
+    { opposition: [{ ref_id: "notes/current" }] }, { opposition_omitted: 1 },
+    { status: "contested" }, { missing_proof: [] }, { detail_omitted: true },
+    { temporal_state: "expired" }, { support: [] },
+  ]) {
+    const row = { ...short, proof: { ...short.proof, ...change } };
+    const review = reviewPacket({ ...readyPacket, evidence: [long, row] });
+    assert.equal(review.passages.length, 2);
+    assert.equal(review.actions.length, 0);
+    for (const ref of change.opposition ?? []) assert.ok(packetHandoff(review).includes(ref.ref_id));
+  }
+  for (const row of [{ ...short, topic_path: "other" }, { ...short, citation: "different" }, { ...short, proof: null }]) {
+    assert.equal(reviewPacket({ ...readyPacket, evidence: [row, long] }).passages.length, 2);
+  }
+});

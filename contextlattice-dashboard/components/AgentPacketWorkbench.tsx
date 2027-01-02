@@ -29,7 +29,7 @@ function tokenLabel(value: unknown, signed = false) {
 export function AgentPacketView({ packet }: { packet: unknown }) {
   const source = asRecord(packet);
   const review = reviewPacket(source);
-  const { decision, rows, sources, reasons, actions } = review;
+  const { decision, rows, passages, sources, reasons, actions } = review;
   const handoff = packetHandoff(review);
   const note = useRef<HTMLTextAreaElement>(null);
   const preview = useRef<HTMLDetailsElement>(null);
@@ -71,7 +71,11 @@ export function AgentPacketView({ packet }: { packet: unknown }) {
         <strong className={`cl-gate cl-gate--${decision}`}>{decision}</strong>
         <div>
           <h3>{verdictLabel[decision]}</h3>
-          <p>{review.project}{review.topic && <> · {review.topic}</>} · {rows.length} {rows.length === 1 ? "excerpt" : "excerpts"} · {sources} distinct {sources === 1 ? "citation" : "citations"}</p>
+          <p>
+            {review.project}{review.topic && <> · {review.topic}</>} · {passages.length < rows.length
+              ? <>{passages.length} {passages.length === 1 ? "passage" : "passages"} from {rows.length} matches</>
+              : <>{rows.length} {rows.length === 1 ? "excerpt" : "excerpts"}</>} · {sources} distinct {sources === 1 ? "citation" : "citations"}
+          </p>
         </div>
       </div>
       {reasons.length > 0 && (
@@ -96,7 +100,7 @@ export function AgentPacketView({ packet }: { packet: unknown }) {
       <div className="cl-packet-columns">
         <section className="cl-packet-evidence" aria-label="Source excerpts">
           <h3 className="cl-kicker">Source excerpts</h3>
-          {rows.length ? rows.map((row, index) => (
+          {passages.length ? passages.map(({ row, matches }, index) => (
             <article className="cl-packet-evidence-row" key={index}>
               <span aria-hidden="true" className="cl-packet-rank">{String(index + 1).padStart(2, "0")}</span>
               <div>
@@ -107,7 +111,7 @@ export function AgentPacketView({ packet }: { packet: unknown }) {
                 <div className="cl-evidence-meta">
                   {row.temporal && <span>{row.temporal === "evidence_timestamp_only" ? "timestamp only" : row.temporal.replaceAll("_", " ")}</span>}
                   {row.status && <span>{row.status.replaceAll("_", " ")}</span>}
-                  {row.relevance !== null && <span>{row.relevance}% word match</span>}
+                  {matches.length === 1 && row.relevance !== null && <span>{row.relevance}% word match</span>}
                 </div>
                 {row.opposition.map((ref, i) => (
                   <p className="cl-source-warning" key={i}>
@@ -117,6 +121,21 @@ export function AgentPacketView({ packet }: { packet: unknown }) {
                 ))}
                 {row.gaps.length > 0 && <p className="cl-source-warning">Missing evidence for {row.gaps.join(", ")}</p>}
                 {row.omitted && <p className="cl-source-warning">Some source details were omitted.</p>}
+                {matches.length > 1 && (
+                  <details className="cl-passage-matches">
+                    <summary aria-label={`Review ${matches.length} matches in passage ${index + 1}`}>
+                      Review {matches.length} matches
+                    </summary>
+                    <ol>
+                      {matches.map((match) => (
+                        <li key={match.rank}>
+                          <small>Result {match.rank}{match.relevance !== null && <> · {match.relevance}% word match</>}</small>
+                          <p>{match.text}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
               </div>
             </article>
           )) : <p className="cl-empty">Check the project name or try a question with fewer terms.</p>}
