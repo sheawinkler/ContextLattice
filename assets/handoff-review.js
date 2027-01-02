@@ -17,7 +17,7 @@
   const fail = (message) => { throw new Error(message); };
   const reasonForMismatch = "This handoff names another project in its sources. Check the project and export it again.";
   const sizeError = "Choose a compact handoff up to 256 KiB.";
-  const malformed = "Open the complete JSON from contextlattice context or contextlattice notes ask.";
+  const malformed = "Open the complete JSON from contextlattice context, notes ask or continuity-zero.";
   const exportError = "Brief unavailable. Check the project, question and source citations, then open a fresh handoff.";
   const compareError = "Use an earlier handoff with the same project, topic and question.";
   const earlierLabel = "Earlier";
@@ -314,6 +314,8 @@
     byId("preview").disabled = !allowed;
     const pilot = byId("team-next");
     if (pilot) pilot.hidden = !allowed || !current.selection || current.sample;
+    const plans = byId("session-next");
+    if (plans) plans.hidden = !current.saved || current.saved.held;
     byId("export-note").textContent = allowed ? "Check the current excerpts before saving or copying." :
       !current.canShare ? exportError : "Check the original file again or clear the check before exporting.";
   }
@@ -454,6 +456,139 @@
     return lines.join("\n");
   }
 
+  const sessions = globalThis.ContextLatticeSessionReview;
+  const wrongKind = "Choose two files of the same kind to compare them.";
+  const unavailable = "Open the updated offline app or reload the site before reviewing a saved session.";
+  const moment = (s) => s.replace("T", " ").replace("Z", " UTC");
+
+  function sessionView(saved) {
+    const reasons = saved.held ? [saved.message, ...saved.guidance] : [
+      "This file records a past decision. Confirm the session and check for local edits before continuing.",
+      ...(saved.redacted ? ["Some details were removed from this file."] : []),
+      ...saved.risks.slice(0, 3).map(sessions.explain),
+      ...(saved.risks.length > 3 ? ["Review all risks below the checkpoint."] : []),
+    ];
+    return {
+      saved, project: saved.project, topic: "Saved session", query: saved.held ? saved.title : saved.objective,
+      verdict: saved.held ? "Hold" : "Check before resuming", severity: saved.held ? "stop" : "verify",
+      reasons, rows: [], warnings: [], reviewNotes: [], canShare: false,
+      facts: [["CLI decision", saved.decision], ["Exported", moment(saved.generated_at)],
+        ["File fingerprint", "Matches contents"]],
+    };
+  }
+
+  function checkControl(saved) {
+    const panel = node("details", undefined, "gateway check-git");
+    panel.append(node("summary", "Compare with your Git checkout"),
+      node("p", "Enter the owner and repository name from your remote. Keep URLs, credentials and local paths out of these fields."),
+      node("code", "git branch --show-current"), node("code", "git rev-parse HEAD"));
+    const fields = node("form");
+    fields.autocomplete = "off";
+    const status = node("p");
+    status.setAttribute("role", "status");
+    let version = 0;
+    const inputs = [["Owner/repository", 512], ["Branch", 160], ["Full commit", 64]].map(([label, max]) => {
+      const wrap = node("label", label);
+      const el = node("input");
+      el.type = "text";
+      el.maxLength = max;
+      el.autocomplete = el.autocapitalize = "off";
+      el.setAttribute("autocorrect", "off");
+      el.spellcheck = false;
+      el.addEventListener("input", () => {
+        version++;
+        status.textContent = "";
+      });
+      wrap.append(el);
+      fields.append(wrap);
+      return el;
+    });
+    const button = node("button", "Compare locally");
+    button.type = "submit";
+    fields.append(button, status);
+    fields.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const task = ++version;
+      status.textContent = "Checking…";
+      try {
+        const result = await sessions.check(saved, ...inputs.map((el) => el.value));
+        if (task === version && panel.isConnected) status.textContent = result;
+      } catch {
+        if (task === version && panel.isConnected) status.textContent = "Could not check this reference locally.";
+      }
+    });
+    panel.append(fields);
+    return panel;
+  }
+
+  function sessionEvidence(parent, saved, previous, changed) {
+    const section = (name, label) => {
+      const panel = node("article");
+      const heading = node("div", undefined, "item-header");
+      heading.append(node("h3", name));
+      if (label) heading.append(node("span", label, "marker attention"));
+      panel.append(heading);
+      parent.append(panel);
+      return panel;
+    };
+    const compareField = (label, value, older) => {
+      const revised = changed.includes(label);
+      const entries = node("div", undefined, "stream");
+      const entry = (name, content, style) => {
+        const el = node("div", undefined, style);
+        el.append(node("div", name, "phase"), node("blockquote", content));
+        entries.append(el);
+      };
+      if (revised) entry("Earlier", older, "entry");
+      entry(previous ? "Later export" : "At export", value, "entry current");
+      section(label, revised ? "Changed" : previous ? "Unchanged" : "").append(entries);
+    };
+    const riskList = (view, title) => {
+      const details = node("details", undefined, "gateway");
+      const items = unique([...view.risks]);
+      details.append(node("summary", title + " · " + items.length));
+      for (const item of items) details.append(node("p", item + " · " + sessions.explain(item)));
+      parent.append(details);
+    };
+    if (saved.held) {
+      const panel = section("Before you continue");
+      panel.append(node("p", saved.guidance[0] || saved.message));
+      if (saved.risks.length) riskList(saved, "Reasons in this export");
+      return;
+    }
+    const checkpoint = (view) => {
+      if (!view) return "";
+      const excerpt = view.events.get(view.checkpoint.event_id)?.summary;
+      return (excerpt || "No summary in the recent events.") + "\n" + moment(view.checkpoint.created_at);
+    };
+    compareField("Next step", saved.next_move, previous?.next_move);
+    compareField("Checkpoint", checkpoint(saved), checkpoint(previous));
+    if (changed.includes("Goal")) compareField("Goal", saved.objective, previous.objective);
+    if (saved.state || previous?.state) compareField("State", saved.state || "Unspecified", previous?.state || "Unspecified");
+    const git = (view) => view && view.branch + " · " + view.commit;
+    compareField("Revision", git(saved), git(previous));
+    parent.append(checkControl(saved));
+    if (saved.risks.length || changed.includes("Risks")) riskList(saved, previous ? "Risks in later export" : "Risks at export");
+    if (changed.includes("Risks")) riskList(previous, "Risks in earlier export");
+
+    const history = (view, label) => {
+      const details = node("details", undefined, "gateway");
+      details.append(node("summary", label));
+      for (const value of [
+        "Exported · " + moment(view.generated_at), "Agent · " + view.agent_id + " / " + view.harness,
+        "Session · " + view.session, "Checkpoint · " + view.checkpoint.event_id, "File fingerprint · " + view.digest,
+      ]) details.append(node("p", value));
+      details.append(node("h3", "Recent events · newest first"));
+      for (const event of view.events.values()) {
+        details.append(node("p", moment(event.created_at) + " · " + event.event_type),
+          node("blockquote", event.summary || "No summary returned."));
+      }
+      parent.append(details);
+    };
+    history(saved, previous ? "Later session details" : "Session details");
+    if (previous) history(previous, "Earlier session details");
+  }
+
   const loader = byId("import-dialog");
   const preview = byId("brief-dialog");
   let state;
@@ -462,7 +597,10 @@
 
   function render(next, announce = true) {
     const { current, earlier, demo } = next;
-    const pairs = compare(current, earlier);
+    const saved = current.saved;
+    if (earlier && Boolean(saved) !== Boolean(earlier.saved)) fail(wrongKind);
+    const fields = saved && earlier ? sessions.compare(saved, earlier.saved) : [];
+    const pairs = saved ? [] : compare(current, earlier);
     const changed = pairs.filter(({ label }) => label && label !== "Unchanged");
     const evidence = byId("evidence");
     const reasons = byId("reasons");
@@ -470,7 +608,9 @@
     const sourceLabel = current.sample ? "Sample notes" : current.selection ? "Selected Markdown" : current.topic;
     byId("project").textContent = [current.project, sourceLabel].filter(Boolean).join(" / ");
     byId("question").textContent = current.query;
-    const totals = earlier ? [
+    const totals = saved ? (earlier ? (fields.length
+      ? "Changed · " + fields.join(" / ") : "No change to the recorded decision")
+      : "Saved " + moment(saved.generated_at)) : earlier ? [
       changed.length ? changed.length + (changed.length === 1 ? " difference" : " differences") : "Same evidence",
       earlier.verdict !== current.verdict ? earlier.verdict + " → " + current.verdict : "",
       earlier.coverage !== current.coverage ? "Coverage changed" : "",
@@ -479,7 +619,8 @@
     ].filter(Boolean).join(" · ") : "Single handoff";
     byId("delta").textContent = totals;
     evidence.replaceChildren();
-    if (!current.rows.length) {
+    if (saved) sessionEvidence(evidence, saved, earlier?.saved, fields);
+    else if (!current.rows.length) {
       const blank = node("div", undefined, "blank");
       blank.append(node("h3", "No current evidence"), node("p", "A missing source leaves the question open."));
       evidence.append(blank);
@@ -505,7 +646,7 @@
     byId("verdict").dataset.severity = current.severity;
     reasons.replaceChildren(...current.reasons.map((reason) => node("li", reason)));
     stats.replaceChildren();
-    for (const [key, value] of [
+    for (const [key, value] of current.facts || [
       [current.selection ? "Files cited" : "Current sources", current.citations],
       ["Excerpts", current.rows.length],
       ["Coverage", current.coverage],
@@ -515,6 +656,9 @@
       stats.append(group);
     }
     updatePreview(current);
+    byId("preview").hidden = Boolean(saved);
+    byId("compare").hidden = Boolean(saved?.held);
+    if (saved) byId("export-note").textContent = "A matching fingerprint checks the contents of the file. It cannot prove who made it or whether the session is current.";
     byId("revise").hidden = !reader || !current.selection || current.sample ||
       current.rows.some((row) => row.file.includes("/"));
     byId("reset").textContent = current.local?.draft ? "Clear review" : "Clear files";
@@ -829,13 +973,14 @@
     importEarlier = earlier;
     byId("import-title").textContent = earlier ? "Compare an earlier handoff" : "Open handoff";
     byId("import-help").textContent = earlier
-      ? state.current.selection ? "Use the same project, question and selected paths. You decide which review came first." :
+      ? state.current.saved ? "Choose an older export from this session, agent, repository and branch." :
+        state.current.selection ? "Use the same project, question and selected paths. You decide which review came first." :
         "Choose the same project, topic and question. You decide which file came first."
-      : "Open a saved context query or notes review. A successful import replaces this view.";
+      : "Open a context query, notes review or saved Git session. A successful import replaces this view.";
     show(loader);
   }
 
-  function read(raw) {
+  async function read(raw, id) {
     if (new TextEncoder().encode(raw).length > MAX_BYTES) fail(sizeError);
     let packet;
     try {
@@ -843,15 +988,22 @@
     } catch {
       fail(malformed);
     }
-    const parsed = packet?.schema_id === "contextlattice.notes.v1" ? readNoteReview(packet) : readPacket(packet);
+    let parsed;
+    if (packet?.schema_id === "continuity_zero.v1") {
+      if (!sessions) fail(unavailable);
+      parsed = sessionView(await sessions.inspect(packet));
+    } else {
+      parsed = packet?.schema_id === "contextlattice.notes.v1" ? readNoteReview(packet) : readPacket(packet);
+    }
+    if (!loader.open || id !== revision) return;
     render(importEarlier ? { ...state, earlier: parsed } : { current: parsed });
     hide(loader);
     byId("question").focus();
   }
 
   function showError(error) {
-    const expected = [sizeError, malformed, compareError, reasonForMismatch, wrongNote, wrongPair];
-    byId("import-error").textContent = expected.includes(error.message) ? error.message : malformed;
+    const expected = [sizeError, malformed, compareError, reasonForMismatch, wrongNote, wrongPair, wrongKind, unavailable];
+    byId("import-error").textContent = expected.includes(error.message) ? error.message : sessions?.advice(error) || malformed;
   }
 
   byId("file").addEventListener("change", async (event) => {
@@ -863,7 +1015,7 @@
     try {
       if (file.size > MAX_BYTES) fail(sizeError);
       const bytes = await file.arrayBuffer();
-      if (id === revision && loader.open) read(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      if (id === revision && loader.open) await read(new TextDecoder("utf-8", { fatal: true }).decode(bytes), id);
     } catch (error) {
       if (id === revision) showError(error);
     } finally {
@@ -874,14 +1026,20 @@
     }
   });
 
-  byId("read").addEventListener("click", () => {
+  byId("read").addEventListener("click", async () => {
+    const id = ++revision;
+    byId("import-error").textContent = "";
+    byId("read").disabled = true;
     try {
-      read(byId("paste").value);
+      await read(byId("paste").value, id);
     } catch (error) {
-      showError(error);
+      if (id === revision) showError(error);
+    } finally {
+      if (id === revision) byId("read").disabled = false;
     }
   });
   byId("open").addEventListener("click", () => openPacket(false));
+  byId("open-session").addEventListener("click", () => openPacket(false));
   byId("compare").addEventListener("click", () => openPacket(true));
   byId("remove").addEventListener("click", () => {
     render({ current: state.current });
@@ -959,6 +1117,13 @@
   updatePreview(state.current);
   document.querySelectorAll("[data-demo]").forEach((button) => { button.disabled = false; });
   byId("open").disabled = byId("copy-command").disabled = false;
+  byId("open-session").disabled = !sessions;
+  function revealGuide() {
+    if (location.hash === "#session") byId("session").open = true;
+    if (location.hash === "#notes") byId("notes").open = true;
+  }
+  revealGuide();
+  window.addEventListener("hashchange", revealGuide);
   byId("find").disabled = byId("find-here").disabled = !reader;
   if (reader) {
     const fallback = byId("fallback");
