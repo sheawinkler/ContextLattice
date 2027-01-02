@@ -42,24 +42,20 @@ func selectedNamedDecision(p parsedArgs, project string) *namedDecisionPin {
 		topic = os.Getenv("CONTEXTLATTICE_ACTIVE_TOPIC_PATH")
 	}
 	scope := p.values["decision_scope"]
-	if project != requestProject || !mcpProject.MatchString(project) || strings.ToLower(project) != project ||
-		len(topic) > 240 || !namedDecisionPath.MatchString(topic) ||
-		len(scope) > 120 || (scope != "" && !namedDecisionPath.MatchString(scope)) {
+	pin, ok := parseNamedDecisionAddress(raw)
+	if !ok || project != requestProject || pin.project != project || pin.topic != topic || pin.scope != scope {
 		return nil
 	}
-	v, ok := mcpDecode([]byte(raw))
-	pin, _ := v.(map[string]any)
-	id, _ := pin["decision_id"].(string)
 	actor, explicit := p.values["agent_id"]
 	if !explicit {
 		actor = envString("CONTEXTLATTICE_AGENT_ID", envString("MEMMCP_AGENT_ID", ""))
 	}
 	native := p.string("native_session_id", envString("CONTEXTLATTICE_NATIVE_SESSION_ID", ""))
-	if !ok || len(pin) != 5 || !namedDecisionActor.MatchString(actor) || len(native) > 160 || strings.HasPrefix(native, "-") || strings.IndexFunc(native, unicode.IsControl) >= 0 || pin["agent_id"] != actor ||
-		pin["project"] != project || pin["topic_path"] != topic || pin["scope"] != scope || !namedDecisionID.MatchString(id) {
+	if pin.actor != actor || len(native) > 160 || strings.HasPrefix(native, "-") || strings.IndexFunc(native, unicode.IsControl) >= 0 {
 		return nil
 	}
-	return &namedDecisionPin{project, topic, id, scope, actor, native}
+	pin.native = native
+	return &pin
 }
 
 // Do not splice new fields into an attested packet or persist a looked-up
