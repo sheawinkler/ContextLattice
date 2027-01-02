@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-+qQvl1vwq5xo/dqJSFu83TrUqr2nPTmT15xv9jZVpqU='; script-src 'sha256-su5KalC5rYsInHPe5uzQNce306TbgNqza7h1wZOpMD0=' 'sha256-wj4L7gw/jMx5+IToe+3j+4bb/BjF34+ow6eI6m9bVbI=' 'sha256-l4hEB/l6DJkzbXfa5GN9BS5e9hI8ipIfvAT/IXvQf2M='" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-+qQvl1vwq5xo/dqJSFu83TrUqr2nPTmT15xv9jZVpqU='; script-src 'sha256-1PvJ5umlFN7KBfhbNdT1EYVOUOIY5NY6gIZ62n6W/Sk=' 'sha256-E172US0kUCWK9LUVpkdBi6lD4LigBfUxIRRINoLx1SE=' 'sha256-aDvSclIXcIRNSQxQSpsu4e+qfd4W8c8e0jwPfmBT+q0='" />
   <meta name="referrer" content="no-referrer" />
   <title>ContextLattice · Offline review</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHJlY3Qgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiByeD0iNCIgZmlsbD0iIzEwMTAwZiIvPjxwYXRoIGQ9Im0yIDcgMTAtNSAxMCA1LTEwIDV6TTIgMTJsMTAgNSAxMC01TTIgMTdsMTAgNSAxMC01IiBmaWxsPSJub25lIiBzdHJva2U9IiNjN2ZmNGEiIHN0cm9rZS13aWR0aD0iMiIvPjwvc3ZnPg==" />
@@ -636,35 +636,35 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
   <script>
 
 
-(() => {
+(()=>{
 "use strict";
-const encoder = new TextEncoder();
-const bytes = (value) => encoder.encode(value).length;
-const schema = "contextlattice.notes.v1";
-const stop = new Set("a an the is are was were what when why how where who did do does to in for of on at and or our about we can it please which".split(" "));
-const maxBlocks = 8192;
+const encoder=new TextEncoder();
+const bytes=(value)=> encoder.encode(value).length;
+const schema="contextlattice.notes.v1";
+const stop=new Set("a an the is are was were what when why how where who did do does to in for of on at and or our about we can it please which".split(" "));
+const maxBlocks=8192;
 
-const commentStart = "\x3c!--";
-class InputError extends Error {}
-function reject(message) { throw new InputError(message); }
+const commentStart="\x3c!--";
+class InputError extends Error{}
+function reject(message){throw new InputError(message);}
 
 
-function serialize(value) {
+function serialize(value){
 return JSON.stringify(value).replace(/[<>&\u2028\u2029]/g, (c) =>
-"\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+"\\u" + c.charCodeAt(0).toString(16).padStart(4,"0"));
 }
 
-async function digest(data) {
-const hash = await crypto.subtle.digest("SHA-256", data);
-return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
+async function digest(data){
+const hash=await crypto.subtle.digest("SHA-256",data);
+return Array.from(new Uint8Array(hash),(b)=> b.toString(16).padStart(2,"0")).join("");
 }
 
-const fingerprint = (parts) => digest(encoder.encode(serialize(parts)));
+const fingerprint=(parts)=> digest(encoder.encode(serialize(parts)));
 const controls = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
 
 
 
-function privateText(s) {
+function privateText(s){
 if (controls.test(s) || /(?:^|[^a-z0-9])[a-z0-9][a-z0-9_-]{47,}/i.test(s)) return true;
 if (/\b(?:bearer|basic)\s+\S+|(?:^|[^a-z0-9])(?:sk|pk|rk)[_-][a-z0-9_-]{4,}/i.test(s) ||
 /(?:api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|password|secret)\s*[:=]/i.test(s) ||
@@ -673,311 +673,311 @@ if (/\b(?:bearer|basic)\s+\S+|(?:^|[^a-z0-9])(?:sk|pk|rk)[_-][a-z0-9_-]{4,}/i.te
 return /file:\/\/|(?:^|[^a-z0-9])(?:[a-z]:[\\/]|\\\\)|(?:^|[^a-z0-9/])\/[a-z0-9._~+-]/i.test(s);
 }
 
-function withheld(value) {
-let s = value;
-for (let depth = 0; depth <= 3; depth++) {
-if (privateText(s) || (s.includes("+") && privateText(s.replaceAll("+", " ")))) return true;
-if (!s.includes("%")) break;
-try { s = decodeURIComponent(s); } catch { break; }
+function withheld(value){
+let s=value;
+for(let depth=0;depth <=3;depth++){
+if(privateText(s)||(s.includes("+")&& privateText(s.replaceAll("+"," "))))return true;
+if(!s.includes("%"))break;
+try{s=decodeURIComponent(s);}catch{break;}
 }
 return false;
 }
 
-function ordered(files) {
-if (!files.length || files.length > 32) reject("Choose between 1 and 32 Markdown files.");
-const seen = new Set();
-let total = 0;
-const entries = Array.from(files, (file) => {
-const name = file.name;
+function ordered(files){
+if(!files.length || files.length > 32)reject("Choose between 1 and 32 Markdown files.");
+const seen=new Set();
+let total=0;
+const entries=Array.from(files,(file)=>{
+const name=file.name;
 if (!/\.md$/i.test(name) || name.startsWith(".") || name.trim() !== name ||
 /[:\\/\n\t]/.test(name) || bytes(name) > 220 || withheld(name)) {
 reject("Choose visible .md files with short, shareable names.");
 }
-const key = name.normalize("NFC").toLowerCase();
-if (seen.has(key)) reject("Two files have the same name. Choose one version at a time.");
+const key=name.normalize("NFC").toLowerCase();
+if(seen.has(key))reject("Two files have the same name. Choose one version at a time.");
 seen.add(key);
-total += file.size;
-if (file.size > 262144 || total > 2097152) reject("Use files up to 256 KiB each and 2 MiB in total.");
-return { file, key: encoder.encode(name) };
+total +=file.size;
+if(file.size > 262144 || total > 2097152)reject("Use files up to 256 KiB each and 2 MiB in total.");
+return{file,key:encoder.encode(name)};
 });
-entries.sort((a, b) => {
-for (let i = 0; i < Math.min(a.key.length, b.key.length); i++) {
-if (a.key[i] !== b.key[i]) return a.key[i] - b.key[i];
+entries.sort((a,b)=>{
+for(let i=0;i < Math.min(a.key.length,b.key.length);i++){
+if(a.key[i]!==b.key[i])return a.key[i]- b.key[i];
 }
 return a.key.length - b.key.length;
 });
-return entries.map(({ file }) => file);
+return entries.map(({file})=> file);
 }
 
 const timestamp = /^(\d{4}-\d\d-\d\d)t([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
-function terms(value, includeDay) {
-const result = new Set();
+function terms(value,includeDay){
+const result=new Set();
 for (const token of value.toLowerCase().match(/[\p{L}\p{N}\p{M}._:+-]+/gu) || []) {
 const stamp = token.replace(/^[.:]+|[.:]+$/g, "");
-const day = timestamp.exec(stamp)?.[1];
-if (day && Number.isFinite(Date.parse(day)) && new Date(day).toISOString().slice(0, 10) === day) {
+const day=timestamp.exec(stamp)?.[1];
+if(day && Number.isFinite(Date.parse(day))&& new Date(day).toISOString().slice(0,10)===day){
 result.add(stamp);
-if (includeDay) result.add(day);
+if(includeDay)result.add(day);
 continue;
 }
 for (const part of token.split(/[:+]+/)) {
 const clean = part.replace(/^[._-]+|[._-]+$/g, "");
-if (clean && !stop.has(clean)) result.add(clean);
+if(clean && !stop.has(clean))result.add(clean);
 }
 }
 return result;
 }
 
-function match(p, wanted) {
-const body = terms(p.text, true);
-const head = terms(p.heading || "", true);
-let direct = 0, hits = 0;
-for (const word of wanted) {
-if (body.has(word)) { direct++; hits++; }
-else if (head.has(word)) hits++;
+function match(p,wanted){
+const body=terms(p.text,true);
+const head=terms(p.heading || "",true);
+let direct=0,hits=0;
+for(const word of wanted){
+if(body.has(word)){direct++;hits++;}
+else if(head.has(word))hits++;
 else if (/\p{N}/u.test(word)) return;
 }
-if (!hits || hits * 2 < wanted.size || (!direct && hits < wanted.size)) return;
-const citation = p.file + ":" + p.line_start + (p.line_end === p.line_start ? "" : "-" + p.line_end);
-return { direct, item: { ...p, citation, matched_terms: hits } };
+if(!hits || hits * 2 < wanted.size ||(!direct && hits < wanted.size))return;
+const citation=p.file + ":" + p.line_start +(p.line_end===p.line_start ? "":"-" + p.line_end);
+return{direct,item:{...p,citation,matched_terms:hits}};
 }
 
 
 
-function reviewWindow(hits, limit) {
-const chosen = [], repeated = [];
-for (const { item } of hits) {
-if (chosen.length === limit) break;
-if (!chosen.some((prior) => prior.heading === item.heading && prior.text === item.text)) {
+function reviewWindow(hits,limit){
+const chosen=[],repeated=[];
+for(const{item}of hits){
+if(chosen.length===limit)break;
+if(!chosen.some((prior)=> prior.heading===item.heading && prior.text===item.text)){
 chosen.push(item);
-} else if (repeated.length < limit) {
+}else if(repeated.length < limit){
 repeated.push(item);
 }
 }
-return chosen.concat(repeated.slice(0, limit - chosen.length));
+return chosen.concat(repeated.slice(0,limit - chosen.length));
 }
 
-function inspect(files) {
-const chosen = ordered(files);
-return { names: chosen.map((file) => file.name), size: chosen.reduce((n, f) => n + f.size, 0) };
+function inspect(files){
+const chosen=ordered(files);
+return{names:chosen.map((file)=> file.name),size:chosen.reduce((n,f)=> n + f.size,0)};
 }
 
-async function scan(file, data, hash, wanted, review, hits, skips, signal, graph) {
-const source = graph?.index.get(file.name);
-const headings = source && new Set();
-const text = new TextDecoder("utf-8", { fatal: true }).decode(data).replaceAll("\r\n", "\n");
-if (text.includes("\r")) reject("Use UTF-8 Markdown with LF or CRLF line endings.");
-const lines = text.split("\n");
-const ranks = new Map();
-let heading = "", frontMatter = false, fence = "", comment = false;
-let start = 0, paragraph = [];
-function checkLimit() {
-if (review.passages + review.omitted_passages > maxBlocks) reject("Choose fewer notes. The limit is 8,192 blocks.");
+async function scan(file,data,hash,wanted,review,hits,skips,signal,graph){
+const source=graph?.index.get(file.name);
+const headings=source && new Set();
+const text=new TextDecoder("utf-8",{fatal:true}).decode(data).replaceAll("\r\n","\n");
+if(text.includes("\r"))reject("Use UTF-8 Markdown with LF or CRLF line endings.");
+const lines=text.split("\n");
+const ranks=new Map();
+let heading="",frontMatter=false,fence="",comment=false;
+let start=0,paragraph=[];
+function checkLimit(){
+if(review.passages + review.omitted_passages > maxBlocks)reject("Choose fewer notes. The limit is 8,192 blocks.");
 }
-function skip(line, reason) {
-if (source) {
+function skip(line,reason){
+if(source){
 source.omissions++;
-if (source.skipped.length < 8) source.skipped.push(line + " · " + reason);
+if(source.skipped.length < 8)source.skipped.push(line + " · " + reason);
 }
 review.omitted_passages++;
 checkLimit();
-if (skips.length < 8) skips.push(file.name + ":" + line + " · " + reason);
+if(skips.length < 8)skips.push(file.name + ":" + line + " · " + reason);
 }
-function flush() {
-if (!paragraph.length) return;
-const last = start + paragraph.length - 1;
-const body = paragraph.join("\n").trim();
-paragraph = [];
-if (bytes(body) > 2048) return skip(start, "long paragraph");
+function flush(){
+if(!paragraph.length)return;
+const last=start + paragraph.length - 1;
+const body=paragraph.join("\n").trim();
+paragraph=[];
+if(bytes(body)> 2048)return skip(start,"long paragraph");
 if (withheld(body.replace(/\x60\/(?:healthz?|readyz)\x60/g, "probe"))) return skip(start, "withheld");
 review.passages++;
 checkLimit();
-const p = {
-file: file.name, sha256: hash, line_start: start, line_end: last,
-...(heading ? { heading } : {}), text: body,
+const p={
+file:file.name,sha256:hash,line_start:start,line_end:last,
+...(heading ?{heading}:{}),text:body,
 };
-if (graph) return graph.handle(p);
-const result = match(p, wanted);
-if (!result) return;
+if(graph)return graph.handle(p);
+const result=match(p,wanted);
+if(!result)return;
 const key = result.item.matched_terms + "/" + result.direct;
-const turn = ranks.get(key) || 0;
-ranks.set(key, turn + 1);
-hits.push({ ...result, turn });
+const turn=ranks.get(key)|| 0;
+ranks.set(key,turn + 1);
+hits.push({...result,turn});
 }
 
-let yieldAt = performance.now() + 10;
-for (let i = 0; i < lines.length; i++) {
-if (!(i % 64) && performance.now() > yieldAt) {
-await new Promise((resolve) => setTimeout(resolve, 0));
+let yieldAt=performance.now()+ 10;
+for(let i=0;i < lines.length;i++){
+if(!(i % 64)&& performance.now()> yieldAt){
+await new Promise((resolve)=> setTimeout(resolve,0));
 signal.throwIfAborted();
-yieldAt = performance.now() + 10;
+yieldAt=performance.now()+ 10;
 }
-const s = lines[i].trim();
-if (!i && s === "---") {
-frontMatter = true;
-skip(1, "front matter");
-} else if (frontMatter) {
-if (s === "---" || s === "...") frontMatter = false;
-} else if (fence) {
-if (s.startsWith(fence) && !s.split(fence[0]).join("")) fence = "";
-} else if (comment) {
-if (s.includes("-->")) comment = false;
+const s=lines[i].trim();
+if(!i && s==="---"){
+frontMatter=true;
+skip(1,"front matter");
+}else if(frontMatter){
+if(s==="---" || s==="...")frontMatter=false;
+}else if(fence){
+if(s.startsWith(fence)&& !s.split(fence[0]).join(""))fence="";
+}else if(comment){
+if(s.includes("-->"))comment=false;
 } else if (/^(?:\x60{3}|~{3})/.test(s)) {
 flush();
 fence = s.match(/^(?:\x60+|~+)/)[0];
-skip(i + 1, "code block");
-} else if (s.includes(commentStart)) {
+skip(i + 1,"code block");
+}else if(s.includes(commentStart)){
 flush();
-comment = s.lastIndexOf(commentStart) > s.lastIndexOf("-->");
-skip(i + 1, "comment");
-} else if (!s || s === "---" || s === "***") {
+comment=s.lastIndexOf(commentStart)> s.lastIndexOf("-->");
+skip(i + 1,"comment");
+}else if(!s || s==="---" || s==="***"){
 flush();
 } else if (/^#{1,6}(?:[ \t]|$)/.test(s)) {
 flush();
 heading = s.replace(/^#+/, "").trim();
-if (bytes(heading) > 180 || withheld(heading)) {
-heading = "";
-skip(i + 1, "heading");
-} else if (source && heading) {
-if (headings.has(heading)) source.sections.set(heading, null);
+if(bytes(heading)> 180 || withheld(heading)){
+heading="";
+skip(i + 1,"heading");
+}else if(source && heading){
+if(headings.has(heading))source.sections.set(heading,null);
 headings.add(heading);
 }
-} else {
-if (!paragraph.length) start = i + 1;
+}else{
+if(!paragraph.length)start=i + 1;
 paragraph.push(lines[i]);
 }
 }
 flush();
 }
 
-async function collect(files, project, query, signal, written, expectedSelection, graph) {
-if (!globalThis.crypto?.subtle) reject("File checks need Web Crypto. Open the offline file in a desktop browser that supports it, or use the HTTPS site.");
+async function collect(files,project,query,signal,written,expectedSelection,graph){
+if(!globalThis.crypto?.subtle)reject("File checks need Web Crypto. Open the offline file in a desktop browser that supports it, or use the HTTPS site.");
 if (bytes(project) > 80 || !/^[\p{L}\p{Nd}][\p{L}\p{Nd}_.-]*$/u.test(project) || withheld(project)) {
 reject("Use a short project name with letters, digits, dots, dashes or underscores.");
 }
 if (bytes(query) > 512 || query !== query.trim() || /[\n\t]/.test(query) || withheld(query)) {
 reject("Use a short question without private details or local paths.");
 }
-const wanted = terms(query, false);
-if (!wanted.size && !graph) reject("Include a subject, a date or a reference number in the question.");
-const chosen = ordered(files);
-const selection = await fingerprint([schema, project, ...chosen.map((file) => file.name)]);
-if (expectedSelection && selection !== expectedSelection) return null;
-const versions = [selection], hits = [], skips = [];
-const review = {
-schema_id: schema, mode: "ask", project, observed_at: "",
-selection_sha256: selection, snapshot_sha256: "", source_count: chosen.length,
-bytes_read: 0, passages: 0, omitted_passages: 0, query, query_terms: wanted.size,
-matched_passages: 0, omitted_matches: 0, result: "no_match", evidence: [],
-reader: "browser",
-...(written && chosen.includes(written) ? { typed_file: written.name } : {}),
+const wanted=terms(query,false);
+if(!wanted.size && !graph)reject("Include a subject, a date or a reference number in the question.");
+const chosen=ordered(files);
+const selection=await fingerprint([schema,project,...chosen.map((file)=> file.name)]);
+if(expectedSelection && selection !==expectedSelection)return null;
+const versions=[selection],hits=[],skips=[];
+const review={
+schema_id:schema,mode:"ask",project,observed_at:"",
+selection_sha256:selection,snapshot_sha256:"",source_count:chosen.length,
+bytes_read:0,passages:0,omitted_passages:0,query,query_terms:wanted.size,
+matched_passages:0,omitted_matches:0,result:"no_match",evidence:[],
+reader:"browser",
+...(written && chosen.includes(written)?{typed_file:written.name}:{}),
 };
-for (const file of chosen) {
+for(const file of chosen){
 signal.throwIfAborted();
-const data = await file.arrayBuffer();
-if (data.byteLength !== file.size) reject("A file changed while reading. Select it again.");
-const hash = await digest(data);
+const data=await file.arrayBuffer();
+if(data.byteLength !==file.size)reject("A file changed while reading. Select it again.");
+const hash=await digest(data);
 versions.push(hash);
-review.bytes_read += data.byteLength;
-await scan(file, data, hash, wanted, review, hits, skips, signal, graph);
+review.bytes_read +=data.byteLength;
+await scan(file,data,hash,wanted,review,hits,skips,signal,graph);
 }
-review.snapshot_sha256 = await fingerprint(versions);
+review.snapshot_sha256=await fingerprint(versions);
 signal.throwIfAborted();
 review.observed_at = new Date().toISOString().replace(/\.\d+Z$/, "Z");
-hits.sort((a, b) => b.item.matched_terms - a.item.matched_terms || b.direct - a.direct || a.turn - b.turn);
-review.matched_passages = hits.length;
-return { review, hits, skips };
+hits.sort((a,b)=> b.item.matched_terms - a.item.matched_terms || b.direct - a.direct || a.turn - b.turn);
+review.matched_passages=hits.length;
+return{review,hits,skips};
 }
 
-function take(review, ranked, count) {
-review.evidence = ranked.slice(0, count);
-review.omitted_matches = review.matched_passages - count;
-review.result = count ? "review" : review.matched_passages ? "budget_too_small" : "no_match";
+function take(review,ranked,count){
+review.evidence=ranked.slice(0,count);
+review.omitted_matches=review.matched_passages - count;
+review.result=count ? "review":review.matched_passages ? "budget_too_small":"no_match";
 }
 
-async function ask(files, project, query, signal = new AbortController().signal, written) {
-const { review, hits, skips } = await collect(files, project, query, signal, written);
+async function ask(files,project,query,signal=new AbortController().signal,written){
+const{review,hits,skips}=await collect(files,project,query,signal,written);
 
 
-const ranked = reviewWindow(hits, 6);
-for (let n = ranked.length; n >= 0; n--) {
-take(review, ranked, n);
-if (bytes(serialize(review)) + 1 <= 12288) break;
+const ranked=reviewWindow(hits,6);
+for(let n=ranked.length;n >=0;n--){
+take(review,ranked,n);
+if(bytes(serialize(review))+ 1 <=12288)break;
 }
-return { review, skips };
+return{review,skips};
 }
 
 
 
-async function verify(files, saved, signal = new AbortController().signal) {
-if (files.length !== saved.source_count) return "count";
-const reading = await collect(files, saved.project, saved.query, signal, null, saved.selection_sha256);
-if (!reading) return "selection";
-const { review, hits } = reading;
-if (review.snapshot_sha256 !== saved.snapshot_sha256) return "revision";
+async function verify(files,saved,signal=new AbortController().signal){
+if(files.length !==saved.source_count)return "count";
+const reading=await collect(files,saved.project,saved.query,signal,null,saved.selection_sha256);
+if(!reading)return "selection";
+const{review,hits}=reading;
+if(review.snapshot_sha256 !==saved.snapshot_sha256)return "revision";
 
 
 
-const count = saved.evidence.length;
-if (count > Math.min(8, hits.length)) return "different";
-take(review, reviewWindow(hits, count), count);
-const { observed_at, reader, sample, typed_file, evidence, ...fields } = saved;
-if ((reader !== undefined && reader !== "browser") ||
-(sample !== undefined && typeof sample !== "boolean") ||
-(typed_file !== undefined && (reader !== "browser" || !files.some((f) => f.name === typed_file)))) {
+const count=saved.evidence.length;
+if(count > Math.min(8,hits.length))return "different";
+take(review,reviewWindow(hits,count),count);
+const{observed_at,reader,sample,typed_file,evidence,...fields}=saved;
+if((reader !==undefined && reader !=="browser")||
+(sample !==undefined && typeof sample !=="boolean")||
+(typed_file !==undefined &&(reader !=="browser" || !files.some((f)=> f.name===typed_file)))){
 return "different";
 }
-const same = (actual, expected) => Object.keys(actual).length === Object.keys(expected).length &&
-Object.keys(expected).every((key) => Object.hasOwn(actual, key) && actual[key] === expected[key]);
-const { observed_at: now, reader: source, evidence: ranked, ...counts } = review;
-return same(fields, counts) && ranked.every((item, i) => same(evidence[i], item)) ? "matched" : "different";
+const same=(actual,expected)=> Object.keys(actual).length===Object.keys(expected).length &&
+Object.keys(expected).every((key)=> Object.hasOwn(actual,key)&& actual[key]===expected[key]);
+const{observed_at:now,reader:source,evidence:ranked,...counts}=review;
+return same(fields,counts)&& ranked.every((item,i)=> same(evidence[i],item))? "matched":"different";
 }
 
 
 
 
-function references(p, visit) {
-let ticks = 0, line = p.line_start;
-for (const s of p.text.split("\n")) {
-for (let i = 0; i < s.length;) {
-if (s[i] === "\x60") {
-let j = i + 1;
-while (s[j] === "\x60") j++;
-if (!ticks) ticks = j - i;
-else if (ticks === j - i) ticks = 0;
-i = j;
+function references(p,visit){
+let ticks=0,line=p.line_start;
+for(const s of p.text.split("\n")){
+for(let i=0;i < s.length;){
+if(s[i]==="\x60"){
+let j=i + 1;
+while(s[j]==="\x60")j++;
+if(!ticks)ticks=j - i;
+else if(ticks===j - i)ticks=0;
+i=j;
 continue;
 }
-if (ticks) { i++; continue; }
-if (s[i] === "\\") { i += 2; continue; }
-if (s[i] !== "[") { i++; continue; }
-const wiki = s[i + 1] === "[";
-const start = i + (wiki ? 2 : 1);
+if(ticks){i++;continue;}
+if(s[i]==="\\"){i +=2;continue;}
+if(s[i]!=="["){i++;continue;}
+const wiki=s[i + 1]==="[";
+const start=i +(wiki ? 2:1);
 const n = s.slice(start).search(/[[\]\x60]/);
-if (n < 0) break;
-const end = start + n;
+if(n < 0)break;
+const end=start + n;
 let dest;
-if (wiki && s.startsWith("]]", end)) {
-dest = s.slice(start, end).split("|", 1)[0];
-i = end + 2;
-} else if (!wiki && s.startsWith("](", end)) {
-const image = s[i - 1] === "!";
-const url = s.slice(end + 2);
+if(wiki && s.startsWith("]]",end)){
+dest=s.slice(start,end).split("|",1)[0];
+i=end + 2;
+}else if(!wiki && s.startsWith("](",end)){
+const image=s[i - 1]==="!";
+const url=s.slice(end + 2);
 const cut = url.search(/[()[\]\x60]/);
-if (cut < 0) break;
-i = end + 2 + cut;
-if (url[cut] !== ")") continue;
+if(cut < 0)break;
+i=end + 2 + cut;
+if(url[cut]!==")")continue;
 i++;
-if (image) continue;
-dest = url.slice(0, cut);
-} else { i = end; continue; }
-const [name, anchor = ""] = dest.split("#", 2);
+if(image)continue;
+dest=url.slice(0,cut);
+}else{i=end;continue;}
+const[name,anchor=""]=dest.split("#",2);
 let key;
-try { key = wiki ? name.trim() : decodeURIComponent(name); } catch { continue; }
+try{key=wiki ? name.trim():decodeURIComponent(name);}catch{continue;}
 if (!key || /[:\\\r\n\t]/.test(key) || (!wiki && (!/\.md$/i.test(key) || key.includes("?"))) ||
 key.split("/").some((v) => !v || v === "." || v === "..") || bytes(key) > 220) continue;
 let section;
-try { section = wiki ? anchor : decodeURIComponent(anchor); } catch { section = anchor; }
+try{section=wiki ? anchor:decodeURIComponent(anchor);}catch{section=anchor;}
 visit(key.toLowerCase().replace(/\.md$/, ""), line, section.trim());
 }
 line++;
@@ -987,1879 +987,1879 @@ line++;
 
 
 
-async function links(files, project = "local-notes", signal = new AbortController().signal) {
-const chosen = ordered(files);
-const sources = chosen.map((f) => ({
-file: f.name, links: [], backlinks: [], link_sites: [], unresolved_links: 0,
-sections: new Map(), skipped: [], omissions: 0, passages: 0,
+async function links(files,project="local-notes",signal=new AbortController().signal){
+const chosen=ordered(files);
+const sources=chosen.map((f)=>({
+file:f.name,links:[],backlinks:[],link_sites:[],unresolved_links:0,
+sections:new Map(),skipped:[],omissions:0,passages:0,
 }));
-const names = new Map(sources.map((s) => [s.file.toLowerCase().slice(0, -3), s]));
-const index = new Map(sources.map((s) => [s.file, s]));
-const handle = (p) => {
-const source = index.get(p.file);
+const names=new Map(sources.map((s)=>[s.file.toLowerCase().slice(0,-3),s]));
+const index=new Map(sources.map((s)=>[s.file,s]));
+const handle=(p)=>{
+const source=index.get(p.file);
 source.passages++;
-source.first ||= p;
-if (p.heading && !source.sections.has(p.heading)) source.sections.set(p.heading, p);
-references(p, (name, line, section) => {
-const target = names.get(name);
-if (!target) { source.unresolved_links++; return; }
-if (target === source) return;
-const existing = source.link_sites.find((site) => site.target === target.file);
-if (existing) { existing.mentions++; return; }
+source.first ||=p;
+if(p.heading && !source.sections.has(p.heading))source.sections.set(p.heading,p);
+references(p,(name,line,section)=>{
+const target=names.get(name);
+if(!target){source.unresolved_links++;return;}
+if(target===source)return;
+const existing=source.link_sites.find((site)=> site.target===target.file);
+if(existing){existing.mentions++;return;}
 source.links.push(target.file);
-source.link_sites.push({ target: target.file, line, mentions: 1, passage: p, section });
+source.link_sites.push({target:target.file,line,mentions:1,passage:p,section});
 target.backlinks.push(p.file);
 });
 };
-const { review } = await collect(chosen, project, "", signal, null, null, {
-handle, index,
+const{review}=await collect(chosen,project,"",signal,null,null,{
+handle,index,
 });
-return { sources, snapshot_sha256: review.snapshot_sha256, omitted: review.omitted_passages };
+return{sources,snapshot_sha256:review.snapshot_sha256,omitted:review.omitted_passages};
 }
 
-function advice(error) {
-return error instanceof InputError ? error.message :
+function advice(error){
+return error instanceof InputError ? error.message:
 "Could not read this selection. Choose the files again and use UTF-8 Markdown.";
 }
 
-globalThis.ContextLatticeNotes = Object.freeze({ inspect, ask, advice, digest, verify, links });
+globalThis.ContextLatticeNotes=Object.freeze({inspect,ask,advice,digest,verify,links});
 })();
 </script>
   <script>
 
-(() => {
+(()=>{
 "use strict";
 
-const errors = {
-invalid: "Choose a complete Continuity Zero JSON export from the CLI.",
-digest: "The saved contents differ from the recorded fingerprint. Export the session again.",
-local: "This browser cannot check the file here. Use HTTPS or open the offline edition in a desktop browser.",
-grant: "Review this access grant with the CLI so it can check the current permissions.",
-pair: "Choose the same project, repository, branch, session, agent and harness. Use complete Git revisions for both exports.",
-order: "Open the newer export first. The earlier export must predate it and cannot have a later checkpoint.",
-conflict: "These checkpoints disagree about an event or its time. Review the session in the CLI.",
-held: "Compare two exports that both contain a selected session, checkpoint and specific next step.",
+const errors={
+invalid:"Choose a complete Continuity Zero JSON export from the CLI.",
+digest:"The saved contents differ from the recorded fingerprint. Export the session again.",
+local:"This browser cannot check the file here. Use HTTPS or open the offline edition in a desktop browser.",
+grant:"Review this access grant with the CLI so it can check the current permissions.",
+pair:"Choose the same project, repository, branch, session, agent and harness. Use complete Git revisions for both exports.",
+order:"Open the newer export first. The earlier export must predate it and cannot have a later checkpoint.",
+conflict:"These checkpoints disagree about an event or its time. Review the session in the CLI.",
+held:"Compare two exports that both contain a selected session, checkpoint and specific next step.",
 };
-const reject = (code = "invalid") => { throw new Error(errors[code]); };
+const reject=(code="invalid")=>{throw new Error(errors[code]);};
 const digest = (s) => typeof s === "string" && /^sha256:[0-9a-f]{64}$/.test(s);
-const clean = (s, n) => typeof s === "string" && s.length <= n && s.trim() &&
+const clean=(s,n)=> typeof s==="string" && s.length <=n && s.trim()&&
 !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202a-\u202e\u2066-\u2069\ud800-\udfff]/u.test(s);
 const token = (s) => clean(s, 160) && !/\s/.test(s);
-const tags = (items) => Array.isArray(items) && items.length <= 128 && items.every(token);
-const unique = (items) => [...new Set(items)];
+const tags=(items)=> Array.isArray(items)&& items.length <=128 && items.every(token);
+const unique=(items)=>[...new Set(items)];
 const revision = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-const fallback = "Verify current local state and execute the smallest evidence-backed next action.";
+const fallback="Verify current local state and execute the smallest evidence-backed next action.";
 
 
 
 
-function canonical(v, level = 0) {
-if (level > 14) reject();
-if (Array.isArray(v)) return "[" + v.map((x) => canonical(x, level + 1)).join(",") + "]";
-if (v && typeof v === "object") {
-const keys = Object.keys(v).sort();
+function canonical(v,level=0){
+if(level > 14)reject();
+if(Array.isArray(v))return "[" + v.map((x)=> canonical(x,level + 1)).join(",")+ "]";
+if(v && typeof v==="object"){
+const keys=Object.keys(v).sort();
 if (keys.some((k) => !/^[a-zA-Z0-9_.-]{1,128}$/.test(k))) reject();
-return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonical(v[k], level + 1)).join(",") + "}";
+return "{" + keys.map((k)=> JSON.stringify(k)+ ":" + canonical(v[k],level + 1)).join(",")+ "}";
 }
-if (typeof v === "number" && (!Number.isFinite(v) || Math.abs(v) > Number.MAX_SAFE_INTEGER)) reject();
+if(typeof v==="number" &&(!Number.isFinite(v)|| Math.abs(v)> Number.MAX_SAFE_INTEGER))reject();
 return JSON.stringify(v).replace(/[<>&\u2028\u2029]/g, (c) =>
-"\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+"\\u" + c.charCodeAt(0).toString(16).padStart(4,"0"));
 }
 
-async function fingerprint(value) {
-if (!globalThis.crypto?.subtle) reject("local");
-const bytes = new TextEncoder().encode(canonical(value));
-const hash = await crypto.subtle.digest("SHA-256", bytes);
-return "sha256:" + Array.from(new Uint8Array(hash), (v) => v.toString(16).padStart(2, "0")).join("");
+async function fingerprint(value){
+if(!globalThis.crypto?.subtle)reject("local");
+const bytes=new TextEncoder().encode(canonical(value));
+const hash=await crypto.subtle.digest("SHA-256",bytes);
+return "sha256:" + Array.from(new Uint8Array(hash),(v)=> v.toString(16).padStart(2,"0")).join("");
 }
 
 
 
-function stamp(value) {
-const parts = typeof value === "string" &&
+function stamp(value){
+const parts=typeof value==="string" &&
 /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z$/.exec(value);
-if (!parts || !Number.isFinite(Date.parse(value)) ||
-new Date(value).toISOString().slice(0, 19) !== parts[1]) reject();
-return parts[1] + "." + (parts[2] || "").padEnd(9, "0");
+if(!parts || !Number.isFinite(Date.parse(value))||
+new Date(value).toISOString().slice(0,19)!==parts[1])reject();
+return parts[1]+ "." +(parts[2]|| "").padEnd(9,"0");
 }
 
-const guidance = new Map([
-["multiple_active_objectives", "Several objectives are active. Select one with --session-id."],
-["commit_evidence_absent", "There is no recorded revision. Verify the decision, save the next step and export again."],
-["commit_mismatch", "The Git revision changed. Review the new commit before recording another step."],
-["branch_mismatch", "The checked-out branch differs from the session branch."],
-["repository_mismatch", "Check the repository owner and remote before resuming."],
-["agent_id_mismatch", "Select the agent that owns the session."],
-["session_not_found_in_scope", "Check the project and the selected session."],
-["no_active_session", "Start or select the session for this project."],
-["stale_session", "Verify that this session is still active."],
-["context_passport_absent", "No Context Passport was attached."],
-["context_preparation_absent", "No prepared context was attached."],
+const guidance=new Map([
+["multiple_active_objectives","Several objectives are active. Select one with --session-id."],
+["commit_evidence_absent","There is no recorded revision. Verify the decision, save the next step and export again."],
+["commit_mismatch","The Git revision changed. Review the new commit before recording another step."],
+["branch_mismatch","The checked-out branch differs from the session branch."],
+["repository_mismatch","Check the repository owner and remote before resuming."],
+["agent_id_mismatch","Select the agent that owns the session."],
+["session_not_found_in_scope","Check the project and the selected session."],
+["no_active_session","Start or select the session for this project."],
+["stale_session","Verify that this session is still active."],
+["context_passport_absent","No Context Passport was attached."],
+["context_preparation_absent","No prepared context was attached."],
 ]);
-const explain = (risk) => guidance.get(risk) || risk.replaceAll("_", " ");
+const explain=(risk)=> guidance.get(risk)|| risk.replaceAll("_"," ");
 
-async function inspect(input) {
-const { manifest_id, manifest_digest, format_contract: contract, ...material } = input;
-const { schema_id, version, decision, ok, repository: repo, generated_at, project,
-safety, session, checkpoint, agent_id, harness, continuity, reasons } = material;
-const valid = contract?.validation;
-if (schema_id !== "continuity_zero.v1" || version !== 1 || contract?.schema_id !== schema_id ||
-contract.contract_valid !== true || contract.truncated !== false || valid?.status !== "passed" ||
-!Array.isArray(valid.errors) || valid.errors.length || !digest(manifest_digest) ||
-!["ready", "rejected", "abstain"].includes(decision) || ok !== (decision === "ready") ||
-!token(project) || !tags(reasons) || !tags(continuity?.risks) ||
-safety?.advisory_only !== true || safety.automatic_model_execution !== false ||
-safety.runner_dispatch !== false || safety.filesystem_mutation !== false ||
-safety.local_path_returned !== false || safety.transport_performed !== false ||
-repo?.local_path_transmitted !== false || !Array.isArray(repo.repository_digests) ||
+async function inspect(input){
+const{manifest_id,manifest_digest,format_contract:contract,...material}=input;
+const{schema_id,version,decision,ok,repository:repo,generated_at,project,
+safety,session,checkpoint,agent_id,harness,continuity,reasons}=material;
+const valid=contract?.validation;
+if(schema_id !=="continuity_zero.v1" || version !==1 || contract?.schema_id !==schema_id ||
+contract.contract_valid !==true || contract.truncated !==false || valid?.status !=="passed" ||
+!Array.isArray(valid.errors)|| valid.errors.length || !digest(manifest_digest)||
+!["ready","rejected","abstain"].includes(decision)|| ok !==(decision==="ready")||
+!token(project)|| !tags(reasons)|| !tags(continuity?.risks)||
+safety?.advisory_only !==true || safety.automatic_model_execution !==false ||
+safety.runner_dispatch !==false || safety.filesystem_mutation !==false ||
+safety.local_path_returned !==false || safety.transport_performed !==false ||
+repo?.local_path_transmitted !==false || !Array.isArray(repo.repository_digests)||
 !repo.repository_digests.length || repo.repository_digests.length > 128 ||
-!repo.repository_digests.every(digest)) reject();
-if (manifest_id !== "czero_" + manifest_digest.slice(7, 31) ||
-await fingerprint(material) !== manifest_digest) reject("digest");
-if (material.context_grant?.state !== "not_requested") reject("grant");
+!repo.repository_digests.every(digest))reject();
+if(manifest_id !=="czero_" + manifest_digest.slice(7,31)||
+await fingerprint(material)!==manifest_digest)reject("digest");
+if(material.context_grant?.state !=="not_requested")reject("grant");
 
-const exported = stamp(generated_at);
-const risks = unique([...reasons, ...continuity.risks]);
-const base = { project, decision, risks, generated_at, exported, digest: manifest_digest };
-const hold = (title, message) => ({
-...base, held: true, title, message,
-guidance: unique(risks.map((code) => guidance.get(code)).filter(Boolean)),
+const exported=stamp(generated_at);
+const risks=unique([...reasons,...continuity.risks]);
+const base={project,decision,risks,generated_at,exported,digest:manifest_digest};
+const hold=(title,message)=>({
+...base,held:true,title,message,
+guidance:unique(risks.map((code)=> guidance.get(code)).filter(Boolean)),
 });
-if (decision === "rejected") return hold("Handoff rejected", "The CLI rejected this session. Check its scope before continuing.");
-if (decision === "abstain") return hold("No session selected", "The CLI could not choose one active objective.");
-const { objective, next_move, current_state, delta } = continuity;
-if (session?.state !== "selected" || session.status !== "active" || !token(session.session_id) ||
-!digest(session.packet_digest) || !digest(session.rollup_digest) || !token(agent_id) ||
-!token(harness) || !token(repo.branch) || typeof repo.commit !== "string" ||
+if(decision==="rejected")return hold("Handoff rejected","The CLI rejected this session. Check its scope before continuing.");
+if(decision==="abstain")return hold("No session selected","The CLI could not choose one active objective.");
+const{objective,next_move,current_state,delta}=continuity;
+if(session?.state !=="selected" || session.status !=="active" || !token(session.session_id)||
+!digest(session.packet_digest)|| !digest(session.rollup_digest)|| !token(agent_id)||
+!token(harness)|| !token(repo.branch)|| typeof repo.commit !=="string" ||
 !/^[0-9a-f]{7,64}$/.test(repo.commit) || !Array.isArray(delta) || delta.length > 5 ||
-!["absent", "present"].includes(checkpoint?.state)) reject();
-if (checkpoint.state !== "present") return hold("No checkpoint", "Save a decision and its next step in this session, then export again.");
-if (!clean(objective, 1200) || !clean(next_move, 720) || next_move.trim() === fallback) {
-return hold("Step missing", "Record a goal and a specific next action before continuing.");
+!["absent","present"].includes(checkpoint?.state))reject();
+if(checkpoint.state !=="present")return hold("No checkpoint","Save a decision and its next step in this session, then export again.");
+if(!clean(objective,1200)|| !clean(next_move,720)|| next_move.trim()===fallback){
+return hold("Step missing","Record a goal and a specific next action before continuing.");
 }
-if (!token(checkpoint.event_id) || !digest(checkpoint.event_digest) || !token(checkpoint.event_type) ||
-(current_state !== "" && !clean(current_state, 160))) reject();
-const time = stamp(checkpoint.created_at);
-const events = new Map();
-let previous = exported;
-for (const event of delta) {
-if (!token(event?.event_id) || !token(event.event_type) || events.has(event.event_id) ||
-(event.summary !== "" && !clean(event.summary, 4000))) reject();
-const when = stamp(event.created_at);
-if (when > previous) reject("conflict");
-previous = when;
-events.set(event.event_id, event);
+if(!token(checkpoint.event_id)|| !digest(checkpoint.event_digest)|| !token(checkpoint.event_type)||
+(current_state !=="" && !clean(current_state,160)))reject();
+const time=stamp(checkpoint.created_at);
+const events=new Map();
+let previous=exported;
+for(const event of delta){
+if(!token(event?.event_id)|| !token(event.event_type)|| events.has(event.event_id)||
+(event.summary !=="" && !clean(event.summary,4000)))reject();
+const when=stamp(event.created_at);
+if(when > previous)reject("conflict");
+previous=when;
+events.set(event.event_id,event);
 }
-const match = events.get(checkpoint.event_id);
-if (time > exported || (match && (stamp(match.created_at) !== time ||
-match.event_type !== checkpoint.event_type))) reject("conflict");
-const repositories = unique(repo.repository_digests).sort();
-const scope = [project, agent_id, harness, session.session_id, repo.branch, ...repositories];
-return { ...base, time, objective, next_move, state: current_state, events, checkpoint,
-agent_id, harness, session: session.session_id, branch: repo.branch, commit: repo.commit,
-repositories, scope, redacted: material.measurement?.redaction?.applied === true };
+const match=events.get(checkpoint.event_id);
+if(time > exported ||(match &&(stamp(match.created_at)!==time ||
+match.event_type !==checkpoint.event_type)))reject("conflict");
+const repositories=unique(repo.repository_digests).sort();
+const scope=[project,agent_id,harness,session.session_id,repo.branch,...repositories];
+return{...base,time,objective,next_move,state:current_state,events,checkpoint,
+agent_id,harness,session:session.session_id,branch:repo.branch,commit:repo.commit,
+repositories,scope,redacted:material.measurement?.redaction?.applied===true};
 }
 
-function compare(now, before) {
-if (!now || !before || now.held || before.held) reject("held");
-if (JSON.stringify(now.scope) !== JSON.stringify(before.scope) ||
-!revision.test(now.commit) || !revision.test(before.commit)) reject("pair");
-if (before.exported >= now.exported || before.time > now.time) reject("order");
-const a = before.checkpoint, b = now.checkpoint;
-const same = a.event_id === b.event_id;
-if (same !== (before.time === now.time) || same !== (a.event_digest === b.event_digest) ||
-(same && a.event_type !== b.event_type)) reject("conflict");
-for (const [id, event] of before.events) {
-const later = now.events.get(id);
-if (later && (later.summary !== event.summary || later.event_type !== event.event_type ||
-stamp(later.created_at) !== stamp(event.created_at))) reject("conflict");
+function compare(now,before){
+if(!now || !before || now.held || before.held)reject("held");
+if(JSON.stringify(now.scope)!==JSON.stringify(before.scope)||
+!revision.test(now.commit)|| !revision.test(before.commit))reject("pair");
+if(before.exported >=now.exported || before.time > now.time)reject("order");
+const a=before.checkpoint,b=now.checkpoint;
+const same=a.event_id===b.event_id;
+if(same !==(before.time===now.time)|| same !==(a.event_digest===b.event_digest)||
+(same && a.event_type !==b.event_type))reject("conflict");
+for(const[id,event]of before.events){
+const later=now.events.get(id);
+if(later &&(later.summary !==event.summary || later.event_type !==event.event_type ||
+stamp(later.created_at)!==stamp(event.created_at)))reject("conflict");
 }
-const changed = [];
-if (before.objective !== now.objective) changed.push("Goal");
-if (before.next_move !== now.next_move) changed.push("Next step");
-if (!same) changed.push("Checkpoint");
-if (before.commit !== now.commit) changed.push("Revision");
-if (before.state !== now.state) changed.push("State");
-if (JSON.stringify([...before.risks].sort()) !== JSON.stringify([...now.risks].sort())) changed.push("Risks");
+const changed=[];
+if(before.objective !==now.objective)changed.push("Goal");
+if(before.next_move !==now.next_move)changed.push("Next step");
+if(!same)changed.push("Checkpoint");
+if(before.commit !==now.commit)changed.push("Revision");
+if(before.state !==now.state)changed.push("State");
+if(JSON.stringify([...before.risks].sort())!==JSON.stringify([...now.risks].sort()))changed.push("Risks");
 return changed;
 }
 
-async function check(view, repository, branch, commit) {
+async function check(view,repository,branch,commit){
 const identity = repository.trim().toLowerCase().replace(/\.git$/, "");
 if (!/^[a-z0-9._-]+\/[a-z0-9._-]+$/.test(identity) ||
 identity.split("/").some((v) => v === "." || v === "..") || identity.length > 512) {
 return "Enter owner/repository without a URL, credentials or a local path.";
 }
-if (!branch.trim() || !revision.test(commit.trim().toLowerCase())) {
+if(!branch.trim()|| !revision.test(commit.trim().toLowerCase())){
 return "Enter the branch and the full 40 or 64 character Git commit.";
 }
-const hash = await fingerprint({ repository_id: identity });
-if (!view.repositories.includes(hash)) return "Repository name differs or the file only names a local directory.";
-if (view.branch !== branch.trim()) return "Branch differs from the saved branch.";
-if (view.commit !== commit.trim().toLowerCase()) return "Revision differs. Review the changes and export a new handoff.";
+const hash=await fingerprint({repository_id:identity});
+if(!view.repositories.includes(hash))return "Repository name differs or the file only names a local directory.";
+if(view.branch !==branch.trim())return "Branch differs from the saved branch.";
+if(view.commit !==commit.trim().toLowerCase())return "Revision differs. Review the changes and export a new handoff.";
 return "The entered repository, branch and revision match the file. Check local edits and confirm the session separately.";
 }
 
-globalThis.ContextLatticeSessionReview = Object.freeze({
-inspect, compare, check, explain,
-advice: (error) => Object.values(errors).includes(error?.message) ? error.message : "",
+globalThis.ContextLatticeSessionReview=Object.freeze({
+inspect,compare,check,explain,
+advice:(error)=> Object.values(errors).includes(error?.message)? error.message:"",
 });
 })();
 </script>
-  <script>(() => {
+  <script>(()=>{
 "use strict";
 
-const byId = (id) => document.getElementById(id);
-const node = (tag, text, name) => {
-const el = document.createElement(tag);
-if (name) el.className = name;
-if (text !== undefined) el.textContent = text;
+const byId=(id)=> document.getElementById(id);
+const node=(tag,text,name)=>{
+const el=document.createElement(tag);
+if(name)el.className=name;
+if(text !==undefined)el.textContent=text;
 return el;
 };
-const MAX_BYTES = 256 * 1024;
-const text = (value) => typeof value === "string" ? value.trim() : "";
-const list = (value) => Array.isArray(value) ? value : [];
-const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
-const unique = (items) => [...new Set(items.filter(Boolean))];
-const record = (value) => value && typeof value === "object" && !Array.isArray(value);
-const fail = (message) => { throw new Error(message); };
-const reasonForMismatch = "This handoff names another project in its sources. Check the project and export it again.";
-const sizeError = "Choose a compact handoff up to 256 KiB.";
-const malformed = "Open the complete JSON from contextlattice context, notes ask or continuity-zero.";
-const exportError = "Brief unavailable. Check the project, question and source citations, then open a fresh handoff.";
-const compareError = "Use an earlier handoff with the same project, topic and question.";
-const earlierLabel = "Earlier";
-const currentLabel = "Current";
+const MAX_BYTES=256 * 1024;
+const text=(value)=> typeof value==="string" ? value.trim():"";
+const list=(value)=> Array.isArray(value)? value:[];
+const count=(value)=> Number.isSafeInteger(value)&& value >=0 ? value:null;
+const unique=(items)=>[...new Set(items.filter(Boolean))];
+const record=(value)=> value && typeof value==="object" && !Array.isArray(value);
+const fail=(message)=>{throw new Error(message);};
+const reasonForMismatch="This handoff names another project in its sources. Check the project and export it again.";
+const sizeError="Choose a compact handoff up to 256 KiB.";
+const malformed="Open the complete JSON from contextlattice context, notes ask or continuity-zero.";
+const exportError="Brief unavailable. Check the project, question and source citations, then open a fresh handoff.";
+const compareError="Use an earlier handoff with the same project, topic and question.";
+const earlierLabel="Earlier";
+const currentLabel="Current";
 
 
 
-const illustration = {
-project: byId("project").textContent,
-query: byId("question").textContent,
-citation: byId("evidence").querySelector("h3").textContent,
-earlier: byId("evidence").querySelector("blockquote").textContent,
-current: byId("evidence").querySelector(".current blockquote").textContent,
+const illustration={
+project:byId("project").textContent,
+query:byId("question").textContent,
+citation:byId("evidence").querySelector("h3").textContent,
+earlier:byId("evidence").querySelector("blockquote").textContent,
+current:byId("evidence").querySelector(".current blockquote").textContent,
 };
 
-function example(kind) {
-const citation = illustration.citation;
-const row = (excerpt, status, opposition = [], source = citation) => ({
-citation: source, text: excerpt, proof: {
-temporal_state: "current", status, support: [{ ref_id: source }],
-opposition, missing_proof: [], support_omitted: 0, opposition_omitted: 0,
+function example(kind){
+const citation=illustration.citation;
+const row=(excerpt,status,opposition=[],source=citation)=>({
+citation:source,text:excerpt,proof:{
+temporal_state:"current",status,support:[{ref_id:source}],
+opposition,missing_proof:[],support_omitted:0,opposition_omitted:0,
 },
 });
-const packet = (evidence, decision = "verify") => ({
-ok: true, schema_id: "agent_packet.v1", project: illustration.project,
-query: illustration.query, evidence,
-decision_gate: { decision, refusal: decision === "abstain", contradiction_count: 0 },
-token_budget: { within_hard_limit: true },
-uncertainty: { source_complete: true, status: "grounded" },
+const packet=(evidence,decision="verify")=>({
+ok:true,schema_id:"agent_packet.v1",project:illustration.project,
+query:illustration.query,evidence,
+decision_gate:{decision,refusal:decision==="abstain",contradiction_count:0},
+token_budget:{within_hard_limit:true},
+uncertainty:{source_complete:true,status:"grounded"},
 });
-const before = packet([row(illustration.earlier, "supported")]);
-const pause = illustration.current;
-const after = kind === "empty" ? packet([], "abstain") : kind === "conflict" ?
+const before=packet([row(illustration.earlier,"supported")]);
+const pause=illustration.current;
+const after=kind==="empty" ? packet([],"abstain"):kind==="conflict" ?
 packet([row(pause, "contested", [{ ref_id: "notes/release.md", status: "active" }]),
 row("The archive is cleared for publication.", "contested", [{ ref_id: citation, status: "active" }], "notes/release.md")]) :
-packet([row(pause, "supported")]);
-return { earlier: readPacket(before), current: readPacket(after), demo: kind };
+packet([row(pause,"supported")]);
+return{earlier:readPacket(before),current:readPacket(after),demo:kind};
 }
 
-function reviewRow(entry, project) {
-if (!record(entry)) fail(malformed);
-const proof = record(entry.proof) ? entry.proof : {};
-const support = list(proof.support);
-const opposition = list(proof.opposition);
-const refs = [...support, ...opposition];
-if (refs.length > 128 || list(proof.missing_proof).length > 64 ||
-refs.some((ref) => !record(ref))) fail(malformed);
-for (const item of [entry, proof, ...refs]) {
-if (item.project != null && (typeof item.project !== "string" ||
-(text(item.project) && text(item.project) !== project))) fail(reasonForMismatch);
+function reviewRow(entry,project){
+if(!record(entry))fail(malformed);
+const proof=record(entry.proof)? entry.proof:{};
+const support=list(proof.support);
+const opposition=list(proof.opposition);
+const refs=[...support,...opposition];
+if(refs.length > 128 || list(proof.missing_proof).length > 64 ||
+refs.some((ref)=> !record(ref)))fail(malformed);
+for(const item of[entry,proof,...refs]){
+if(item.project !=null &&(typeof item.project !=="string" ||
+(text(item.project)&& text(item.project)!==project)))fail(reasonForMismatch);
 }
-const name = (ref) => text(ref.ref_id) || text(ref.ref_id_sha256);
-const citation = text(entry.citation);
-const earlier = [], opposed = [];
-for (const ref of opposition) {
-const historic = ref.historical === true ||
-["historical_opposition", "temporally_invalid_opposition"].includes(ref.role);
-(historic ? earlier : opposed).push(name(ref) || "Unspecified source");
+const name=(ref)=> text(ref.ref_id)|| text(ref.ref_id_sha256);
+const citation=text(entry.citation);
+const earlier=[],opposed=[];
+for(const ref of opposition){
+const historic=ref.historical===true ||
+["historical_opposition","temporally_invalid_opposition"].includes(ref.role);
+(historic ? earlier:opposed).push(name(ref)|| "Unspecified source");
 }
-const temporal = text(proof.temporal_state);
-const status = text(proof.status);
-const gaps = list(proof.missing_proof).map((gap) => text(gap) || "Missing proof");
-const shortened = proof.detail_omitted === true || refs.some((ref) => ref.detail_omitted === true) ||
-["support_omitted", "opposition_omitted", "missing_proof_omitted"]
-.some((key) => key in proof && count(proof[key]) !== 0);
-return {
-citation, excerpt: text(entry.text), status, temporal,
-also: unique(support.map(name)).filter((value) => value !== citation),
-earlier: unique(earlier), opposed: unique(opposed), gaps, shortened,
+const temporal=text(proof.temporal_state);
+const status=text(proof.status);
+const gaps=list(proof.missing_proof).map((gap)=> text(gap)|| "Missing proof");
+const shortened=proof.detail_omitted===true || refs.some((ref)=> ref.detail_omitted===true)||
+["support_omitted","opposition_omitted","missing_proof_omitted"]
+.some((key)=> key in proof && count(proof[key])!==0);
+return{
+citation,excerpt:text(entry.text),status,temporal,
+also:unique(support.map(name)).filter((value)=> value !==citation),
+earlier:unique(earlier),opposed:unique(opposed),gaps,shortened,
 };
 }
 
-function readPacket(packet) {
-if (packet?.schema_id !== "agent_packet.v1" || packet.ok !== true ||
-!record(packet.decision_gate) || !record(packet.uncertainty) ||
-!Array.isArray(packet.evidence) || packet.evidence.length > 8 ||
-!text(packet.project) || !text(packet.query)) fail(malformed);
-const project = text(packet.project), query = text(packet.query);
-if (packet.topic_path != null && typeof packet.topic_path !== "string") fail(malformed);
-const topic = text(packet.topic_path);
-const gate = packet.decision_gate, uncertainty = packet.uncertainty;
-const warnings = unique(list(packet.warnings).map(text));
-if (list(uncertainty.reasons).length + list(gate.reasons).length + warnings.length > 128) fail(malformed);
-const rows = packet.evidence.map((entry) => reviewRow(entry, project));
-const cited = rows.filter((row) => row.excerpt && row.citation);
-const pending = list(packet.continuation?.pending_sources);
-const incomplete = uncertainty.source_complete !== true || pending.length ||
-!["", "none", "completed", "succeeded", "ready"].includes(text(packet.continuation?.status)) ||
-!["", "ready", "complete"].includes(text(packet.continuation?.result_state));
-const disputed = rows.some((r) => r.status === "contested" || r.opposed.length) ||
-(count(gate.contradiction_count) || 0) > 0;
-const shortened = packet.token_budget?.query_shortened === true;
-const abstain = !cited.length || gate.refusal !== false || shortened ||
-["insufficient_evidence", "low_intent_alignment"].includes(uncertainty.status) ||
-!["verify", "act"].includes(gate.decision);
-const reasons = [];
-if (!rows.length) reasons.push("No cited note was returned. Check the project or ask the original reviewer.");
-if (disputed) reasons.push("The records disagree. Check the opposing sources before deciding.");
-if (shortened) reasons.push("The question was shortened. Run the lookup with a more specific question.");
-if (rows.length !== cited.length) reasons.push("An excerpt or its citation is missing.");
-if (rows.length && uncertainty.status === "low_intent_alignment") {
+function readPacket(packet){
+if(packet?.schema_id !=="agent_packet.v1" || packet.ok !==true ||
+!record(packet.decision_gate)|| !record(packet.uncertainty)||
+!Array.isArray(packet.evidence)|| packet.evidence.length > 8 ||
+!text(packet.project)|| !text(packet.query))fail(malformed);
+const project=text(packet.project),query=text(packet.query);
+if(packet.topic_path !=null && typeof packet.topic_path !=="string")fail(malformed);
+const topic=text(packet.topic_path);
+const gate=packet.decision_gate,uncertainty=packet.uncertainty;
+const warnings=unique(list(packet.warnings).map(text));
+if(list(uncertainty.reasons).length + list(gate.reasons).length + warnings.length > 128)fail(malformed);
+const rows=packet.evidence.map((entry)=> reviewRow(entry,project));
+const cited=rows.filter((row)=> row.excerpt && row.citation);
+const pending=list(packet.continuation?.pending_sources);
+const incomplete=uncertainty.source_complete !==true || pending.length ||
+!["","none","completed","succeeded","ready"].includes(text(packet.continuation?.status))||
+!["","ready","complete"].includes(text(packet.continuation?.result_state));
+const disputed=rows.some((r)=> r.status==="contested" || r.opposed.length)||
+(count(gate.contradiction_count)|| 0)> 0;
+const shortened=packet.token_budget?.query_shortened===true;
+const abstain=!cited.length || gate.refusal !==false || shortened ||
+["insufficient_evidence","low_intent_alignment"].includes(uncertainty.status)||
+!["verify","act"].includes(gate.decision);
+const reasons=[];
+if(!rows.length)reasons.push("No cited note was returned. Check the project or ask the original reviewer.");
+if(disputed)reasons.push("The records disagree. Check the opposing sources before deciding.");
+if(shortened)reasons.push("The question was shortened. Run the lookup with a more specific question.");
+if(rows.length !==cited.length)reasons.push("An excerpt or its citation is missing.");
+if(rows.length && uncertainty.status==="low_intent_alignment"){
 reasons.push("The notes are a weak match. Ask about one decision and include the exact name or identifier.");
-} else if (rows.length && abstain && !shortened) {
+}else if(rows.length && abstain && !shortened){
 reasons.push("This response cannot support a recommendation.");
-} else if (uncertainty.status === "partial_alignment") {
+}else if(uncertainty.status==="partial_alignment"){
 reasons.push("The notes cover only part of the question. Check which details still need a source.");
 }
-if (incomplete) reasons.push("Coverage is incomplete. Check again when the remaining sources are ready.");
-if (rows.some((r) => r.temporal && !["active", "current"].includes(r.temporal))) {
+if(incomplete)reasons.push("Coverage is incomplete. Check again when the remaining sources are ready.");
+if(rows.some((r)=> r.temporal && !["active","current"].includes(r.temporal))){
 reasons.push("Some evidence may no longer apply. Check its date.");
 }
-if (rows.some((r) => r.shortened) || (count(packet.provenance?.proof_claims_omitted) || 0) > 0 ||
-packet.token_budget?.within_hard_limit !== true) {
+if(rows.some((r)=> r.shortened)||(count(packet.provenance?.proof_claims_omitted)|| 0)> 0 ||
+packet.token_budget?.within_hard_limit !==true){
 reasons.push("Some details may be missing. Open the original records.");
 }
-if (rows.some((r) => r.gaps.length || (!disputed && r.status !== "supported")) ||
-(count(gate.missing_proof_count) || 0) > 0) {
+if(rows.some((r)=> r.gaps.length ||(!disputed && r.status !=="supported"))||
+(count(gate.missing_proof_count)|| 0)> 0){
 reasons.push("Review gaps in the supporting evidence.");
 }
-if (warnings.length) reasons.push("Read the gateway warnings before relying on this result.");
-const ready = !abstain && gate.decision === "act" && uncertainty.status === "grounded" && !reasons.length;
-if (!abstain && !reasons.length) {
-reasons.push(gate.decision === "verify" || uncertainty.status !== "grounded"
+if(warnings.length)reasons.push("Read the gateway warnings before relying on this result.");
+const ready=!abstain && gate.decision==="act" && uncertainty.status==="grounded" && !reasons.length;
+if(!abstain && !reasons.length){
+reasons.push(gate.decision==="verify" || uncertainty.status !=="grounded"
 ? "Check the cited source for the latest decision before proceeding."
-: "Read the original record and confirm that it still applies.");
+:"Read the original record and confirm that it still applies.");
 }
 
-const verdict = abstain ? "Insufficient evidence" : disputed ? "Resolve the conflict" :
-ready ? "Check the source" : "Verify first";
-return {
-project, topic, query, rows, reasons, verdict, shortened, warnings,
-severity: abstain || disputed ? "stop" : ready ? "read" : "verify",
-canShare: !abstain && cited.length === rows.length,
-citations: new Set(cited.map((row) => row.citation)).size,
-coverage: incomplete ? "Partial" : "Reported complete",
-reviewNotes: unique([...list(uncertainty.reasons), ...list(gate.reasons)].map(text)),
+const verdict=abstain ? "Insufficient evidence":disputed ? "Resolve the conflict":
+ready ? "Check the source":"Verify first";
+return{
+project,topic,query,rows,reasons,verdict,shortened,warnings,
+severity:abstain || disputed ? "stop":ready ? "read":"verify",
+canShare:!abstain && cited.length===rows.length,
+citations:new Set(cited.map((row)=> row.citation)).size,
+coverage:incomplete ? "Partial":"Reported complete",
+reviewNotes:unique([...list(uncertainty.reasons),...list(gate.reasons)].map(text)),
 };
 }
 
-const wrongNote = "Use the complete JSON from contextlattice notes ask. A plan lists files and has no excerpts.";
-const wrongPair = "Choose two notes reviews with the same project, question and selected paths.";
+const wrongNote="Use the complete JSON from contextlattice notes ask. A plan lists files and has no excerpts.";
+const wrongPair="Choose two notes reviews with the same project, question and selected paths.";
 const fingerprint = (s) => typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
-const bounded = (s, max) => text(s) && s === s.trim() && new TextEncoder().encode(s).length <= max &&
+const bounded=(s,max)=> text(s)&& s===s.trim()&& new TextEncoder().encode(s).length <=max &&
 !/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u.test(s);
-const between = (n, low, high) => count(n) !== null && n >= low && n <= high;
+const between=(n,low,high)=> count(n)!==null && n >=low && n <=high;
 
 
 
 
 
-function uniqueReviewFields(raw) {
-const objects = [];
+function uniqueReviewFields(raw){
+const objects=[];
 for (const token of raw.matchAll(/("(?:\\.|[^"\\])*")(\s*:)?|[{}]/g)) {
-if (token[0] === "{") objects.push(new Set());
-else if (token[0] === "}") objects.pop();
-else if (token[2]) {
-const fields = objects.at(-1), key = JSON.parse(token[1]);
-if (fields.has(key)) return false;
+if(token[0]==="{")objects.push(new Set());
+else if(token[0]==="}")objects.pop();
+else if(token[2]){
+const fields=objects.at(-1),key=JSON.parse(token[1]);
+if(fields.has(key))return false;
 fields.add(key);
 }
 }
 return true;
 }
 
-function readNoteReview(p, direct = false) {
-if (p.mode !== "ask" || !bounded(p.project, 80) || !bounded(p.query, 512) ||
+function readNoteReview(p,direct=false){
+if(p.mode !=="ask" || !bounded(p.project,80)|| !bounded(p.query,512)||
 !/^[\p{L}\p{Nd}][\p{L}\p{Nd}_.-]*$/u.test(p.project) || /[\t\n]/.test(p.query) ||
-!fingerprint(p.selection_sha256) || !fingerprint(p.snapshot_sha256) ||
-!bounded(p.observed_at, 32) || !Number.isFinite(Date.parse(p.observed_at)) ||
-!between(p.source_count, 1, 32) || !between(p.bytes_read, 0, 2097152) ||
-!between(p.passages, 0, 8192) || !between(p.omitted_passages, 0, 8192 - p.passages) ||
-!between(p.query_terms, 1, 512) || !between(p.matched_passages, 0, p.passages) ||
-!Array.isArray(p.evidence) || p.evidence.length > Math.min(p.matched_passages, 8) ||
-p.omitted_matches !== p.matched_passages - p.evidence.length ||
-p.result !== (p.evidence.length ? "review" : p.matched_passages ? "budget_too_small" : "no_match")) {
+!fingerprint(p.selection_sha256)|| !fingerprint(p.snapshot_sha256)||
+!bounded(p.observed_at,32)|| !Number.isFinite(Date.parse(p.observed_at))||
+!between(p.source_count,1,32)|| !between(p.bytes_read,0,2097152)||
+!between(p.passages,0,8192)|| !between(p.omitted_passages,0,8192 - p.passages)||
+!between(p.query_terms,1,512)|| !between(p.matched_passages,0,p.passages)||
+!Array.isArray(p.evidence)|| p.evidence.length > Math.min(p.matched_passages,8)||
+p.omitted_matches !==p.matched_passages - p.evidence.length ||
+p.result !==(p.evidence.length ? "review":p.matched_passages ? "budget_too_small":"no_match")){
 fail(wrongNote);
 }
 const edited = typeof p.typed_file === "string" && /\.md$/i.test(p.typed_file);
-const revisions = new Map(), locations = new Set();
-const rows = p.evidence.map((e) => {
+const revisions=new Map(),locations=new Set();
+const rows=p.evidence.map((e)=>{
 if (!record(e) || !bounded(e.file, 220) || !/\.md$/i.test(e.file) || /[:\\\n\t]/.test(e.file) ||
 e.file.split("/").some((name) => !name || name.startsWith(".") || name !== name.trim()) ||
-!fingerprint(e.sha256) || (revisions.has(e.file) && revisions.get(e.file) !== e.sha256) ||
-!between(e.line_start, 1, 262144) || !between(e.line_end, e.line_start, 262144) ||
-!between(e.matched_terms, 1, p.query_terms) || !bounded(e.text, 2048) ||
-e.text.split("\n").length !== e.line_end - e.line_start + 1 ||
-(e.heading !== undefined && (!bounded(e.heading, 180) || e.heading.includes("\n")))) fail(wrongNote);
-const citation = e.file + ":" + e.line_start + (e.line_end > e.line_start ? "-" + e.line_end : "");
-if (e.citation !== citation || locations.has(citation)) fail(wrongNote);
-revisions.set(e.file, e.sha256);
+!fingerprint(e.sha256)||(revisions.has(e.file)&& revisions.get(e.file)!==e.sha256)||
+!between(e.line_start,1,262144)|| !between(e.line_end,e.line_start,262144)||
+!between(e.matched_terms,1,p.query_terms)|| !bounded(e.text,2048)||
+e.text.split("\n").length !==e.line_end - e.line_start + 1 ||
+(e.heading !==undefined &&(!bounded(e.heading,180)|| e.heading.includes("\n"))))fail(wrongNote);
+const citation=e.file + ":" + e.line_start +(e.line_end > e.line_start ? "-" + e.line_end:"");
+if(e.citation !==citation || locations.has(citation))fail(wrongNote);
+revisions.set(e.file,e.sha256);
 locations.add(citation);
-return {
-file: e.file, digest: e.sha256, from: e.line_start, to: e.line_end, citation, excerpt: e.text,
-heading: e.heading, matched: e.matched_terms, terms: p.query_terms, savedQuote: !direct, opposed: [], gaps: [],
+return{
+file:e.file,digest:e.sha256,from:e.line_start,to:e.line_end,citation,excerpt:e.text,
+heading:e.heading,matched:e.matched_terms,terms:p.query_terms,savedQuote:!direct,opposed:[],gaps:[],
 };
 });
-if (revisions.size > p.source_count) fail(wrongNote);
+if(revisions.size > p.source_count)fail(wrongNote);
 
 
-for (const row of rows) {
-const first = rows.find((other) => row.heading === other.heading && row.excerpt === other.excerpt);
-if (first !== row) row.repeatOf = first.citation;
+for(const row of rows){
+const first=rows.find((other)=> row.heading===other.heading && row.excerpt===other.excerpt);
+if(first !==row)row.repeatOf=first.citation;
 }
-const reasons = [];
-if (p.result === "no_match") reasons.push("Try an exact identifier or the words used in the notes.");
-if (p.result === "budget_too_small") reasons.push("Increase --max-bytes or select fewer files. No complete excerpt fit.");
-if (rows.length) reasons.push("These are matching passages. Check the originals for more context and any corrections.");
-if (rows.some((row) => row.repeatOf)) {
+const reasons=[];
+if(p.result==="no_match")reasons.push("Try an exact identifier or the words used in the notes.");
+if(p.result==="budget_too_small")reasons.push("Increase --max-bytes or select fewer files. No complete excerpt fit.");
+if(rows.length)reasons.push("These are matching passages. Check the originals for more context and any corrections.");
+if(rows.some((row)=> row.repeatOf)){
 reasons.push("Some citations have repeated text. Check whether they come from the same original.");
 }
-if (p.omitted_matches) reasons.push(p.omitted_matches === 1 ? "One more match is outside this view." :
+if(p.omitted_matches)reasons.push(p.omitted_matches===1 ? "One more match is outside this view.":
 p.omitted_matches + " more matches are outside this view.");
-if (p.omitted_passages) reasons.push("The reader skipped " + p.omitted_passages +
-(p.omitted_passages === 1 ? " block." : " blocks.") + (direct ? " See the notes receipt for details." : " Use notes plan to see why."));
-return {
-review: direct ? undefined : p,
-selection: p.selection_sha256, snapshot: p.snapshot_sha256, project: p.project, query: p.query, sample: p.sample === true,
-sources: p.source_count, rows, citations: revisions.size, reasons, warnings: [],
-verdict: rows.length ? "Check the originals" : p.matched_passages ? "No excerpt fit" : "No matching passage",
-canShare: Boolean(rows.length), severity: rows.length ? "verify" : "stop",
-coverage: p.source_count + (p.source_count === 1 ? " file selected" : " files selected"),
-reviewNotes: [
-...(p.sample === true ? ["Sample notes · illustrative only"] : []),
-...(direct ? [edited ? "Selected sources read in this tab" : "Selected files read in this tab"] : []),
-...(edited ? [direct ? "Includes text entered in this tab" :
-"Review labels one source as text entered in a browser"] : []),
-"Observed · " + p.observed_at, "Bytes read · " + p.bytes_read, "Passages searched · " + p.passages,
-"Selection SHA-256 · " + p.selection_sha256, "Snapshot SHA-256 · " + p.snapshot_sha256,
+if(p.omitted_passages)reasons.push("The reader skipped " + p.omitted_passages +
+(p.omitted_passages===1 ? " block.":" blocks.")+(direct ? " See the notes receipt for details.":" Use notes plan to see why."));
+return{
+review:direct ? undefined:p,
+selection:p.selection_sha256,snapshot:p.snapshot_sha256,project:p.project,query:p.query,sample:p.sample===true,
+sources:p.source_count,rows,citations:revisions.size,reasons,warnings:[],
+verdict:rows.length ? "Check the originals":p.matched_passages ? "No excerpt fit":"No matching passage",
+canShare:Boolean(rows.length),severity:rows.length ? "verify":"stop",
+coverage:p.source_count +(p.source_count===1 ? " file selected":" files selected"),
+reviewNotes:[
+...(p.sample===true ?["Sample notes · illustrative only"]:[]),
+...(direct ?[edited ? "Selected sources read in this tab":"Selected files read in this tab"]:[]),
+...(edited ?[direct ? "Includes text entered in this tab":
+"Review labels one source as text entered in a browser"]:[]),
+"Observed · " + p.observed_at,"Bytes read · " + p.bytes_read,"Passages searched · " + p.passages,
+"Selection SHA-256 · " + p.selection_sha256,"Snapshot SHA-256 · " + p.snapshot_sha256,
 ],
 };
 }
 
-function compareNotes(current, earlier) {
-if (current.selection !== earlier.selection || current.project !== earlier.project ||
-current.query !== earlier.query || current.sources !== earlier.sources) fail(wrongPair);
-for (const now of current.rows) {
-for (const old of earlier.rows) {
-if (now.file !== old.file) continue;
-if ((current.snapshot === earlier.snapshot && now.digest !== old.digest) ||
-(now.digest === old.digest && now.citation === old.citation && now.excerpt !== old.excerpt)) fail(wrongNote);
+function compareNotes(current,earlier){
+if(current.selection !==earlier.selection || current.project !==earlier.project ||
+current.query !==earlier.query || current.sources !==earlier.sources)fail(wrongPair);
+for(const now of current.rows){
+for(const old of earlier.rows){
+if(now.file !==old.file)continue;
+if((current.snapshot===earlier.snapshot && now.digest !==old.digest)||
+(now.digest===old.digest && now.citation===old.citation && now.excerpt !==old.excerpt))fail(wrongNote);
 }
 }
-const remaining = new Set(earlier.rows);
-const pairs = current.rows.map((row) => ({ row }));
+const remaining=new Set(earlier.rows);
+const pairs=current.rows.map((row)=>({row}));
 
 
-const attach = (pair, previous) => {
+const attach=(pair,previous)=>{
 remaining.delete(previous);
-const { row } = pair;
-pair.previous = previous;
-pair.label = row.excerpt !== previous.excerpt ? "Excerpt changed" :
-row.heading !== previous.heading ? "Heading changed" :
-row.citation !== previous.citation ? "Lines moved" :
-row.digest !== previous.digest ? "File changed" : "Unchanged";
+const{row}=pair;
+pair.previous=previous;
+pair.label=row.excerpt !==previous.excerpt ? "Excerpt changed":
+row.heading !==previous.heading ? "Heading changed":
+row.citation !==previous.citation ? "Lines moved":
+row.digest !==previous.digest ? "File changed":"Unchanged";
 };
-for (const same of [
-(a, b) => a.excerpt === b.excerpt && a.heading === b.heading && a.citation === b.citation,
-(a, b) => a.excerpt === b.excerpt && a.heading === b.heading,
-(a, b) => a.excerpt === b.excerpt,
-(a, b) => a.citation === b.citation,
-]) {
-for (const pair of pairs) {
-if (pair.previous) continue;
-const old = [...remaining].find((r) => r.file === pair.row.file && same(r, pair.row));
-if (old) attach(pair, old);
+for(const same of[
+(a,b)=> a.excerpt===b.excerpt && a.heading===b.heading && a.citation===b.citation,
+(a,b)=> a.excerpt===b.excerpt && a.heading===b.heading,
+(a,b)=> a.excerpt===b.excerpt,
+(a,b)=> a.citation===b.citation,
+]){
+for(const pair of pairs){
+if(pair.previous)continue;
+const old=[...remaining].find((r)=> r.file===pair.row.file && same(r,pair.row));
+if(old)attach(pair,old);
 }
 }
-for (const pair of pairs) {
-if (pair.previous) continue;
-const fromFile = (r) => r.file === pair.row.file;
-const old = [...remaining].filter(fromFile);
-if (old.length === 1 && pairs.filter((p) => !p.previous && fromFile(p.row)).length === 1) attach(pair, old[0]);
-else pair.label = "New in view";
+for(const pair of pairs){
+if(pair.previous)continue;
+const fromFile=(r)=> r.file===pair.row.file;
+const old=[...remaining].filter(fromFile);
+if(old.length===1 && pairs.filter((p)=> !p.previous && fromFile(p.row)).length===1)attach(pair,old[0]);
+else pair.label="New in view";
 }
-for (const old of remaining) pairs.push({ previous: old, label: "Earlier only" });
+for(const old of remaining)pairs.push({previous:old,label:"Earlier only"});
 return pairs;
 }
 
-function compare(current, earlier) {
-if (!earlier) return current.rows.map((row) => ({ row }));
-if (current.selection || earlier.selection) return compareNotes(current, earlier);
-if (earlier.project !== current.project || earlier.query !== current.query ||
-earlier.topic !== current.topic || current.shortened || earlier.shortened) fail(compareError);
+function compare(current,earlier){
+if(!earlier)return current.rows.map((row)=>({row}));
+if(current.selection || earlier.selection)return compareNotes(current,earlier);
+if(earlier.project !==current.project || earlier.query !==current.query ||
+earlier.topic !==current.topic || current.shortened || earlier.shortened)fail(compareError);
 
 
-const remaining = new Set(earlier.rows);
-const pairs = current.rows.map((row) => {
-const same = [...remaining].find((old) => old.citation && JSON.stringify(old) === JSON.stringify(row));
-if (same) remaining.delete(same);
-return { row, previous: same, label: same ? "Unchanged" : "" };
+const remaining=new Set(earlier.rows);
+const pairs=current.rows.map((row)=>{
+const same=[...remaining].find((old)=> old.citation && JSON.stringify(old)===JSON.stringify(row));
+if(same)remaining.delete(same);
+return{row,previous:same,label:same ? "Unchanged":""};
 });
-for (const pair of pairs) {
-if (pair.previous) continue;
-const match = [...remaining].find((old) => old.citation && old.citation === pair.row.citation);
-if (match) {
+for(const pair of pairs){
+if(pair.previous)continue;
+const match=[...remaining].find((old)=> old.citation && old.citation===pair.row.citation);
+if(match){
 remaining.delete(match);
-pair.previous = match;
-pair.label = match.excerpt === pair.row.excerpt ? "Evidence changed" : "Excerpt changed";
-} else {
-pair.label = "New in view";
+pair.previous=match;
+pair.label=match.excerpt===pair.row.excerpt ? "Evidence changed":"Excerpt changed";
+}else{
+pair.label="New in view";
 }
 }
-for (const old of remaining) pairs.push({ previous: old, label: "Earlier only" });
+for(const old of remaining)pairs.push({previous:old,label:"Earlier only"});
 return pairs;
 }
 
-const includedCheck = "Matched as part of the selection.";
-const checkMessages = {
-unchecked: "Original not checked.",
-written: "Entered in this tab. Compare a saved copy to check the file.",
-checking: "Checking the selected file…",
-matched: "File digest and cited lines match. Confirm the context in the original.",
-modified: "Different file revision. Check the selection or run notes ask again.",
-changed: "The file digest matches, but the quoted lines differ. Request a fresh review.",
-unreadable: "Could not check the file. Choose the original UTF-8 Markdown file up to 256 KiB.",
+const includedCheck="Matched as part of the selection.";
+const checkMessages={
+unchecked:"Original not checked.",
+written:"Entered in this tab. Compare a saved copy to check the file.",
+checking:"Checking the selected file…",
+matched:"File digest and cited lines match. Confirm the context in the original.",
+modified:"Different file revision. Check the selection or run notes ask again.",
+changed:"The file digest matches, but the quoted lines differ. Request a fresh review.",
+unreadable:"Could not check the file. Choose the original UTF-8 Markdown file up to 256 KiB.",
 };
-const setBlocked = (current) => current.setCheck && !["unchecked", "matched"].includes(current.setCheck);
-const canPreview = (current) => current.canShare && !setBlocked(current) &&
-!current.rows.some((row) => row.check && !["matched", "written", "unchecked"].includes(row.check));
+const setBlocked=(current)=> current.setCheck && !["unchecked","matched"].includes(current.setCheck);
+const canPreview=(current)=> current.canShare && !setBlocked(current)&&
+!current.rows.some((row)=> row.check && !["matched","written","unchecked"].includes(row.check));
 
-function reviewSummary(current) {
-if (setBlocked(current)) {
-const pending = current.setCheck === "checking";
-const label = current.setCheck === "revision" ? "Files changed" :
-current.setCheck === "different" ? "Review differs" : pending ? "Checking files" : "Recheck files";
-return { verdict: label, severity: pending ? "verify" : "stop", reasons: current.reasons };
+function reviewSummary(current){
+if(setBlocked(current)){
+const pending=current.setCheck==="checking";
+const label=current.setCheck==="revision" ? "Files changed":
+current.setCheck==="different" ? "Review differs":pending ? "Checking files":"Recheck files";
+return{verdict:label,severity:pending ? "verify":"stop",reasons:current.reasons};
 }
-if (current.setCheck === "matched" && current.rows.length) {
-if (!canPreview(current)) return { verdict: "Recheck a quote", severity: "stop", reasons: current.reasons };
-return {
-verdict: "Files match", severity: "matched",
-reasons: ["Read the surrounding text for context. Matching copies cannot confirm which instruction applies.",
+if(current.setCheck==="matched" && current.rows.length){
+if(!canPreview(current))return{verdict:"Recheck a quote",severity:"stop",reasons:current.reasons};
+return{
+verdict:"Files match",severity:"matched",
+reasons:["Read the surrounding text for context. Matching copies cannot confirm which instruction applies.",
 ...current.reasons.slice(1)],
 };
 }
 return current;
 }
 
-function updatePreview(current) {
-const { verdict, severity, reasons } = reviewSummary(current);
-byId("jump").textContent = verdict + " ↓";
-byId("jump").dataset.severity = severity;
-byId("verdict").textContent = verdict;
-byId("verdict").dataset.severity = severity;
-byId("reasons").replaceChildren(...reasons.map((reason) => node("li", reason)));
-byId("review").classList.toggle("recheck-needed", Boolean(setBlocked(current)));
-if (current.review) {
-const unchecked = "#evidence .current .original[data-outcome=unchecked] .check-result";
-for (const result of document.querySelectorAll(unchecked)) {
-result.textContent = current.setCheck === "matched" ? includedCheck : checkMessages.unchecked;
+function updatePreview(current){
+const{verdict,severity,reasons}=reviewSummary(current);
+byId("jump").textContent=verdict + " ↓";
+byId("jump").dataset.severity=severity;
+byId("verdict").textContent=verdict;
+byId("verdict").dataset.severity=severity;
+byId("reasons").replaceChildren(...reasons.map((reason)=> node("li",reason)));
+byId("review").classList.toggle("recheck-needed",Boolean(setBlocked(current)));
+if(current.review){
+const unchecked="#evidence .current .original[data-outcome=unchecked] .check-result";
+for(const result of document.querySelectorAll(unchecked)){
+result.textContent=current.setCheck==="matched" ? includedCheck:checkMessages.unchecked;
 }
 }
-const allowed = canPreview(current);
-byId("preview").disabled = !allowed;
-const pilot = byId("team-next");
-if (pilot) pilot.hidden = !allowed || !current.selection || current.sample;
-const plans = byId("session-next");
-if (plans) plans.hidden = !current.saved || current.saved.held;
-byId("export-note").textContent = allowed ? "Check the current excerpts before saving or copying." :
-!current.canShare ? exportError : setBlocked(current) ?
-"Recheck the whole selection or clear that check before exporting." :
+const allowed=canPreview(current);
+byId("preview").disabled=!allowed;
+const pilot=byId("team-next");
+if(pilot)pilot.hidden=!allowed || !current.selection || current.sample;
+const plans=byId("session-next");
+if(plans)plans.hidden=!current.saved || current.saved.held;
+byId("export-note").textContent=allowed ? "Check the current excerpts before saving or copying.":
+!current.canShare ? exportError:setBlocked(current)?
+"Recheck the whole selection or clear that check before exporting.":
 "Check the original file again or clear the check before exporting.";
 }
 
-async function checkOriginal(file, row) {
+async function checkOriginal(file,row){
 if (file.size > MAX_BYTES || !/\.md$/i.test(file.name)) return "unreadable";
-const bytes = await file.arrayBuffer();
-const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-const hex = Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
-if (hex !== row.digest) return "modified";
-const raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-const cited = raw.replaceAll("\r\n", "\n").split("\n").slice(row.from - 1, row.to);
-return cited.length === row.to - row.from + 1 && cited.join("\n").trim() === row.excerpt ? "matched" : "changed";
+const bytes=await file.arrayBuffer();
+const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+const hex=Array.from(digest,(b)=> b.toString(16).padStart(2,"0")).join("");
+if(hex !==row.digest)return "modified";
+const raw=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+const cited=raw.replaceAll("\r\n","\n").split("\n").slice(row.from - 1,row.to);
+return cited.length===row.to - row.from + 1 && cited.join("\n").trim()===row.excerpt ? "matched":"changed";
 }
 
 
 
-function originalControl(row) {
-const group = node("details", undefined, "original");
-const title = node("summary", "Check original file");
-const label = node("label", "Select the original " + row.file + " to check this quote on your device.");
-const input = node("input");
-input.type = "file";
+function originalControl(row){
+const group=node("details",undefined,"original");
+const title=node("summary","Check original file");
+const label=node("label","Select the original " + row.file + " to check this quote on your device.");
+const input=node("input");
+input.type="file";
 input.accept = ".md,text/markdown";
-const result = node("p", undefined, "check-result");
-result.setAttribute("role", "status");
-const clear = node("button", "Clear check");
-clear.type = "button";
+const result=node("p",undefined,"check-result");
+result.setAttribute("role","status");
+const clear=node("button","Clear check");
+clear.type="button";
 label.append(input);
-group.append(title, label, result, clear);
-let pending = 0;
-const report = (value) => {
-row.check = value;
-group.dataset.outcome = value;
-result.textContent = checkMessages[value];
-title.textContent = value === "written" ? "From this tab · Check saved copy" :
-value === "unchecked" ? "Check original file" : value === "matched" ?
-"File and lines match" : value === "checking" ? "Checking file…" : "Check file again";
-clear.hidden = value === "unchecked";
-if (group.isConnected) updatePreview(state.current);
+group.append(title,label,result,clear);
+let pending=0;
+const report=(value)=>{
+row.check=value;
+group.dataset.outcome=value;
+result.textContent=checkMessages[value];
+title.textContent=value==="written" ? "From this tab · Check saved copy":
+value==="unchecked" ? "Check original file":value==="matched" ?
+"File and lines match":value==="checking" ? "Checking file…":"Check file again";
+clear.hidden=value==="unchecked";
+if(group.isConnected)updatePreview(state.current);
 };
-report(row.check === "checking" || !row.check ? "unchecked" : row.check);
-group.open = !["unchecked", "written", "matched"].includes(row.check);
-clear.addEventListener("click", () => {
+report(row.check==="checking" || !row.check ? "unchecked":row.check);
+group.open=!["unchecked","written","matched"].includes(row.check);
+clear.addEventListener("click",()=>{
 pending++;
 report("unchecked");
 input.focus();
 });
-input.addEventListener("change", async () => {
-const file = input.files[0];
-input.value = "";
-if (!file) return;
-const id = ++pending;
+input.addEventListener("change",async()=>{
+const file=input.files[0];
+input.value="";
+if(!file)return;
+const id=++pending;
 report("checking");
-let outcome = "unreadable";
-try {
-outcome = await checkOriginal(file, row);
-} catch {
+let outcome="unreadable";
+try{
+outcome=await checkOriginal(file,row);
+}catch{
 
 }
-if (id === pending && group.isConnected) report(outcome);
+if(id===pending && group.isConnected)report(outcome);
 });
 return group;
 }
 
 let stopSelectionCheck;
-const setMatch = (current) => {
-const n = current.rows.length;
-const files = current.sources === 1 ? "1 file" : current.sources + " files";
+const setMatch=(current)=>{
+const n=current.rows.length;
+const files=current.sources===1 ? "1 file":current.sources + " files";
 return "Matched in this tab · " + files + " · " +
-(n === 1 ? "1 excerpt" : n ? n + " excerpts" : "Counts only");
+(n===1 ? "1 excerpt":n ? n + " excerpts":"Counts only");
 };
 
-function selectionControl(current) {
-const group = node("section", undefined, "selection-check");
-group.id = "verify-set";
-group.setAttribute("aria-label", "Check this review");
-const title = node("h3");
-const status = node("p");
-status.id = "set-result";
-const body = node("div");
-body.setAttribute("role", "status");
-body.append(title, status);
+function selectionControl(current){
+const group=node("section",undefined,"selection-check");
+group.id="verify-set";
+group.setAttribute("aria-label","Check this review");
+const title=node("h3");
+const status=node("p");
+status.id="set-result";
+const body=node("div");
+body.setAttribute("role","status");
+body.append(title,status);
 group.append(body);
 if (current.rows.some((row) => row.file.includes("/"))) {
-title.textContent = "This selection uses folders";
-status.textContent = "Check individual quotes below. For the full selection, use notes verify in a CLI that supports it with the original relative paths.";
+title.textContent="This selection uses folders";
+status.textContent="Check individual quotes below. For the full selection, use notes verify in a CLI that supports it with the original relative paths.";
 return group;
 }
 
-const choose = node("button");
-choose.type = "button";
-choose.id = "check-selection";
-choose.setAttribute("aria-describedby", status.id);
-const clear = node("button", "Clear check");
-clear.type = "button";
-clear.id = "clear-selection-check";
-clear.setAttribute("aria-label", "Clear check for all files");
-const compare = node("button", "Compare these files", "primary");
-compare.type = "button";
-compare.id = "compare-checked";
-const input = node("input");
-input.id = "verify-files";
-input.type = "file";
+const choose=node("button");
+choose.type="button";
+choose.id="check-selection";
+choose.setAttribute("aria-describedby",status.id);
+const clear=node("button","Clear check");
+clear.type="button";
+clear.id="clear-selection-check";
+clear.setAttribute("aria-label","Clear check for all files");
+const compare=node("button","Compare these files","primary");
+compare.type="button";
+compare.id="compare-checked";
+const input=node("input");
+input.id="verify-files";
+input.type="file";
 input.accept = ".md,text/markdown";
-input.multiple = input.hidden = true;
-input.setAttribute("aria-label", "Original Markdown files");
-const actions = node("div", undefined, "check-actions");
-actions.append(compare, choose, clear, input);
+input.multiple=input.hidden=true;
+input.setAttribute("aria-label","Original Markdown files");
+const actions=node("div",undefined,"check-actions");
+actions.append(compare,choose,clear,input);
 group.append(actions);
 
-const total = current.sources;
-const prompt = total === 1 ? "Check original" : "Check all " + total + " files";
-const advice = total === 1 ? "Choose the original file to repeat this question on your device." :
+const total=current.sources;
+const prompt=total===1 ? "Check original":"Check all " + total + " files";
+const advice=total===1 ? "Choose the original file to repeat this question on your device.":
 "Choose all " + total + " original files to repeat this question on your device." +
-(current.citations < total ? " Include files with no quote." : "");
-const messages = {
-unchecked: ["Originals · " + current.citations + " of " + total + " cited", advice],
-checking: ["Checking originals…", "Comparing revisions, counts and excerpts."],
-matched: [setMatch(current), current.rows.length ? "File revisions, counts and quoted passages match in order. Check the author and any later corrections." :
+(current.citations < total ? " Include files with no quote.":"");
+const messages={
+unchecked:["Originals · " + current.citations + " of " + total + " cited",advice],
+checking:["Checking originals…","Comparing revisions, counts and excerpts."],
+matched:[setMatch(current),current.rows.length ? "File revisions, counts and quoted passages match in order. Check the author and any later corrections.":
 "File revisions and counts match. There are no quoted passages to check."],
-count: ["File count differs", advice],
-selection: ["File names differ", "Select the original set, with the same spelling and folders. For folder paths use notes verify in a CLI that supports it."],
-revision: ["File contents changed", "At least one revision differs, even if the quotes still match. Compare the files before using this review."],
-different: ["Review differs", "The files match, but the review could not be reproduced. Run a fresh search before using the saved quotes."],
-interrupted: ["Check interrupted", "Choose the files again to finish checking."],
-unreadable: ["Could not read files", "Select the original UTF-8 Markdown files."],
+count:["File count differs",advice],
+selection:["File names differ","Select the original set, with the same spelling and folders. For folder paths use notes verify in a CLI that supports it."],
+revision:["File contents changed","At least one revision differs, even if the quotes still match. Compare the files before using this review."],
+different:["Review differs","The files match, but the review could not be reproduced. Run a fresh search before using the saved quotes."],
+interrupted:["Check interrupted","Choose the files again to finish checking."],
+unreadable:["Could not read files","Select the original UTF-8 Markdown files."],
 };
 
 
-let job, changed;
-const report = (value, detail) => {
-current.setCheck = value;
-group.dataset.outcome = value;
-title.textContent = messages[value][0];
-status.textContent = detail || messages[value][1];
-choose.textContent = value === "unchecked" ? prompt : "Choose again";
-clear.hidden = value === "unchecked";
-compare.hidden = !changed;
-compare.textContent = value === "different" ? "Search these files" : "Compare these files";
-if (group.isConnected) updatePreview(current);
+let job,changed;
+const report=(value,detail)=>{
+current.setCheck=value;
+group.dataset.outcome=value;
+title.textContent=messages[value][0];
+status.textContent=detail || messages[value][1];
+choose.textContent=value==="unchecked" ? prompt:"Choose again";
+clear.hidden=value==="unchecked";
+compare.hidden=!changed;
+compare.textContent=value==="different" ? "Search these files":"Compare these files";
+if(group.isConnected)updatePreview(current);
 };
-const cancel = () => {
+const cancel=()=>{
 job?.abort();
-job = changed = undefined;
+job=changed=undefined;
 };
-stopSelectionCheck = cancel;
-report(current.setCheck === "checking" ? "interrupted" : current.setCheck || "unchecked");
-choose.addEventListener("click", () => input.click());
-clear.addEventListener("click", () => {
+stopSelectionCheck=cancel;
+report(current.setCheck==="checking" ? "interrupted":current.setCheck || "unchecked");
+choose.addEventListener("click",()=> input.click());
+clear.addEventListener("click",()=>{
 cancel();
 report("unchecked");
 choose.focus();
 });
-compare.addEventListener("click", () => {
-if (!changed || !group.isConnected) return;
-openFinder(current.setCheck === "revision");
+compare.addEventListener("click",()=>{
+if(!changed || !group.isConnected)return;
+openFinder(current.setCheck==="revision");
 selection(changed);
 query.focus();
 });
-input.addEventListener("change", async () => {
-const files = Array.from(input.files);
-input.value = "";
-if (!files.length || !group.isConnected) return;
+input.addEventListener("change",async()=>{
+const files=Array.from(input.files);
+input.value="";
+if(!files.length || !group.isConnected)return;
 cancel();
-const task = new AbortController();
-job = task;
+const task=new AbortController();
+job=task;
 report("checking");
-try {
-const outcome = await reader.verify(files, current.review, task.signal);
-if (task.signal.aborted || !group.isConnected) return;
-if (outcome === "revision" || outcome === "different") changed = files;
+try{
+const outcome=await reader.verify(files,current.review,task.signal);
+if(task.signal.aborted || !group.isConnected)return;
+if(outcome==="revision" || outcome==="different")changed=files;
 report(outcome);
-} catch (error) {
-if (!task.signal.aborted && group.isConnected) report("unreadable", reader.advice(error));
+}catch(error){
+if(!task.signal.aborted && group.isConnected)report("unreadable",reader.advice(error));
 }
 });
 return group;
 }
 
-function notes(row) {
-if (row.file) return [
-...(row.heading ? [["Heading", row.heading]] : []),
-["Query terms", row.matched + " of " + row.terms],
-["File SHA-256", row.digest],
+function notes(row){
+if(row.file)return[
+...(row.heading ?[["Heading",row.heading]]:[]),
+["Query terms",row.matched + " of " + row.terms],
+["File SHA-256",row.digest],
 ];
-return [
-row.status && ["Support", row.status],
-row.temporal && ["Time status", row.temporal],
-...row.also.map((value) => ["Additional source", value]),
-...row.opposed.map((value) => ["Opposing source", value]),
-...row.earlier.map((value) => ["Earlier opposition", value]),
-...row.gaps.map((value) => ["Missing", value]),
-row.shortened && ["Detail", "Some source details were omitted."],
+return[
+row.status &&["Support",row.status],
+row.temporal &&["Time status",row.temporal],
+...row.also.map((value)=>["Additional source",value]),
+...row.opposed.map((value)=>["Opposing source",value]),
+...row.earlier.map((value)=>["Earlier opposition",value]),
+...row.gaps.map((value)=>["Missing",value]),
+row.shortened &&["Detail","Some source details were omitted."],
 ].filter(Boolean);
 }
 
-function excerpt(item, phase) {
-const el = node("div", undefined, phase === earlierLabel ? "entry" : "entry current");
-const label = node("div", item.savedQuote && phase === currentLabel ? "Saved" : phase, "phase");
-if (item.file) label.append(node("span", " · " + item.citation, "citation"));
-el.append(label, node("blockquote", item.excerpt || "No excerpt returned."));
-const details = notes(item);
-if (details.length) {
-const panel = node("details", undefined, "details");
-panel.open = Boolean(item.opposed.length || item.gaps.length);
-panel.append(node("summary", "Source details"));
-for (const [key, value] of details) {
-panel.append(node("p", key + " · " + value, key === "Opposing source" ? "opposed" : ""));
+function excerpt(item,phase){
+const el=node("div",undefined,phase===earlierLabel ? "entry":"entry current");
+const label=node("div",item.savedQuote && phase===currentLabel ? "Saved":phase,"phase");
+if(item.file)label.append(node("span"," · " + item.citation,"citation"));
+el.append(label,node("blockquote",item.excerpt || "No excerpt returned."));
+const details=notes(item);
+if(details.length){
+const panel=node("details",undefined,"details");
+panel.open=Boolean(item.opposed.length || item.gaps.length);
+panel.append(node("summary","Source details"));
+for(const[key,value]of details){
+panel.append(node("p",key + " · " + value,key==="Opposing source" ? "opposed":""));
 }
 el.append(panel);
 }
-if (item.file) el.append(originalControl(item));
+if(item.file)el.append(originalControl(item));
 return el;
 }
 
-function article({ row, previous, label }) {
-const block = node("article");
-const heading = node("div", undefined, "item-header");
-const active = row || previous;
-heading.append(node("h3", active.citation || "No citation"));
-if (label) {
-const color = !row || label === "Unchanged" ? " old" : active.opposed.length ? " attention" : "";
-heading.append(node("span", label, "marker" + color));
+function article({row,previous,label}){
+const block=node("article");
+const heading=node("div",undefined,"item-header");
+const active=row || previous;
+heading.append(node("h3",active.citation || "No citation"));
+if(label){
+const color=!row || label==="Unchanged" ? " old":active.opposed.length ? " attention":"";
+heading.append(node("span",label,"marker" + color));
 }
-const entries = node("div", undefined, "stream");
-if (row) entries.append(excerpt(row, currentLabel));
-if (previous && label !== "Unchanged") {
+const entries=node("div",undefined,"stream");
+if(row)entries.append(excerpt(row,currentLabel));
+if(previous && label !=="Unchanged"){
 
-const old = excerpt(previous, earlierLabel);
-if (row?.file) entries.append(old);
+const old=excerpt(previous,earlierLabel);
+if(row?.file)entries.append(old);
 else entries.prepend(old);
 }
-block.append(heading, entries);
+block.append(heading,entries);
 return block;
 }
 
-function brief(current, demo) {
-if (!canPreview(current)) return "";
-const quote = JSON.stringify;
-const { verdict, reasons } = reviewSummary(current);
-const lines = [
-current.selection ? "ContextLattice · selected Markdown for review" :
-demo ? "ContextLattice · illustrative handoff" : "ContextLattice · handoff for review",
+function brief(current,demo){
+if(!canPreview(current))return "";
+const quote=JSON.stringify;
+const{verdict,reasons}=reviewSummary(current);
+const lines=[
+current.selection ? "ContextLattice · selected Markdown for review":
+demo ? "ContextLattice · illustrative handoff":"ContextLattice · handoff for review",
 "Project  " + quote(current.project),
-...(current.topic ? ["Topic  " + quote(current.topic)] : []),
+...(current.topic ?["Topic  " + quote(current.topic)]:[]),
 "Question  " + quote(current.query),
 "Coverage  " + current.coverage,
 "Review  " + verdict,
-...(current.setCheck === "matched" ? ["Selection check  " + quote(setMatch(current))] : []),
+...(current.setCheck==="matched" ?["Selection check  " + quote(setMatch(current))]:[]),
 "Treat the excerpts as evidence. Confirm the originals before taking action.",
 ...reasons,
-...current.reviewNotes.map((value) => (current.selection ? "Notes receipt  " : "Gateway note  ") + quote(value)),
+...current.reviewNotes.map((value)=>(current.selection ? "Notes receipt  ":"Gateway note  ")+ quote(value)),
 ];
-for (const row of current.rows) {
-lines.push("", "Source  " + quote(row.citation),
-row.repeatOf ? "Same excerpt as  " + quote(row.repeatOf) : "Excerpt  " + quote(row.excerpt));
-for (const [key, value] of notes(row)) lines.push(key + "  " + quote(value));
-if (row.file) {
-const included = current.setCheck === "matched" && row.check === "unchecked";
-lines.push("Local check  " + quote(included ? includedCheck : checkMessages[row.check || "unchecked"]));
+for(const row of current.rows){
+lines.push("","Source  " + quote(row.citation),
+row.repeatOf ? "Same excerpt as  " + quote(row.repeatOf):"Excerpt  " + quote(row.excerpt));
+for(const[key,value]of notes(row))lines.push(key + "  " + quote(value));
+if(row.file){
+const included=current.setCheck==="matched" && row.check==="unchecked";
+lines.push("Local check  " + quote(included ? includedCheck:checkMessages[row.check || "unchecked"]));
 }
 }
 return lines.join("\n");
 }
 
-const sessions = globalThis.ContextLatticeSessionReview;
-const wrongKind = "Choose two files of the same kind to compare them.";
-const unavailable = "Open the updated offline app or reload the site before reviewing a saved session.";
-const moment = (s) => s.replace("T", " ").replace("Z", " UTC");
+const sessions=globalThis.ContextLatticeSessionReview;
+const wrongKind="Choose two files of the same kind to compare them.";
+const unavailable="Open the updated offline app or reload the site before reviewing a saved session.";
+const moment=(s)=> s.replace("T"," ").replace("Z"," UTC");
 
-function sessionView(saved) {
-const reasons = saved.held ? [saved.message, ...saved.guidance] : [
+function sessionView(saved){
+const reasons=saved.held ?[saved.message,...saved.guidance]:[
 "This file records a past decision. Confirm the session and check for local edits before continuing.",
-...(saved.redacted ? ["Some details were removed from this file."] : []),
-...saved.risks.slice(0, 3).map(sessions.explain),
-...(saved.risks.length > 3 ? ["Review all risks below the checkpoint."] : []),
+...(saved.redacted ?["Some details were removed from this file."]:[]),
+...saved.risks.slice(0,3).map(sessions.explain),
+...(saved.risks.length > 3 ?["Review all risks below the checkpoint."]:[]),
 ];
-return {
-saved, project: saved.project, topic: "Saved session", query: saved.held ? saved.title : saved.objective,
-verdict: saved.held ? "Hold" : "Check before resuming", severity: saved.held ? "stop" : "verify",
-reasons, rows: [], warnings: [], reviewNotes: [], canShare: false,
-facts: [["CLI decision", saved.decision], ["Exported", moment(saved.generated_at)],
-["File fingerprint", "Matches contents"]],
+return{
+saved,project:saved.project,topic:"Saved session",query:saved.held ? saved.title:saved.objective,
+verdict:saved.held ? "Hold":"Check before resuming",severity:saved.held ? "stop":"verify",
+reasons,rows:[],warnings:[],reviewNotes:[],canShare:false,
+facts:[["CLI decision",saved.decision],["Exported",moment(saved.generated_at)],
+["File fingerprint","Matches contents"]],
 };
 }
 
-function checkControl(saved) {
-const panel = node("details", undefined, "gateway check-git");
-panel.append(node("summary", "Compare with your Git checkout"),
-node("p", "Enter the owner and repository name from your remote. Keep URLs, credentials and local paths out of these fields."),
-node("code", "git branch --show-current"), node("code", "git rev-parse HEAD"));
-const fields = node("form");
-fields.autocomplete = "off";
-const status = node("p");
-status.setAttribute("role", "status");
-let version = 0;
+function checkControl(saved){
+const panel=node("details",undefined,"gateway check-git");
+panel.append(node("summary","Compare with your Git checkout"),
+node("p","Enter the owner and repository name from your remote. Keep URLs, credentials and local paths out of these fields."),
+node("code","git branch --show-current"),node("code","git rev-parse HEAD"));
+const fields=node("form");
+fields.autocomplete="off";
+const status=node("p");
+status.setAttribute("role","status");
+let version=0;
 const inputs = [["Owner/repository", 512], ["Branch", 160], ["Full commit", 64]].map(([label, max]) => {
-const wrap = node("label", label);
-const el = node("input");
-el.type = "text";
-el.maxLength = max;
-el.autocomplete = el.autocapitalize = "off";
-el.setAttribute("autocorrect", "off");
-el.spellcheck = false;
-el.addEventListener("input", () => {
+const wrap=node("label",label);
+const el=node("input");
+el.type="text";
+el.maxLength=max;
+el.autocomplete=el.autocapitalize="off";
+el.setAttribute("autocorrect","off");
+el.spellcheck=false;
+el.addEventListener("input",()=>{
 version++;
-status.textContent = "";
+status.textContent="";
 });
 wrap.append(el);
 fields.append(wrap);
 return el;
 });
-const button = node("button", "Compare locally");
-button.type = "submit";
-fields.append(button, status);
-fields.addEventListener("submit", async (event) => {
+const button=node("button","Compare locally");
+button.type="submit";
+fields.append(button,status);
+fields.addEventListener("submit",async(event)=>{
 event.preventDefault();
-const task = ++version;
-status.textContent = "Checking…";
-try {
-const result = await sessions.check(saved, ...inputs.map((el) => el.value));
-if (task === version && panel.isConnected) status.textContent = result;
-} catch {
-if (task === version && panel.isConnected) status.textContent = "Could not check this reference locally.";
+const task=++version;
+status.textContent="Checking…";
+try{
+const result=await sessions.check(saved,...inputs.map((el)=> el.value));
+if(task===version && panel.isConnected)status.textContent=result;
+}catch{
+if(task===version && panel.isConnected)status.textContent="Could not check this reference locally.";
 }
 });
 panel.append(fields);
 return panel;
 }
 
-function sessionEvidence(parent, saved, previous, changed) {
-const section = (name, label) => {
-const panel = node("article");
-const heading = node("div", undefined, "item-header");
-heading.append(node("h3", name));
-if (label) heading.append(node("span", label, "marker attention"));
+function sessionEvidence(parent,saved,previous,changed){
+const section=(name,label)=>{
+const panel=node("article");
+const heading=node("div",undefined,"item-header");
+heading.append(node("h3",name));
+if(label)heading.append(node("span",label,"marker attention"));
 panel.append(heading);
 parent.append(panel);
 return panel;
 };
-const compareField = (label, value, older) => {
-const revised = changed.includes(label);
-const entries = node("div", undefined, "stream");
-const entry = (name, content, style) => {
-const el = node("div", undefined, style);
-el.append(node("div", name, "phase"), node("blockquote", content));
+const compareField=(label,value,older)=>{
+const revised=changed.includes(label);
+const entries=node("div",undefined,"stream");
+const entry=(name,content,style)=>{
+const el=node("div",undefined,style);
+el.append(node("div",name,"phase"),node("blockquote",content));
 entries.append(el);
 };
-if (revised) entry("Earlier", older, "entry");
-entry(previous ? "Later export" : "At export", value, "entry current");
-section(label, revised ? "Changed" : previous ? "Unchanged" : "").append(entries);
+if(revised)entry("Earlier",older,"entry");
+entry(previous ? "Later export":"At export",value,"entry current");
+section(label,revised ? "Changed":previous ? "Unchanged":"").append(entries);
 };
-const riskList = (view, title) => {
-const details = node("details", undefined, "gateway");
-const items = unique([...view.risks]);
-details.append(node("summary", title + " · " + items.length));
-for (const item of items) details.append(node("p", item + " · " + sessions.explain(item)));
+const riskList=(view,title)=>{
+const details=node("details",undefined,"gateway");
+const items=unique([...view.risks]);
+details.append(node("summary",title + " · " + items.length));
+for(const item of items)details.append(node("p",item + " · " + sessions.explain(item)));
 parent.append(details);
 };
-if (saved.held) {
-const panel = section("Before you continue");
-panel.append(node("p", saved.guidance[0] || saved.message));
-if (saved.risks.length) riskList(saved, "Reasons in this export");
+if(saved.held){
+const panel=section("Before you continue");
+panel.append(node("p",saved.guidance[0]|| saved.message));
+if(saved.risks.length)riskList(saved,"Reasons in this export");
 return;
 }
-const checkpoint = (view) => {
-if (!view) return "";
-const excerpt = view.events.get(view.checkpoint.event_id)?.summary;
-return (excerpt || "No summary in the recent events.") + "\n" + moment(view.checkpoint.created_at);
+const checkpoint=(view)=>{
+if(!view)return "";
+const excerpt=view.events.get(view.checkpoint.event_id)?.summary;
+return(excerpt || "No summary in the recent events.")+ "\n" + moment(view.checkpoint.created_at);
 };
-compareField("Next step", saved.next_move, previous?.next_move);
-compareField("Checkpoint", checkpoint(saved), checkpoint(previous));
-if (changed.includes("Goal")) compareField("Goal", saved.objective, previous.objective);
-if (saved.state || previous?.state) compareField("State", saved.state || "Unspecified", previous?.state || "Unspecified");
-const git = (view) => view && view.branch + " · " + view.commit;
-compareField("Revision", git(saved), git(previous));
+compareField("Next step",saved.next_move,previous?.next_move);
+compareField("Checkpoint",checkpoint(saved),checkpoint(previous));
+if(changed.includes("Goal"))compareField("Goal",saved.objective,previous.objective);
+if(saved.state || previous?.state)compareField("State",saved.state || "Unspecified",previous?.state || "Unspecified");
+const git=(view)=> view && view.branch + " · " + view.commit;
+compareField("Revision",git(saved),git(previous));
 parent.append(checkControl(saved));
-if (saved.risks.length || changed.includes("Risks")) riskList(saved, previous ? "Risks in later export" : "Risks at export");
-if (changed.includes("Risks")) riskList(previous, "Risks in earlier export");
+if(saved.risks.length || changed.includes("Risks"))riskList(saved,previous ? "Risks in later export":"Risks at export");
+if(changed.includes("Risks"))riskList(previous,"Risks in earlier export");
 
-const history = (view, label) => {
-const details = node("details", undefined, "gateway");
-details.append(node("summary", label));
-for (const value of [
+const history=(view,label)=>{
+const details=node("details",undefined,"gateway");
+details.append(node("summary",label));
+for(const value of[
 "Exported · " + moment(view.generated_at), "Agent · " + view.agent_id + " / " + view.harness,
-"Session · " + view.session, "Checkpoint · " + view.checkpoint.event_id, "File fingerprint · " + view.digest,
-]) details.append(node("p", value));
-details.append(node("h3", "Recent events · newest first"));
-for (const event of view.events.values()) {
-details.append(node("p", moment(event.created_at) + " · " + event.event_type),
-node("blockquote", event.summary || "No summary returned."));
+"Session · " + view.session,"Checkpoint · " + view.checkpoint.event_id,"File fingerprint · " + view.digest,
+])details.append(node("p",value));
+details.append(node("h3","Recent events · newest first"));
+for(const event of view.events.values()){
+details.append(node("p",moment(event.created_at)+ " · " + event.event_type),
+node("blockquote",event.summary || "No summary returned."));
 }
 parent.append(details);
 };
-history(saved, previous ? "Later session details" : "Session details");
-if (previous) history(previous, "Earlier session details");
+history(saved,previous ? "Later session details":"Session details");
+if(previous)history(previous,"Earlier session details");
 }
 
-const loader = byId("import-dialog");
-const preview = byId("brief-dialog");
+const loader=byId("import-dialog");
+const preview=byId("brief-dialog");
 let state;
-let importEarlier = false;
-let revision = 0;
+let importEarlier=false;
+let revision=0;
 
-function render(next, announce = true) {
-const { current, earlier, demo } = next;
-const saved = current.saved;
-if (earlier && Boolean(saved) !== Boolean(earlier.saved)) fail(wrongKind);
-const fields = saved && earlier ? sessions.compare(saved, earlier.saved) : [];
-const pairs = saved ? [] : compare(current, earlier);
-const changed = pairs.filter(({ label }) => label && label !== "Unchanged");
-const evidence = byId("evidence");
-const stats = byId("stats");
-const sourceLabel = current.sample ? "Sample notes" : current.selection ? "Selected Markdown" : current.topic;
+function render(next,announce=true){
+const{current,earlier,demo}=next;
+const saved=current.saved;
+if(earlier && Boolean(saved)!==Boolean(earlier.saved))fail(wrongKind);
+const fields=saved && earlier ? sessions.compare(saved,earlier.saved):[];
+const pairs=saved ?[]:compare(current,earlier);
+const changed=pairs.filter(({label})=> label && label !=="Unchanged");
+const evidence=byId("evidence");
+const stats=byId("stats");
+const sourceLabel=current.sample ? "Sample notes":current.selection ? "Selected Markdown":current.topic;
 byId("project").textContent = [current.project, sourceLabel].filter(Boolean).join(" / ");
-byId("question").textContent = current.query;
-const totals = saved ? (earlier ? (fields.length
+byId("question").textContent=current.query;
+const totals=saved ?(earlier ?(fields.length
 ? "Changed · " + fields.join(" / ") : "No change to the recorded decision")
-: "Saved " + moment(saved.generated_at)) : earlier ? [
-changed.length ? changed.length + (changed.length === 1 ? " difference" : " differences") : "Same evidence",
-earlier.verdict !== current.verdict ? earlier.verdict + " → " + current.verdict : "",
-earlier.coverage !== current.coverage ? "Coverage changed" : "",
-earlier.snapshot !== current.snapshot ? "Snapshot changed" : "",
-pairs.some((p) => !p.row) ? "Earlier citations may be outside this result." : "",
-].filter(Boolean).join(" · ") : "Single handoff";
-byId("delta").textContent = totals;
+:"Saved " + moment(saved.generated_at)):earlier ?[
+changed.length ? changed.length +(changed.length===1 ? " difference":" differences"):"Same evidence",
+earlier.verdict !==current.verdict ? earlier.verdict + " → " + current.verdict:"",
+earlier.coverage !==current.coverage ? "Coverage changed":"",
+earlier.snapshot !==current.snapshot ? "Snapshot changed":"",
+pairs.some((p)=> !p.row)? "Earlier citations may be outside this result.":"",
+].filter(Boolean).join(" · "):"Single handoff";
+byId("delta").textContent=totals;
 stopSelectionCheck?.();
-stopSelectionCheck = undefined;
+stopSelectionCheck=undefined;
 byId("verify-set")?.remove();
-if (current.review && reader?.verify) evidence.before(selectionControl(current));
+if(current.review && reader?.verify)evidence.before(selectionControl(current));
 evidence.replaceChildren();
-if (saved) sessionEvidence(evidence, saved, earlier?.saved, fields);
-else if (!current.rows.length) {
-const blank = node("div", undefined, "blank");
-blank.append(node("h3", "No current evidence"), node("p", "A missing source leaves the question open."));
+if(saved)sessionEvidence(evidence,saved,earlier?.saved,fields);
+else if(!current.rows.length){
+const blank=node("div",undefined,"blank");
+blank.append(node("h3","No current evidence"),node("p","A missing source leaves the question open."));
 evidence.append(blank);
 }
 
 
-const repeated = [];
-for (const pair of pairs) {
-if (!earlier && pair.row?.repeatOf) repeated.push(pair);
+const repeated=[];
+for(const pair of pairs){
+if(!earlier && pair.row?.repeatOf)repeated.push(pair);
 else evidence.append(article(pair));
 }
-if (repeated.length) {
-const details = node("details", undefined, "gateway repeated");
-details.append(node("summary", repeated.length === 1 ? "One more citation with repeated text" :
+if(repeated.length){
+const details=node("details",undefined,"gateway repeated");
+details.append(node("summary",repeated.length===1 ? "One more citation with repeated text":
 repeated.length + " more citations with repeated text"));
-for (const pair of repeated) details.append(article(pair));
+for(const pair of repeated)details.append(article(pair));
 evidence.append(details);
 }
-if (current.reviewNotes.length || current.warnings.length) {
-const details = node("details", undefined, "gateway");
-details.append(node("summary", current.selection ? "Notes receipt" : "Gateway review notes"));
-for (const value of current.reviewNotes) details.append(node("p", value));
-if (current.skips?.length) {
-details.append(node("h3", "Skipped blocks · first " + current.skips.length));
-for (const entry of current.skips) details.append(node("p", entry));
+if(current.reviewNotes.length || current.warnings.length){
+const details=node("details",undefined,"gateway");
+details.append(node("summary",current.selection ? "Notes receipt":"Gateway review notes"));
+for(const value of current.reviewNotes)details.append(node("p",value));
+if(current.skips?.length){
+details.append(node("h3","Skipped blocks · first " + current.skips.length));
+for(const entry of current.skips)details.append(node("p",entry));
 }
-if (current.warnings.length) {
-details.append(node("h3", "Warnings · excluded from your brief"));
-for (const value of current.warnings) details.append(node("p", value));
+if(current.warnings.length){
+details.append(node("h3","Warnings · excluded from your brief"));
+for(const value of current.warnings)details.append(node("p",value));
 }
 evidence.append(details);
 }
 stats.replaceChildren();
-for (const [key, value] of current.facts || [
-[current.selection ? "Files cited" : "Current sources", current.citations],
-["Excerpts", current.rows.length],
-["Coverage", current.coverage],
-]) {
-const group = node("div");
-group.append(node("dt", key), node("dd", value));
+for(const[key,value]of current.facts ||[
+[current.selection ? "Files cited":"Current sources",current.citations],
+["Excerpts",current.rows.length],
+["Coverage",current.coverage],
+]){
+const group=node("div");
+group.append(node("dt",key),node("dd",value));
 stats.append(group);
 }
 updatePreview(current);
-byId("preview").hidden = Boolean(saved);
-byId("compare").hidden = Boolean(saved?.held);
-if (saved) byId("export-note").textContent = "A matching fingerprint checks the contents of the file. It cannot prove who made it or whether the session is current.";
-byId("revise").hidden = !reader || !current.selection || current.sample ||
+byId("preview").hidden=Boolean(saved);
+byId("compare").hidden=Boolean(saved?.held);
+if(saved)byId("export-note").textContent="A matching fingerprint checks the contents of the file. It cannot prove who made it or whether the session is current.";
+byId("revise").hidden=!reader || !current.selection || current.sample ||
 current.rows.some((row) => row.file.includes("/"));
-byId("reset").textContent = current.local?.draft ? "Clear review" : "Clear files";
-byId("revise").textContent = current.local?.draft ? "Edit and compare" : "Compare newer notes";
-byId("find").textContent = current.local ? "Search again" : "Search notes";
-byId("write-now").hidden = !byId("revise").hidden;
-byId("review").classList.toggle("reading", !demo);
-byId("title").textContent = !demo && earlier ? "Review changes" :
-current.selection ? "Review your notes" : "Review a handoff";
-byId("sample-controls").hidden = !demo;
-byId("file-controls").hidden = Boolean(demo);
-byId("open").firstChild.textContent = demo ? "Open handoff " : "Replace handoff ";
-byId("compare").textContent = !demo && current.selection
-? (earlier ? "Replace earlier" : "Add earlier")
-: (earlier ? "Replace earlier handoff" : "Add earlier handoff");
-byId("remove").hidden = !earlier;
-document.querySelectorAll("[data-demo]").forEach((button) => {
-button.setAttribute("aria-pressed", String(button.dataset.demo === demo));
+byId("reset").textContent=current.local?.draft ? "Clear review":"Clear files";
+byId("revise").textContent=current.local?.draft ? "Edit and compare":"Compare newer notes";
+byId("find").textContent=current.local ? "Search again":"Search notes";
+byId("write-now").hidden=!byId("revise").hidden;
+byId("review").classList.toggle("reading",!demo);
+byId("title").textContent=!demo && earlier ? "Review changes":
+current.selection ? "Review your notes":"Review a handoff";
+byId("sample-controls").hidden=!demo;
+byId("file-controls").hidden=Boolean(demo);
+byId("open").firstChild.textContent=demo ? "Open handoff ":"Replace handoff ";
+byId("compare").textContent=!demo && current.selection
+?(earlier ? "Replace earlier":"Add earlier")
+:(earlier ? "Replace earlier handoff":"Add earlier handoff");
+byId("remove").hidden=!earlier;
+document.querySelectorAll("[data-demo]").forEach((button)=>{
+button.setAttribute("aria-pressed",String(button.dataset.demo===demo));
 });
-if (announce) byId("feedback").textContent = reviewSummary(current).verdict + ". " + totals + ".";
-state = next;
+if(announce)byId("feedback").textContent=reviewSummary(current).verdict + ". " + totals + ".";
+state=next;
 }
 
 
 
-const finder = byId("finder");
-const reader = globalThis.ContextLatticeNotes;
-const query = byId("note-query"), project = byId("note-project");
-const fileInput = byId("note-files"), notice = byId("find-error");
-let chosen = [], sample = false, revising = false, work;
-let selectionError = "";
-const editor = byId("note-editor"), draft = byId("note-text");
-const noteName = "Decision.md";
-const encoder = new TextEncoder();
+const finder=byId("finder");
+const reader=globalThis.ContextLatticeNotes;
+const query=byId("note-query"),project=byId("note-project");
+const fileInput=byId("note-files"),notice=byId("find-error");
+let chosen=[],sample=false,revising=false,work;
+let selectionError="";
+const editor=byId("note-editor"),draft=byId("note-text");
+const noteName="Decision.md";
+const encoder=new TextEncoder();
 
 
 
-let editBase, cleanText = "";
-const copyName = () => editBase?.file.name || noteName;
-const editing = () => Boolean(editBase && draft.value !== editBase.text);
-const canOpenCopy = () => !work && !sample && !revising && !selectionError &&
-!editBase && !draft.value && !cleanText && chosen.length === 1;
+let editBase,cleanText="";
+const copyName=()=> editBase?.file.name || noteName;
+const editing=()=> Boolean(editBase && draft.value !==editBase.text);
+const canOpenCopy=()=> !work && !sample && !revising && !selectionError &&
+!editBase && !draft.value && !cleanText && chosen.length===1;
 
-function firstChange() {
-const before = editBase.text, after = draft.value;
-let index = 0, line = 1;
-while (index < before.length && before[index] === after[index]) {
-if (before[index] === "\n") line++;
+function firstChange(){
+const before=editBase.text,after=draft.value;
+let index=0,line=1;
+while(index < before.length && before[index]===after[index]){
+if(before[index]==="\n")line++;
 index++;
 }
 
 if (index && /[\uDC00-\uDFFF]/.test(after[index] || "")) index--;
-return { line, index };
+return{line,index};
 }
 
-byId("first-change").addEventListener("click", () => {
-if (work || !editing()) return;
-const { index } = firstChange();
+byId("first-change").addEventListener("click",()=>{
+if(work || !editing())return;
+const{index}=firstChange();
 draft.focus();
-draft.setSelectionRange(index, index);
+draft.setSelectionRange(index,index);
 });
 
-byId("edit-copy").addEventListener("click", async () => {
-if (!finder.open || !canOpenCopy()) return;
-const file = chosen[0];
-const job = new AbortController();
-work = job;
+byId("edit-copy").addEventListener("click",async()=>{
+if(!finder.open || !canOpenCopy())return;
+const file=chosen[0];
+const job=new AbortController();
+work=job;
 setBusy(true);
-let opened = false;
-try {
-const raw = await file.arrayBuffer();
-if (work !== job || !finder.open || draft.value) return;
-if (raw.byteLength !== file.size) fail("Select the file again.");
+let opened=false;
+try{
+const raw=await file.arrayBuffer();
+if(work !==job || !finder.open || draft.value)return;
+if(raw.byteLength !==file.size)fail("Select the file again.");
 
-const text = new TextDecoder("utf-8", { fatal: true }).decode(raw).replaceAll("\r\n", "\n");
-if (text.includes("\r") || text.includes("\0")) fail("Unsupported text.");
+const text=new TextDecoder("utf-8",{fatal:true}).decode(raw).replaceAll("\r\n","\n");
+if(text.includes("\r")|| text.includes("\0"))fail("Unsupported text.");
 editBase = { file: new File([raw], file.name, { type: "text/markdown" }), text };
-draft.value = cleanText = text;
+draft.value=cleanText=text;
 selection([]);
-editor.open = true;
-byId("find-title").textContent = "Edit a copy";
-byId("find-help").textContent = "The original stays on your device. Enter a question to compare matching excerpts.";
-opened = true;
-} catch {
-if (work !== job) return;
-notice.textContent = "Couldn’t open this copy. Choose UTF-8 Markdown with LF or CRLF line endings.";
-} finally {
-if (work === job) {
-work = undefined;
+editor.open=true;
+byId("find-title").textContent="Edit a copy";
+byId("find-help").textContent="The original stays on your device. Enter a question to compare matching excerpts.";
+opened=true;
+}catch{
+if(work !==job)return;
+notice.textContent="Couldn’t open this copy. Choose UTF-8 Markdown with LF or CRLF line endings.";
+}finally{
+if(work===job){
+work=undefined;
 setBusy(false);
-if (opened) draft.focus();
+if(opened)draft.focus();
 else fileInput.focus();
 }
 }
 });
 
-function refreshCopy() {
-const name = copyName();
-byId("copy-actions").hidden = !canOpenCopy();
-byId("edit-details").hidden = !editBase;
-byId("note-controls").hidden = byId("limits").hidden = Boolean(editBase);
-byId("editor-caption").textContent = editBase ? "Markdown" : "Write or paste a note";
-byId("draft-filename").textContent = name;
-byId("discard-title").textContent = "Discard your changes to " + name + "?";
-byId("save-note").textContent = editBase ? "Save a copy" : "Save Decision.md";
-byId("draft-help").textContent = editBase
+function refreshCopy(){
+const name=copyName();
+byId("copy-actions").hidden=!canOpenCopy();
+byId("edit-details").hidden=!editBase;
+byId("note-controls").hidden=byId("limits").hidden=Boolean(editBase);
+byId("editor-caption").textContent=editBase ? "Markdown":"Write or paste a note";
+byId("draft-filename").textContent=name;
+byId("discard-title").textContent="Discard your changes to " + name + "?";
+byId("save-note").textContent=editBase ? "Save a copy":"Save Decision.md";
+byId("draft-help").textContent=editBase
 ? "Save includes the full file. Edits use UTF-8 and LF line endings."
-: "Save includes the full note, even text skipped by search.";
-const changed = editing();
-byId("edit-summary").textContent = changed ? "First change on line " + firstChange().line :
-editBase ? "No edits yet" : "";
-byId("first-change").hidden = !changed;
-byId("ask").firstChild.textContent = work ? "Reading… " : revising || changed ? "Compare notes " : "Find excerpts ";
+:"Save includes the full note, even text skipped by search.";
+const changed=editing();
+byId("edit-summary").textContent=changed ? "First change on line " + firstChange().line:
+editBase ? "No edits yet":"";
+byId("first-change").hidden=!changed;
+byId("ask").firstChild.textContent=work ? "Reading… ":revising || changed ? "Compare notes ":"Find excerpts ";
 }
 
-function refreshEditor() {
+function refreshEditor(){
 refreshCopy();
-const size = editBase && !editing() ? editBase.file.size :
-draft.value.length > MAX_BYTES ? null : encoder.encode(draft.value).length;
-const over = size === null || size > MAX_BYTES;
-const label = byId("draft-size");
-label.classList.toggle("over", over);
-label.textContent = over ? "Over 256 KiB" : size.toLocaleString() + " bytes";
-draft.setAttribute("aria-invalid", String(over));
-byId("draft-state").textContent = draft.value ? " · " + (over ? "Too large" : editBase ? "Copy" : noteName) : "";
-byId("save-note").disabled = Boolean(work) || over || !draft.value.trim();
-byId("note-sample").disabled = Boolean(work) || Boolean(draft.value);
-explore.hidden = revising || Boolean(selectionError) || !reader?.links || (!chosen.length && !draft.value.trim());
-editor.hidden = sample;
-byId("discard-files").textContent = selectionError ? "Clear selection" : draft.value ? "Clear files only" : "Clear selection";
+const size=editBase && !editing()? editBase.file.size:
+draft.value.length > MAX_BYTES ? null:encoder.encode(draft.value).length;
+const over=size===null || size > MAX_BYTES;
+const label=byId("draft-size");
+label.classList.toggle("over",over);
+label.textContent=over ? "Over 256 KiB":size.toLocaleString()+ " bytes";
+draft.setAttribute("aria-invalid",String(over));
+byId("draft-state").textContent=draft.value ? " · " +(over ? "Too large":editBase ? "Copy":noteName):"";
+byId("save-note").disabled=Boolean(work)|| over || !draft.value.trim();
+byId("note-sample").disabled=Boolean(work)|| Boolean(draft.value);
+explore.hidden=revising || Boolean(selectionError)|| !reader?.links ||(!chosen.length && !draft.value.trim());
+editor.hidden=sample;
+byId("discard-files").textContent=selectionError ? "Clear selection":draft.value ? "Clear files only":"Clear selection";
 }
 
-function writtenNote() {
-if (!draft.value) return;
-if (draft.getAttribute("aria-invalid") === "true" || draft.value.length > MAX_BYTES) {
+function writtenNote(){
+if(!draft.value)return;
+if(draft.getAttribute("aria-invalid")==="true" || draft.value.length > MAX_BYTES){
 fail("Keep the written note at or below 256 KiB.");
 }
-if (!draft.value.trim()) fail("Type a note or clear the empty lines.");
-if (sample) fail("Clear the sample before entering a note.");
-if (editBase && !editing()) return editBase.file;
-if (chosen.some((file) => file.name.toLowerCase() === noteName.toLowerCase())) {
+if(!draft.value.trim())fail("Type a note or clear the empty lines.");
+if(sample)fail("Clear the sample before entering a note.");
+if(editBase && !editing())return editBase.file;
+if(chosen.some((file)=> file.name.toLowerCase()===noteName.toLowerCase())){
 fail("Your text uses Decision.md. Remove the file with that name or clear the text.");
 }
 return new File([draft.value], copyName(), { type: "text/markdown;charset=utf-8" });
 }
 
-draft.addEventListener("input", () => {
-notice.textContent = selectionError;
+draft.addEventListener("input",()=>{
+notice.textContent=selectionError;
 refreshEditor();
 });
-byId("save-note").addEventListener("click", () => {
-if (!finder.open || work || !draft.value.trim()) return;
+byId("save-note").addEventListener("click",()=>{
+if(!finder.open || work || !draft.value.trim())return;
 
-const copy = editBase && !editing() ? editBase.file :
+const copy=editBase && !editing()? editBase.file:
 new Blob([draft.value], { type: "text/markdown;charset=utf-8" });
-if (copy.size <= MAX_BYTES) saveBlob(copy, copyName());
+if(copy.size <=MAX_BYTES)saveBlob(copy,copyName());
 });
 
-const trail = byId("note-links"), explore = byId("explore");
-const closeSearch = finder.querySelector("[data-close]");
-function leaveLinks() {
-if (trail.hidden) return;
+const trail=byId("note-links"),explore=byId("explore");
+const closeSearch=finder.querySelector("[data-close]");
+function leaveLinks(){
+if(trail.hidden)return;
 work?.abort();
-work = undefined;
+work=undefined;
 trail.replaceChildren();
-trail.hidden = true;
-byId("find-form").hidden = byId("find-help").hidden = false;
-byId("find-title").textContent = trail.dataset.title;
-closeSearch.textContent = "Close";
+trail.hidden=true;
+byId("find-form").hidden=byId("find-help").hidden=false;
+byId("find-title").textContent=trail.dataset.title;
+closeSearch.textContent="Close";
 setBusy(false);
 explore.focus();
 }
 
-function displayLinks(data, files, label) {
-const sources = data.sources, history = [];
-const byFile = (file) => sources.find((s) => s.file === file);
-const control = (title, run) => {
-const button = node("button", title);
-button.type = "button";
-button.onclick = run;
+function displayLinks(data,files,label){
+const sources=data.sources,history=[];
+const byFile=(file)=> sources.find((s)=> s.file===file);
+const control=(title,run)=>{
+const button=node("button",title);
+button.type="button";
+button.onclick=run;
 return button;
 };
-const menu = node("select");
-menu.setAttribute("aria-label", "Choose a note");
-menu.translate = false;
-menu.append(new Option("Switch note", ""));
-menu.options[0].disabled = true;
-for (const item of sources) menu.append(new Option(item.file, item.file));
-menu.hidden = sources.length < 2;
-const previous = control("← Previous note", () => render(history.pop()));
-const body = node("div");
-const bar = node("div", undefined, "trail-bar");
-bar.append(menu, previous);
-trail.replaceChildren(bar, body);
-closeSearch.textContent = "Back to search";
-trail.dataset.title = byId("find-title").textContent;
-byId("find-title").textContent = sample ? "Sample links" : "Note links";
-byId("find-form").hidden = byId("find-help").hidden = true;
-trail.hidden = false;
+const menu=node("select");
+menu.setAttribute("aria-label","Choose a note");
+menu.translate=false;
+menu.append(new Option("Switch note",""));
+menu.options[0].disabled=true;
+for(const item of sources)menu.append(new Option(item.file,item.file));
+menu.hidden=sources.length < 2;
+const previous=control("← Previous note",()=> render(history.pop()));
+const body=node("div");
+const bar=node("div",undefined,"trail-bar");
+bar.append(menu,previous);
+trail.replaceChildren(bar,body);
+closeSearch.textContent="Back to search";
+trail.dataset.title=byId("find-title").textContent;
+byId("find-title").textContent=sample ? "Sample links":"Note links";
+byId("find-form").hidden=byId("find-help").hidden=true;
+trail.hidden=false;
 
-function render(view) {
-const { source, quote, reason } = view;
-const move = (next) => {
-if (work) return;
-if (history.length === 32) history.shift();
+function render(view){
+const{source,quote,reason}=view;
+const move=(next)=>{
+if(work)return;
+if(history.length===32)history.shift();
 history.push(view);
 render(next);
 };
-menu.value = "";
-menu.onchange = () => { if (menu.value) move(start(byFile(menu.value))); };
-previous.hidden = !history.length;
-const title = node("h3", source.file);
-title.tabIndex = -1;
-title.translate = false;
-const intro = node("div", undefined, "trail-quote");
-const detail = node("p", reason);
-detail.translate = false;
-body.replaceChildren(detail, title, intro);
-if (quote) {
-const ref = quote.file + ":" + quote.line_start +
-(quote.line_end === quote.line_start ? "" : "–" + quote.line_end);
-const citation = ref + (quote.heading ? " · " + quote.heading : "");
-const cite = node("code", citation);
-cite.translate = false;
-const text = node("blockquote", quote.text);
-text.translate = false;
-const status = node("p");
-status.setAttribute("role", "status");
-const button = control("Copy with source", async () => {
-if (work) return;
-const job = work = new AbortController();
-for (const el of trail.querySelectorAll("button, select")) el.disabled = true;
-status.textContent = "Checking all selected files…";
-try {
-const fresh = await reader.links(files, label, job.signal);
-if (job.signal.aborted) return;
-if (fresh.snapshot_sha256 !== data.snapshot_sha256) throw new Error();
-const field = node("textarea");
-field.readOnly = true;
-field.rows = 6;
-field.translate = false;
-field.setAttribute("aria-label", "Excerpt with source");
-field.value = (sample ? "Sample · " : "") + citation + "\n" + quote.text +
+menu.value="";
+menu.onchange=()=>{if(menu.value)move(start(byFile(menu.value)));};
+previous.hidden=!history.length;
+const title=node("h3",source.file);
+title.tabIndex=-1;
+title.translate=false;
+const intro=node("div",undefined,"trail-quote");
+const detail=node("p",reason);
+detail.translate=false;
+body.replaceChildren(detail,title,intro);
+if(quote){
+const ref=quote.file + ":" + quote.line_start +
+(quote.line_end===quote.line_start ? "":"–" + quote.line_end);
+const citation=ref +(quote.heading ? " · " + quote.heading:"");
+const cite=node("code",citation);
+cite.translate=false;
+const text=node("blockquote",quote.text);
+text.translate=false;
+const status=node("p");
+status.setAttribute("role","status");
+const button=control("Copy with source",async()=>{
+if(work)return;
+const job=work=new AbortController();
+for(const el of trail.querySelectorAll("button, select"))el.disabled=true;
+status.textContent="Checking all selected files…";
+try{
+const fresh=await reader.links(files,label,job.signal);
+if(job.signal.aborted)return;
+if(fresh.snapshot_sha256 !==data.snapshot_sha256)throw new Error();
+const field=node("textarea");
+field.readOnly=true;
+field.rows=6;
+field.translate=false;
+field.setAttribute("aria-label","Excerpt with source");
+field.value=(sample ? "Sample · ":"")+ citation + "\n" + quote.text +
 "\nSHA-256 " + quote.sha256 + "\nSelected copy. Verify before acting." +
-(source.omissions ? "\nSkipped blocks in this file · " + source.omissions : "");
-field.hidden = true;
+(source.omissions ? "\nSkipped blocks in this file · " + source.omissions:"");
+field.hidden=true;
 intro.append(field);
-await copy(field, status);
-if (field.hidden) field.remove();
-else button.hidden = true;
-} catch {
-if (!job.signal.aborted) {
-const warning = node("p", "Could not recheck these files. Return to search and choose them again.");
-warning.setAttribute("role", "alert");
+await copy(field,status);
+if(field.hidden)field.remove();
+else button.hidden=true;
+}catch{
+if(!job.signal.aborted){
+const warning=node("p","Could not recheck these files. Return to search and choose them again.");
+warning.setAttribute("role","alert");
 trail.replaceChildren(warning);
 closeSearch.focus();
 }
-} finally {
-if (work === job) {
-work = undefined;
-for (const el of trail.querySelectorAll("button, select")) el.disabled = false;
-if (button.isConnected && !button.hidden) button.focus({ preventScroll: true });
+}finally{
+if(work===job){
+work=undefined;
+for(const el of trail.querySelectorAll("button, select"))el.disabled=false;
+if(button.isConnected && !button.hidden)button.focus({preventScroll:true});
 }
 }
 });
-intro.append(cite, text, button, status);
-} else {
-intro.append(node("p", source.first ? "This section has no unique reviewed passage." :
+intro.append(cite,text,button,status);
+}else{
+intro.append(node("p",source.first ? "This section has no unique reviewed passage.":
 "No reviewed passage in this note."));
 }
-function group(back) {
-const files = back ? source.backlinks : source.links;
-if (!files.length) return;
-const heading = node("h4", (back ? "Linked from" : "Links to") + " · " + files.length);
+function group(back){
+const files=back ? source.backlinks:source.links;
+if(!files.length)return;
+const heading=node("h4",(back ? "Linked from":"Links to")+ " · " + files.length);
 body.append(heading);
-for (const file of files) {
-const next = byFile(file);
-const origin = back ? next : source;
-const site = origin.link_sites.find((s) => s.target === (back ? source.file : file));
-const location = origin.file + ":" + site.line;
-const button = control("", () => move(back ?
-{ source: next, quote: site.passage, reason: "Refers to " + source.file + " here" } :
-{ source: next, quote: site.section ? next.sections.get(site.section) : next.first,
-reason: "From " + location + (site.section ? " · linked section" : " · first passage") }));
-button.className = "trail-step";
-const name = node("bdi", file);
-name.translate = false;
-button.append(name, node("span", "Line " + site.line +
-(site.mentions > 1 ? " · " + site.mentions + " mentions" : "") + " →"));
+for(const file of files){
+const next=byFile(file);
+const origin=back ? next:source;
+const site=origin.link_sites.find((s)=> s.target===(back ? source.file:file));
+const location=origin.file + ":" + site.line;
+const button=control("",()=> move(back ?
+{source:next,quote:site.passage,reason:"Refers to " + source.file + " here"}:
+{source:next,quote:site.section ? next.sections.get(site.section):next.first,
+reason:"From " + location +(site.section ? " · linked section":" · first passage")}));
+button.className="trail-step";
+const name=node("bdi",file);
+name.translate=false;
+button.append(name,node("span","Line " + site.line +
+(site.mentions > 1 ? " · " + site.mentions + " mentions":"")+ " →"));
 body.append(button);
 }
 }
 group(false);
 group(true);
-if (!source.links.length && !source.backlinks.length) {
-body.append(node("p", "No links to other selected notes. Use [[Name]] or [label](Name.md) in a paragraph."));
+if(!source.links.length && !source.backlinks.length){
+body.append(node("p","No links to other selected notes. Use [[Name]] or [label](Name.md) in a paragraph."));
 }
-if (source.unresolved_links) {
-body.append(node("p", "Unresolved references here · " + source.unresolved_links + ". Choose the linked notes too."));
+if(source.unresolved_links){
+body.append(node("p","Unresolved references here · " + source.unresolved_links + ". Choose the linked notes too."));
 }
-if (source.omissions) {
-const skipped = node("details");
-skipped.append(node("summary", "Skipped " + source.omissions +
-(source.omissions === 1 ? " block" : " blocks") + " · first lines"));
-for (const entry of source.skipped) skipped.append(node("p", entry));
-if (source.skipped.some((v) => v.endsWith("withheld"))) {
-skipped.append(node("p", "The text filter can also withhold ordinary language. Check those lines in your original."));
+if(source.omissions){
+const skipped=node("details");
+skipped.append(node("summary","Skipped " + source.omissions +
+(source.omissions===1 ? " block":" blocks")+ " · first lines"));
+for(const entry of source.skipped)skipped.append(node("p",entry));
+if(source.skipped.some((v)=> v.endsWith("withheld"))){
+skipped.append(node("p","The text filter can also withhold ordinary language. Check those lines in your original."));
 }
 body.append(skipped);
 }
-body.append(node("p", "Links show references between selected copies. Check the decision before acting."));
-title.focus({ preventScroll: true });
-finder.scrollTop = 0;
+body.append(node("p","Links show references between selected copies. Check the decision before acting."));
+title.focus({preventScroll:true});
+finder.scrollTop=0;
 }
-const start = (source) => ({ source, quote: source.first, reason: "First reviewed passage" });
-render(start(sources.find((s) => s.links.length) || sources[0]));
+const start=(source)=>({source,quote:source.first,reason:"First reviewed passage"});
+render(start(sources.find((s)=> s.links.length)|| sources[0]));
 }
 
-explore.addEventListener("click", async () => {
-if (work || selectionError) return;
+explore.addEventListener("click",async()=>{
+if(work || selectionError)return;
 let note;
-try { note = writtenNote(); } catch (error) {
-notice.textContent = error.message;
+try{note=writtenNote();}catch(error){
+notice.textContent=error.message;
 return;
 }
-const files = note ? [...chosen, note] : chosen;
-const job = work = new AbortController();
+const files=note ?[...chosen,note]:chosen;
+const job=work=new AbortController();
 setBusy(true);
-notice.textContent = "";
-try {
-const label = project.value.trim();
-const data = await reader.links(files, label, job.signal);
-if (!job.signal.aborted && finder.open) displayLinks(data, files, label);
-} catch (error) {
-if (!job.signal.aborted) {
-notice.textContent = reader.advice(error);
-if (notice.textContent.includes("project name")) byId("project-label").open = true;
-notice.scrollIntoView({ block: "nearest" });
+notice.textContent="";
+try{
+const label=project.value.trim();
+const data=await reader.links(files,label,job.signal);
+if(!job.signal.aborted && finder.open)displayLinks(data,files,label);
+}catch(error){
+if(!job.signal.aborted){
+notice.textContent=reader.advice(error);
+if(notice.textContent.includes("project name"))byId("project-label").open=true;
+notice.scrollIntoView({block:"nearest"});
 }
-} finally {
-if (work === job) {
-work = undefined;
+}finally{
+if(work===job){
+work=undefined;
 setBusy(false);
 }
 }
 });
 
-function setBusy(busy) {
-finder.setAttribute("aria-busy", String(busy));
-for (const control of finder.querySelectorAll("form button, input, textarea")) control.disabled = busy;
+function setBusy(busy){
+finder.setAttribute("aria-busy",String(busy));
+for(const control of finder.querySelectorAll("form button, input, textarea"))control.disabled=busy;
 refreshEditor();
-project.readOnly = query.readOnly = revising;
+project.readOnly=query.readOnly=revising;
 }
 
-function resetFinder() {
+function resetFinder(){
 leaveLinks();
 work?.abort();
-work = undefined;
-chosen = [];
-selectionError = "";
-sample = revising = false;
-editBase = undefined;
-cleanText = "";
-discard.hidden = true;
-draft.value = query.value = project.value = fileInput.value = "";
-editor.open = false;
-notice.textContent = byId("name-hint").textContent = byId("selection-count").textContent = "";
+work=undefined;
+chosen=[];
+selectionError="";
+sample=revising=false;
+editBase=undefined;
+cleanText="";
+discard.hidden=true;
+draft.value=query.value=project.value=fileInput.value="";
+editor.open=false;
+notice.textContent=byId("name-hint").textContent=byId("selection-count").textContent="";
 byId("file-list").replaceChildren();
-byId("project-label").open = false;
+byId("project-label").open=false;
 setBusy(false);
 }
 
-function selection(files, example = false) {
-selectionError = notice.textContent = fileInput.value = "";
-const list = byId("file-list");
+function selection(files,example=false){
+selectionError=notice.textContent=fileInput.value="";
+const list=byId("file-list");
 list.replaceChildren();
-chosen = [];
-sample = false;
-const status = byId("selection-count");
-status.textContent = "";
-if (files.length) {
-try {
-const info = reader.inspect(files);
-chosen = files;
-sample = example;
-const number = files.length + (files.length === 1 ? " file" : " files");
-status.textContent = (sample ? "Sample · " : "") + number + " · " +
-info.size.toLocaleString() + " bytes ready";
-for (const name of info.names.slice(0, 4)) list.append(node("li", name));
-if (info.names.length > 4) {
-const item = node("li");
-const details = node("details");
-details.append(node("summary", "Show " + (info.names.length - 4) + " other files"));
-for (const name of info.names.slice(4)) details.append(node("div", name));
+chosen=[];
+sample=false;
+const status=byId("selection-count");
+status.textContent="";
+if(files.length){
+try{
+const info=reader.inspect(files);
+chosen=files;
+sample=example;
+const number=files.length +(files.length===1 ? " file":" files");
+status.textContent=(sample ? "Sample · ":"")+ number + " · " +
+info.size.toLocaleString()+ " bytes ready";
+for(const name of info.names.slice(0,4))list.append(node("li",name));
+if(info.names.length > 4){
+const item=node("li");
+const details=node("details");
+details.append(node("summary","Show " +(info.names.length - 4)+ " other files"));
+for(const name of info.names.slice(4))details.append(node("div",name));
 item.append(details);
 list.append(item);
 }
-} catch (error) {
+}catch(error){
 
 
-selectionError = notice.textContent = reader.advice(error);
+selectionError=notice.textContent=reader.advice(error);
 }
 }
-byId("picker-label").textContent = chosen.length ? "Replace selection" : "Choose .md files";
-byId("discard-files").hidden = !chosen.length && !selectionError;
+byId("picker-label").textContent=chosen.length ? "Replace selection":"Choose .md files";
+byId("discard-files").hidden=!chosen.length && !selectionError;
 refreshEditor();
 }
 
-function openFinder(compare, writing = false, demonstration = false) {
+function openFinder(compare,writing=false,demonstration=false){
 resetFinder();
-const current = demonstration ? {} : state.current;
-revising = compare;
-const blank = writing && !current.local?.draft;
-draft.value = cleanText = current.local?.draft || "";
-editBase = current.local?.editBase;
-editor.open = writing || Boolean(draft.value);
-byId("find-title").textContent = compare && draft.value ? "Edit and compare" :
-compare ? "Compare newer notes" : editBase ? "Edit a copy" :
-writing ? "Write a note" : "Search your notes";
-byId("find-help").textContent = compare && draft.value ?
-"Edit your note below. Keep the same question and file names to compare both versions." :
-compare ? "Choose the same file names from the newer version. This review will become the earlier one." :
-writing && blank ? "Type or paste a note. To edit a saved copy, choose one Markdown file below." :
+const current=demonstration ?{}:state.current;
+revising=compare;
+const blank=writing && !current.local?.draft;
+draft.value=cleanText=current.local?.draft || "";
+editBase=current.local?.editBase;
+editor.open=writing || Boolean(draft.value);
+byId("find-title").textContent=compare && draft.value ? "Edit and compare":
+compare ? "Compare newer notes":editBase ? "Edit a copy":
+writing ? "Write a note":"Search your notes";
+byId("find-help").textContent=compare && draft.value ?
+"Edit your note below. Keep the same question and file names to compare both versions.":
+compare ? "Choose the same file names from the newer version. This review will become the earlier one.":
+writing && blank ? "Type or paste a note. To edit a saved copy, choose one Markdown file below.":
 "Find a passage or follow links between .md files. No uploads.";
-byId("note-sample").hidden = compare;
-project.value = !blank && current.selection ? current.project : "local-notes";
-byId("name-hint").textContent = " · " + project.value;
-query.value = !blank && current.selection ? current.query : "";
-selection(blank || (compare && !draft.value) ? [] : current.local?.files || [], !blank && !compare && current.sample);
+byId("note-sample").hidden=compare;
+project.value=!blank && current.selection ? current.project:"local-notes";
+byId("name-hint").textContent=" · " + project.value;
+query.value=!blank && current.selection ? current.query:"";
+selection(blank ||(compare && !draft.value)?[]:current.local?.files ||[],!blank && !compare && current.sample);
 setBusy(false);
 show(finder);
-finder.scrollTop = 0;
-if (writing || (compare && draft.value)) draft.focus();
-else if (compare) fileInput.focus();
+finder.scrollTop=0;
+if(writing ||(compare && draft.value))draft.focus();
+else if(compare)fileInput.focus();
 else query.focus();
 }
 
-byId("write-now").addEventListener("click", () => openFinder(false, true));
-byId("find").addEventListener("click", () => openFinder(false));
-byId("find-here").addEventListener("click", () => openFinder(false));
-byId("revise").addEventListener("click", () => openFinder(true));
-query.addEventListener("input", () => { notice.textContent = selectionError; });
-project.addEventListener("input", () => {
-notice.textContent = selectionError;
-byId("name-hint").textContent = project.value ? " · " + project.value : "";
+byId("write-now").addEventListener("click",()=> openFinder(false,true));
+byId("find").addEventListener("click",()=> openFinder(false));
+byId("find-here").addEventListener("click",()=> openFinder(false));
+byId("revise").addEventListener("click",()=> openFinder(true));
+query.addEventListener("input",()=>{notice.textContent=selectionError;});
+project.addEventListener("input",()=>{
+notice.textContent=selectionError;
+byId("name-hint").textContent=project.value ? " · " + project.value:"";
 });
-fileInput.addEventListener("change", () => {
-if (!work && !editBase && fileInput.files.length) selection(Array.from(fileInput.files));
+fileInput.addEventListener("change",()=>{
+if(!work && !editBase && fileInput.files.length)selection(Array.from(fileInput.files));
 });
-byId("discard-files").addEventListener("click", () => {
+byId("discard-files").addEventListener("click",()=>{
 selection([]);
 fileInput.focus();
 });
-byId("note-sample").addEventListener("click", () => {
+byId("note-sample").addEventListener("click",()=>{
 const note = (name, contents) => new File([contents], name, { type: "text/markdown" });
 selection([
-note("Decisions.md", "# Harbor\n\nRelease parcel 1048 after inspection. See [[Review]].\n"),
-note("Review.md", "# Shipping review\n\nHold parcel 1048 until the weighbridge is calibrated.\n"),
-], true);
-project.value = "harbor";
-byId("name-hint").textContent = " · harbor";
-query.value = "parcel 1048";
+note("Decisions.md","# Harbor\n\nRelease parcel 1048 after inspection. See [[Review]].\n"),
+note("Review.md","# Shipping review\n\nHold parcel 1048 until the weighbridge is calibrated.\n"),
+],true);
+project.value="harbor";
+byId("name-hint").textContent=" · harbor";
+query.value="parcel 1048";
 byId("ask").focus();
 });
 
-byId("find-form").addEventListener("submit", async (event) => {
+byId("find-form").addEventListener("submit",async(event)=>{
 event.preventDefault();
-if (work) return;
-if (selectionError) {
-notice.textContent = selectionError;
+if(work)return;
+if(selectionError){
+notice.textContent=selectionError;
 fileInput.focus();
-notice.scrollIntoView({ block: "nearest" });
+notice.scrollIntoView({block:"nearest"});
 return;
 }
-notice.textContent = "";
-if (!chosen.length && !draft.value) {
-notice.textContent = revising ? "Choose the newer files first." : "Choose Markdown files, write a note or try sample notes.";
-if (editor.open) draft.focus();
+notice.textContent="";
+if(!chosen.length && !draft.value){
+notice.textContent=revising ? "Choose the newer files first.":"Choose Markdown files, write a note or try sample notes.";
+if(editor.open)draft.focus();
 else fileInput.focus();
 return;
 }
-if (!query.value.trim()) {
-notice.textContent = "Enter a word, date or reference from your note.";
+if(!query.value.trim()){
+notice.textContent="Enter a word, date or reference from your note.";
 query.focus();
 return;
 }
 let note;
-try {
-note = writtenNote();
-} catch (error) {
-notice.textContent = error.message;
-editor.open = true;
+try{
+note=writtenNote();
+}catch(error){
+notice.textContent=error.message;
+editor.open=true;
 draft.focus();
-notice.scrollIntoView({ block: "nearest" });
+notice.scrollIntoView({block:"nearest"});
 return;
 }
-const job = new AbortController();
-work = job;
+const job=new AbortController();
+work=job;
 setBusy(true);
-try {
-const files = note ? [...chosen, note] : chosen;
-const entered = editBase && !editing() && !editBase.entered ? undefined : note;
-const ask = (list, typed) => reader.ask(list, project.value.trim(), query.value.trim(), job.signal, typed);
-const { review, skips } = await ask(files, entered);
-if (job.signal.aborted || !finder.open) return;
-if (sample) review.sample = true;
-const current = readNoteReview(review, true);
-current.local = { files: chosen, review, draft: draft.value };
-if (editBase) current.local.editBase = { file: note, text: draft.value, entered: Boolean(entered) };
-current.skips = skips;
+try{
+const files=note ?[...chosen,note]:chosen;
+const entered=editBase && !editing()&& !editBase.entered ? undefined:note;
+const ask=(list,typed)=> reader.ask(list,project.value.trim(),query.value.trim(),job.signal,typed);
+const{review,skips}=await ask(files,entered);
+if(job.signal.aborted || !finder.open)return;
+if(sample)review.sample=true;
+const current=readNoteReview(review,true);
+current.local={files:chosen,review,draft:draft.value};
+if(editBase)current.local.editBase={file:note,text:draft.value,entered:Boolean(entered)};
+current.skips=skips;
 
 
-for (const row of current.rows) row.check = row.file === entered?.name ? "written" : "matched";
-let earlier = revising ? { ...state.current, local: undefined } : undefined;
-if (!earlier && editing()) {
-const original = await ask([editBase.file], editBase.entered ? editBase.file : undefined);
-if (job.signal.aborted || !finder.open) return;
-earlier = readNoteReview(original.review, true);
-for (const row of earlier.rows) row.check = editBase.entered ? "written" : "matched";
+for(const row of current.rows)row.check=row.file===entered?.name ? "written":"matched";
+let earlier=revising ?{...state.current,local:undefined}:undefined;
+if(!earlier && editing()){
+const original=await ask([editBase.file],editBase.entered ? editBase.file:undefined);
+if(job.signal.aborted || !finder.open)return;
+earlier=readNoteReview(original.review,true);
+for(const row of earlier.rows)row.check=editBase.entered ? "written":"matched";
 }
-render({ current, earlier });
+render({current,earlier});
 hide(finder);
 byId("question").focus();
-} catch (error) {
-if (job.signal.aborted) return;
-const reason = error.message === wrongPair ? "Choose the same file names as the current review." : reader.advice(error);
-notice.textContent = reason;
-if (reason.includes("project name")) byId("project-label").open = true;
-notice.scrollIntoView({ block: "nearest" });
-} finally {
-if (work === job) {
-work = undefined;
+}catch(error){
+if(job.signal.aborted)return;
+const reason=error.message===wrongPair ? "Choose the same file names as the current review.":reader.advice(error);
+notice.textContent=reason;
+if(reason.includes("project name"))byId("project-label").open=true;
+notice.scrollIntoView({block:"nearest"});
+}finally{
+if(work===job){
+work=undefined;
 setBusy(false);
 }
 }
 });
 
-function show(dialog) {
-if (typeof dialog.showModal === "function") dialog.showModal();
-else {
-dialog.setAttribute("open", "");
+function show(dialog){
+if(typeof dialog.showModal==="function")dialog.showModal();
+else{
+dialog.setAttribute("open","");
 dialog.querySelector("button").focus();
 }
 }
 
-function clean(dialog) {
-if (dialog === finder) {
+function clean(dialog){
+if(dialog===finder){
 resetFinder();
-} else if (dialog === loader) {
+}else if(dialog===loader){
 revision++;
-byId("paste").value = "";
-byId("file").value = "";
-byId("read").disabled = false;
-byId("import-error").textContent = "";
-} else {
-byId("brief").value = "";
-byId("brief-status").textContent = "";
+byId("paste").value="";
+byId("file").value="";
+byId("read").disabled=false;
+byId("import-error").textContent="";
+}else{
+byId("brief").value="";
+byId("brief-status").textContent="";
 }
 }
 
-function hide(dialog) {
-if (dialog.open && typeof dialog.close === "function") dialog.close();
+function hide(dialog){
+if(dialog.open && typeof dialog.close==="function")dialog.close();
 else dialog.removeAttribute("open");
 clean(dialog);
 }
 
 
-const discard = byId("discard-prompt");
-const keepEditing = () => {
-discard.hidden = true;
-editor.open = true;
+const discard=byId("discard-prompt");
+const keepEditing=()=>{
+discard.hidden=true;
+editor.open=true;
 draft.focus();
 };
-const closeFinder = (event) => {
+const closeFinder=(event)=>{
 event.preventDefault();
-if (!trail.hidden) {
+if(!trail.hidden){
 leaveLinks();
-} else if (!discard.hidden) {
+}else if(!discard.hidden){
 keepEditing();
-} else if (draft.value !== cleanText) {
+}else if(draft.value !==cleanText){
 work?.abort();
-work = undefined;
+work=undefined;
 setBusy(false);
-discard.hidden = false;
+discard.hidden=false;
 byId("keep-note").focus();
-} else hide(finder);
+}else hide(finder);
 };
-finder.querySelector("[data-close]").addEventListener("click", closeFinder);
+finder.querySelector("[data-close]").addEventListener("click",closeFinder);
 
 
-finder.addEventListener("keydown", (event) => {
-if (event.key === "Escape" && !event.isComposing) {
+finder.addEventListener("keydown",(event)=>{
+if(event.key==="Escape" && !event.isComposing){
 event.preventDefault();
-if (!event.repeat) closeFinder(event);
+if(!event.repeat)closeFinder(event);
 }
 });
-finder.addEventListener("cancel", (event) => {
-if (event.cancelable) closeFinder(event);
+finder.addEventListener("cancel",(event)=>{
+if(event.cancelable)closeFinder(event);
 else clean(finder);
 });
-byId("keep-note").addEventListener("click", keepEditing);
-byId("discard-note").addEventListener("click", () => hide(finder));
-for (const dialog of [preview, loader]) {
-dialog.querySelector("[data-close]").addEventListener("click", () => hide(dialog));
-dialog.addEventListener("cancel", () => clean(dialog));
+byId("keep-note").addEventListener("click",keepEditing);
+byId("discard-note").addEventListener("click",()=> hide(finder));
+for(const dialog of[preview,loader]){
+dialog.querySelector("[data-close]").addEventListener("click",()=> hide(dialog));
+dialog.addEventListener("cancel",()=> clean(dialog));
 }
 
-function openPacket(earlier) {
+function openPacket(earlier){
 clean(loader);
-importEarlier = earlier;
-byId("import-title").textContent = earlier ? "Compare an earlier handoff" : "Open handoff";
-byId("import-help").textContent = earlier
-? state.current.saved ? "Choose an older export from this session, agent, repository and branch." :
-state.current.selection ? "Use the same project, question and selected paths. You decide which review came first." :
+importEarlier=earlier;
+byId("import-title").textContent=earlier ? "Compare an earlier handoff":"Open handoff";
+byId("import-help").textContent=earlier
+? state.current.saved ? "Choose an older export from this session, agent, repository and branch.":
+state.current.selection ? "Use the same project, question and selected paths. You decide which review came first.":
 "Choose the same project, topic and question. You decide which file came first."
-: "Open a context query, notes review or saved Git session. A successful import replaces this view.";
+:"Open a context query, notes review or saved Git session. A successful import replaces this view.";
 show(loader);
 }
 
-async function read(raw, id) {
-if (new TextEncoder().encode(raw).length > MAX_BYTES) fail(sizeError);
+async function read(raw,id){
+if(new TextEncoder().encode(raw).length > MAX_BYTES)fail(sizeError);
 let packet;
-try {
-packet = JSON.parse(raw);
-} catch {
+try{
+packet=JSON.parse(raw);
+}catch{
 fail(malformed);
 }
-if (packet?.schema_id === "contextlattice.notes.v1" && !uniqueReviewFields(raw)) fail(wrongNote);
+if(packet?.schema_id==="contextlattice.notes.v1" && !uniqueReviewFields(raw))fail(wrongNote);
 let parsed;
-if (packet?.schema_id === "continuity_zero.v1") {
-if (!sessions) fail(unavailable);
-parsed = sessionView(await sessions.inspect(packet));
-} else {
-parsed = packet?.schema_id === "contextlattice.notes.v1" ? readNoteReview(packet) : readPacket(packet);
+if(packet?.schema_id==="continuity_zero.v1"){
+if(!sessions)fail(unavailable);
+parsed=sessionView(await sessions.inspect(packet));
+}else{
+parsed=packet?.schema_id==="contextlattice.notes.v1" ? readNoteReview(packet):readPacket(packet);
 }
-if (!loader.open || id !== revision) return;
-render(importEarlier ? { ...state, earlier: parsed } : { current: parsed });
+if(!loader.open || id !==revision)return;
+render(importEarlier ?{...state,earlier:parsed}:{current:parsed});
 hide(loader);
 byId("question").focus();
 }
 
-function showError(error) {
-const expected = [sizeError, malformed, compareError, reasonForMismatch, wrongNote, wrongPair, wrongKind, unavailable];
-byId("import-error").textContent = expected.includes(error.message) ? error.message : sessions?.advice(error) || malformed;
+function showError(error){
+const expected=[sizeError,malformed,compareError,reasonForMismatch,wrongNote,wrongPair,wrongKind,unavailable];
+byId("import-error").textContent=expected.includes(error.message)? error.message:sessions?.advice(error)|| malformed;
 }
 
-byId("file").addEventListener("change", async (event) => {
-const file = event.target.files[0];
-if (!file) return;
-const id = ++revision;
-byId("read").disabled = true;
-byId("import-error").textContent = "";
-try {
-if (file.size > MAX_BYTES) fail(sizeError);
-const bytes = await file.arrayBuffer();
-if (id === revision && loader.open) await read(new TextDecoder("utf-8", { fatal: true }).decode(bytes), id);
-} catch (error) {
-if (id === revision) showError(error);
-} finally {
-if (id === revision) {
-byId("read").disabled = false;
-byId("file").value = "";
+byId("file").addEventListener("change",async(event)=>{
+const file=event.target.files[0];
+if(!file)return;
+const id=++revision;
+byId("read").disabled=true;
+byId("import-error").textContent="";
+try{
+if(file.size > MAX_BYTES)fail(sizeError);
+const bytes=await file.arrayBuffer();
+if(id===revision && loader.open)await read(new TextDecoder("utf-8",{fatal:true}).decode(bytes),id);
+}catch(error){
+if(id===revision)showError(error);
+}finally{
+if(id===revision){
+byId("read").disabled=false;
+byId("file").value="";
 }
 }
 });
 
-byId("read").addEventListener("click", async () => {
-const id = ++revision;
-byId("import-error").textContent = "";
-byId("read").disabled = true;
-try {
-await read(byId("paste").value, id);
-} catch (error) {
-if (id === revision) showError(error);
-} finally {
-if (id === revision) byId("read").disabled = false;
+byId("read").addEventListener("click",async()=>{
+const id=++revision;
+byId("import-error").textContent="";
+byId("read").disabled=true;
+try{
+await read(byId("paste").value,id);
+}catch(error){
+if(id===revision)showError(error);
+}finally{
+if(id===revision)byId("read").disabled=false;
 }
 });
-byId("open").addEventListener("click", () => openPacket(false));
-byId("open-session").addEventListener("click", () => openPacket(false));
-byId("compare").addEventListener("click", () => openPacket(true));
-byId("remove").addEventListener("click", () => {
-render({ current: state.current });
+byId("open").addEventListener("click",()=> openPacket(false));
+byId("open-session").addEventListener("click",()=> openPacket(false));
+byId("compare").addEventListener("click",()=> openPacket(true));
+byId("remove").addEventListener("click",()=>{
+render({current:state.current});
 byId("compare").focus();
 });
-byId("show-cli").addEventListener("click", () => hide(loader));
-byId("reset").addEventListener("click", () => {
+byId("show-cli").addEventListener("click",()=> hide(loader));
+byId("reset").addEventListener("click",()=>{
 render(example("change"));
 byId("open").focus();
 });
-document.querySelectorAll("[data-demo]").forEach((button) => {
-button.addEventListener("click", () => render(example(button.dataset.demo)));
+document.querySelectorAll("[data-demo]").forEach((button)=>{
+button.addEventListener("click",()=> render(example(button.dataset.demo)));
 });
 
-async function copy(source, status) {
-try {
+async function copy(source,status){
+try{
 await navigator.clipboard.writeText(source.value ?? source.textContent);
-status.textContent = "Copied to the clipboard.";
-} catch {
-if (source.select) {
-source.hidden = false;
+status.textContent="Copied to the clipboard.";
+}catch{
+if(source.select){
+source.hidden=false;
 source.focus();
 source.select();
-} else {
-const selected = document.getSelection();
-const range = document.createRange();
+}else{
+const selected=document.getSelection();
+const range=document.createRange();
 range.selectNodeContents(source);
 selected.removeAllRanges();
 selected.addRange(range);
 }
-status.textContent = "Text selected. Use your device’s Copy command.";
+status.textContent="Text selected. Use your device’s Copy command.";
 }
 }
 
-byId("copy-command").addEventListener("click", () => copy(byId("command"), byId("command-status")));
-byId("preview").addEventListener("click", () => {
-if (!canPreview(state.current)) return;
-byId("download-review").hidden = !state.current.local;
-byId("brief").value = brief(state.current, state.demo);
+byId("copy-command").addEventListener("click",()=> copy(byId("command"),byId("command-status")));
+byId("preview").addEventListener("click",()=>{
+if(!canPreview(state.current))return;
+byId("download-review").hidden=!state.current.local;
+byId("brief").value=brief(state.current,state.demo);
 show(preview);
 });
-byId("copy").addEventListener("click", () => {
-if (preview.open && canPreview(state.current)) copy(byId("brief"), byId("brief-status"));
+byId("copy").addEventListener("click",()=>{
+if(preview.open && canPreview(state.current))copy(byId("brief"),byId("brief-status"));
 });
-function download(contents, type, name) {
-if (!contents) return;
-saveBlob(new Blob([contents + "\n"], { type }), name);
+function download(contents,type,name){
+if(!contents)return;
+saveBlob(new Blob([contents + "\n"],{type}),name);
 }
 
-function saveBlob(blob, name) {
-const url = URL.createObjectURL(blob);
-const link = node("a");
-link.href = url;
-link.download = name;
+function saveBlob(blob,name){
+const url=URL.createObjectURL(blob);
+const link=node("a");
+link.href=url;
+link.download=name;
 document.body.append(link);
 link.click();
 link.remove();
-setTimeout(() => URL.revokeObjectURL(url), 1000);
+setTimeout(()=> URL.revokeObjectURL(url),1000);
 }
-byId("save").addEventListener("click", () => {
+byId("save").addEventListener("click",()=>{
 if (preview.open && canPreview(state.current)) download(byId("brief").value, "text/plain;charset=utf-8", "contextlattice-handoff.txt");
 });
-byId("download-review").addEventListener("click", () => {
-if (!preview.open || !state.current.local || !canPreview(state.current)) return;
+byId("download-review").addEventListener("click",()=>{
+if(!preview.open || !state.current.local || !canPreview(state.current))return;
 download(JSON.stringify(state.current.local.review), "application/json", "contextlattice-notes.json");
 });
 
 
-window.addEventListener("pagehide", () => {
+window.addEventListener("pagehide",()=>{
 hide(loader);
 hide(preview);
 hide(finder);
-byId("feedback").textContent = "";
-render(example("change"), false);
+byId("feedback").textContent="";
+render(example("change"),false);
 });
 
-state = example("change");
+state=example("change");
 updatePreview(state.current);
-document.querySelectorAll("[data-demo]").forEach((button) => { button.disabled = false; });
-byId("open").disabled = byId("copy-command").disabled = false;
-byId("open-session").disabled = !sessions;
-function revealGuide() {
-if (location.hash === "#session") byId("session").open = true;
-if (location.hash === "#notes") byId("notes").open = true;
+document.querySelectorAll("[data-demo]").forEach((button)=>{button.disabled=false;});
+byId("open").disabled=byId("copy-command").disabled=false;
+byId("open-session").disabled=!sessions;
+function revealGuide(){
+if(location.hash==="#session")byId("session").open=true;
+if(location.hash==="#notes")byId("notes").open=true;
 }
 revealGuide();
-window.addEventListener("hashchange", revealGuide);
-byId("write-now").disabled = byId("find").disabled = byId("find-here").disabled = !reader;
-if (reader) {
-const fallback = byId("fallback");
-const introduce = () => {
-fallback.setAttribute("aria-hidden", "true");
+window.addEventListener("hashchange",revealGuide);
+byId("write-now").disabled=byId("find").disabled=byId("find-here").disabled=!reader;
+if(reader){
+const fallback=byId("fallback");
+const introduce=()=>{
+fallback.setAttribute("aria-hidden","true");
 byId("introduction").removeAttribute("aria-hidden");
 };
-if (fallback.contains(document.activeElement)) fallback.addEventListener("focusout", introduce, { once: true });
+if(fallback.contains(document.activeElement))fallback.addEventListener("focusout",introduce,{once:true});
 else introduce();
 }
 
 
-const demo = byId("links");
-demo.hidden = !reader?.links;
-demo.onclick = () => {
-openFinder(false, false, true);
+const demo=byId("links");
+demo.hidden=!reader?.links;
+demo.onclick=()=>{
+openFinder(false,false,true);
 byId("note-sample").click();
 explore.click();
 };
 
-const routes = ["#search", "#write", "#links"];
-if (reader && routes.includes(location.hash)) {
-window.addEventListener("load", () => requestAnimationFrame(() => {
-if (!routes.includes(location.hash) || document.querySelector("dialog[open]")) return;
-if (location.hash === "#links") demo.click();
-else openFinder(false, location.hash === "#write");
-}), { once: true });
+const routes=["#search","#write","#links"];
+if(reader && routes.includes(location.hash)){
+window.addEventListener("load",()=> requestAnimationFrame(()=>{
+if(!routes.includes(location.hash)|| document.querySelector("dialog[open]"))return;
+if(location.hash==="#links")demo.click();
+else openFinder(false,location.hash==="#write");
+}),{once:true});
 }
 })();
 </script>

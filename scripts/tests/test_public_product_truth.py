@@ -869,11 +869,19 @@ class PublicProductTruthTests(unittest.TestCase):
         for filename in sources:
             source = (site / "assets" / filename).read_text(encoding="utf-8")
             tag = "style" if filename.endswith(".css") else "script"
-            # Compute the expected bytes independently. Preserve newlines for
-            # automatic semicolon insertion, line numbers and inline comments.
-            if tag == "script" and not re.search(r"(?i)copyright|license|spdx-|`|\\\n|/\*", source):
-                source = re.sub(r"(?m)^ +", "", source)
-                source = re.sub(r"(?m)^// [^\n]*", "", source)
+            # Independently compute bytes using a split around quoted strings.
+            if tag == "script" and not re.search(r"(?i)copyright|license|spdx-|\x60|\\\n|/\*|[\r\u2028\u2029]", source):
+                def expected(line):
+                    line = line.lstrip(" ")
+                    if line.startswith("// "):
+                        return ""
+                    if "/" in line:
+                        return line
+                    parts = re.split(r'''("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')''', line)
+                    for i in range(0, len(parts), 2):
+                        parts[i] = re.sub(r" *([(){}\[\],;:=]) *", r"\1", parts[i])
+                    return "".join(parts)
+                source = "\n".join(expected(line) for line in source.split("\n"))
             self.assertIn(f"<{tag}>{source}</{tag}>", bundle)
             digest = base64.b64encode(hashlib.sha256(source.encode()).digest()).decode()
             self.assertEqual(bundle.count(f"'sha256-{digest}'"), 1)
@@ -884,6 +892,15 @@ class PublicProductTruthTests(unittest.TestCase):
         with patch.object(Path, "read_text", return_value=regular):
             self.assertEqual(asset("reader.js"), "\n//! Notice\nwork('   text'); // keep\n\tmore();\n")
             self.assertEqual(asset("viewer.css"), regular)
+        for script, compact in (
+            ('f ( "a, b", "x = y", x ++ + y );', 'f("a, b","x = y",x ++ + y);'),
+            (r"""x = 'it\\\'s ( x )';""", r"""x='it\\\'s ( x )';"""),
+            ('if (/x, y/.test(v)) go();', 'if (/x, y/.test(v)) go();'),
+            ('return\n  (v) => v;', 'return\n(v)=> v;'),
+            ('let v = "a\u2028b";', 'let v = "a\u2028b";'),
+        ):
+            with self.subTest(script=script), patch.object(Path, "read_text", return_value=script):
+                self.assertEqual(asset("reader.js"), compact)
         for literal in ("  // Copyright owner\n", "  /* title\n // */\n  done();\n", "  const text = `a\n   b`;\n", "  const text = 'a\\\n   b';\n"):
             with self.subTest(literal=literal), patch.object(Path, "read_text", return_value=literal):
                 self.assertEqual(asset("reader.js"), literal)

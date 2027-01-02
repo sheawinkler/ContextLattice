@@ -10,6 +10,7 @@ import argparse
 import base64
 import hashlib
 from pathlib import Path
+import re
 
 SITE = Path(__file__).resolve().parents[1] / "docs/public_overview"
 OUTPUT = SITE / "assets/contextlattice-offline.html"
@@ -35,6 +36,23 @@ def split_section(page: str, name: str) -> tuple[str, str, str]:
     return before.rstrip(), section.strip(), after.lstrip("\n")
 
 
+# Only remove ASCII spaces next to punctuation on a single line. Keep
+# newlines for automatic semicolon insertion. Quoted strings stay intact,
+# and lines with possible regular expressions or comments are left alone.
+SCRIPT_SPACE = re.compile(
+    r'''"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|(?<=[(){}\[\],;:=]) +| +(?=[(){}\[\],;:=])'''
+)
+
+
+def script_line(line: str) -> str:
+    line = line.lstrip(" ")
+    if line.startswith("// "):
+        return ""
+    if "/" in line:
+        return line
+    return SCRIPT_SPACE.sub(lambda m: "" if m[0].startswith(" ") else m[0], line)
+
+
 def asset(name: str) -> str:
     text = (SITE / "assets" / name).read_text(encoding="utf-8")
     if any(tag in text.lower() for tag in ("</script", "</style", "<!--", "<script")):
@@ -44,9 +62,8 @@ def asset(name: str) -> str:
     # block comment can make apparently empty lines part of another token.
     if any(token in text.lower() for token in ("copyright", "license", "spdx-")):
         return text
-    if name.endswith(".js") and not any(token in text for token in ("`", "\\\n", "/*")):
-        lines = (line.lstrip(" ") for line in text.split("\n"))
-        return "\n".join("" if line.startswith("// ") else line for line in lines)
+    if name.endswith(".js") and not any(token in text for token in ("\x60", "\\\n", "/*", "\r", "\u2028", "\u2029")):
+        return "\n".join(script_line(line) for line in text.split("\n"))
     return text
 
 
