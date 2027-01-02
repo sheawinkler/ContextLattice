@@ -117,14 +117,9 @@ class PricingPlanLinkTests(unittest.TestCase):
             target = urlsplit(parser.links[plan_id])
             if not plan["paid"]:
                 self.assertEqual(target.path, "installation.html")
-            elif plan["pricing"]["custom"]:
-                self.assertEqual(target.scheme, "mailto")
-                self.assertEqual(target.path, "hello@contextlattice.io")
             else:
-                self.assertEqual(target.scheme, "https")
-                self.assertEqual(target.netloc, "app.contextlattice.io")
-                self.assertEqual(target.path, "/billing")
-                self.assertEqual(parse_qs(target.query), {"plan": [plan_id]})
+                self.assertEqual(target.geturl(), "app.html#account")
+                self.assertIn(plan_id, parser.requests)
 
     def test_public_requests_agree_with_readme_and_contract(self):
         generator = runpy.run_path(str(ROOT / "scripts/generate_commercial_truth.py"))

@@ -82,17 +82,13 @@
 
     <section class="section" id="integration-paid-host">
       <article class="card">
-        <div class="kicker">Hosted default</div>
-        <h3>Use a dedicated app host for paid runtime and billing operations</h3>
-        <div class="priority-row"><span class="priority-chip required">Required</span></div>
-        <p>Default host split for production is marketing on <code>contextlattice.io</code> and paid app/API on <code>app.contextlattice.io</code>.</p>
+        <div class="kicker">Local integration</div>
+        <h3>Start with a gateway you control</h3>
+        <p>Hosted sign-in and checkout are paused. You can still test a handoff with the free CLI and your own gateway.</p>
         <ul class="spec-list">
-          <li><strong>Marketing/public site:</strong> <code>https://contextlattice.io</code></li>
-          <li><strong>Paid app + dashboard + API:</strong> <code>https://app.contextlattice.io</code></li>
-          <li><strong>Billing infrastructure:</strong> managed on the app host via deployment-specific configuration.</li>
-          <li><strong>Wallet/card checkout:</strong> unified purchase flow with provider-specific verification handled server-side.</li>
-          <li><strong>Apple Pay + Google Pay:</strong> available through Stripe checkout when supported by device/browser.</li>
-          <li><strong>Admin verification controls:</strong> restricted to owner/admin authenticated operations.</li>
+          <li><a href="installation.html">Install the local runtime</a> and start the gateway.</li>
+          <li>Connect your clients to the same project on that gateway.</li>
+          <li><a href="index.html#first-handoff">Test recall in a second terminal</a> before adding other tools.</li>
         </ul>
       </article>
     </section>

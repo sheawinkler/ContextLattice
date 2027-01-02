@@ -949,18 +949,24 @@ class PublicProductTruthTests(unittest.TestCase):
                 self.assertEqual(tag, "a")
                 self.assertIn(attrs["href"], {"#" + item for item in ids})
 
-    def test_dashboard_navigation_has_a_local_option_before_sign_in(self) -> None:
+    def test_public_site_keeps_account_help_local_during_the_hosted_pause(self) -> None:
         site = ROOT / "docs/public_overview"
-        for page in site.rglob("*.html"):
+        for page in list(site.rglob("*.html")) + list(site.rglob("*.js")):
             with self.subTest(page=page.relative_to(site)):
                 markup = page.read_text(encoding="utf-8")
+                self.assertNotIn("app.contextlattice.io", markup.lower())
+                self.assertNotIn("api.contextlattice.io", markup.lower())
                 if page.name == "app.html":
-                    self.assertIn('href="https://app.contextlattice.io/console"', markup)
                     self.assertIn('href="index.html#handoff"', markup)
                     self.assertIn('href="installation.html"', markup)
                     self.assertIn('href="#account"', markup)
-                else:
-                    self.assertNotIn('href="https://app.contextlattice.io/console"', markup)
+                    self.assertIn('id="account"', markup)
+                    self.assertIn("Hosted sign-in, downloads and checkout are paused", markup)
+                    self.assertIn('href="premium.html#plans"', markup)
+                if page.name == "premium.html":
+                    self.assertIn("Hosted checkout is paused", markup)
+                    self.assertIn('id="pilot-public"', markup)
+                    self.assertIn("GitHub requests are public", markup)
 
     def test_plan_guide_uses_the_same_terms_as_the_plan_cards(self) -> None:
         class GuideTerms(HTMLParser):
@@ -1068,7 +1074,7 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertNotIn('class="lane-table"', premium)
         self.assertIn('href="styles-editorial.css?v=20260724c"', premium)
         self.assertIn('href="styles-pricing.css?v=20270102a"', premium)
-        self.assertIn('src="assets/plan-guide.js?v=20270102a"', premium)
+        self.assertIn('src="assets/plan-guide.js?v=20270102b"', premium)
 
         for plan, (attrs, card) in zip(contract["plans"], cards, strict=True):
             self.assertEqual(attrs.get("id"), f"plan-{plan['id']}")

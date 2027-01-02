@@ -815,12 +815,12 @@ async function auditPlanGuide(page, prefix, failures) {
   await page.reload({ waitUntil: "domcontentloaded" });
   await period.waitFor();
   const annualTotal = await teamPrice.getAttribute("data-annual");
-  const selected = new URL(await page.locator("#plan-team .plan-cta").getAttribute("href"));
+  const selected = await page.locator("#plan-team .plan-cta").getAttribute("href");
   if (new URL(page.url()).searchParams.get("interval") !== "annual" ||
       await toggle.getAttribute("aria-pressed") !== "true" ||
       !(await teamPrice.innerText()).startsWith("$" + annualTotal) ||
-      selected.searchParams.get("interval") !== "annual") {
-    failures.push(`${prefix}: the annual selection did not reach the price and account link`);
+      selected !== "app.html#account") {
+    failures.push(`${prefix}: the annual selection lost its price or changed account help`);
   }
   await page.locator("#plan-team .plan-draft").click();
   if (await pilot.locator("#pilot-term").inputValue() !== "annual" ||
@@ -831,7 +831,7 @@ async function auditPlanGuide(page, prefix, failures) {
   await pilot.locator("#pilot-close").click();
   if (new URL(page.url()).searchParams.has("interval") ||
       await toggle.getAttribute("aria-pressed") !== "false" ||
-      (await page.locator("#plan-team .plan-cta").getAttribute("href")).includes("interval=")) {
+      await page.locator("#plan-team .plan-cta").getAttribute("href") !== "app.html#account") {
     failures.push(`${prefix}: changing the pilot back to monthly left a stale annual selection`);
   }
   await need.selectOption("shared_workspace_controls");
@@ -847,6 +847,12 @@ async function auditPlanGuide(page, prefix, failures) {
   const body = await content.inputValue();
   const annual = await page.locator("#plan-team .plan-price").getAttribute("data-annual");
   const request = new URL(await pilot.locator("#pilot-inquiry").getAttribute("href"));
+  const form = pilot.locator("#pilot-public");
+  if (!(await form.isVisible()) ||
+      await form.getAttribute("href") !== await page.locator("#plan-team .plan-request").getAttribute("href") ||
+      !body.includes("Hosted checkout is paused")) {
+    failures.push(`${prefix}: pilot lost the public plan link or hosted status`);
+  }
   if (!body.includes("Team") || !body.includes("$" + annual + " per year") ||
       !body.includes("--project handoff-empty") || !body.includes("notes/archive.md") ||
       request.protocol !== "mailto:" || !request.searchParams.get("body")?.includes("Annual")) {
@@ -857,7 +863,7 @@ async function auditPlanGuide(page, prefix, failures) {
   }
   await count.fill("6");
   if (!(await pilot.locator("#pilot-download").isDisabled()) ||
-      await content.inputValue() || await pilot.locator("#pilot-inquiry").getAttribute("href")) {
+      await content.inputValue() || await form.getAttribute("href") || await pilot.locator("#pilot-inquiry").getAttribute("href")) {
     failures.push(`${prefix}: pilot kept an invalid offer`);
   }
   await page.keyboard.press("Escape");
