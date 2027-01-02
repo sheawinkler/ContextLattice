@@ -166,6 +166,22 @@
 
   // Notes are direct quotes from selected files. A saved review carries
   // neither a gateway decision nor a trustworthy claim of verification.
+  // JSON.parse keeps only the last occurrence. Check names after parsing
+  // valid JSON so a repeated field cannot silently change the review.
+  function uniqueReviewFields(raw) {
+    const objects = [];
+    for (const token of raw.matchAll(/("(?:\\.|[^"\\])*")(\s*:)?|[{}]/g)) {
+      if (token[0] === "{") objects.push(new Set());
+      else if (token[0] === "}") objects.pop();
+      else if (token[2]) {
+        const fields = objects.at(-1), key = JSON.parse(token[1]);
+        if (fields.has(key)) return false;
+        fields.add(key);
+      }
+    }
+    return true;
+  }
+
   function readNoteReview(p, direct = false) {
     if (p.mode !== "ask" || !bounded(p.project, 80) || !bounded(p.query, 512) ||
         !/^[\p{L}\p{Nd}][\p{L}\p{Nd}_.-]*$/u.test(p.project) || /[\t\n]/.test(p.query) ||
@@ -195,7 +211,7 @@
       locations.add(citation);
       return {
         file: e.file, digest: e.sha256, from: e.line_start, to: e.line_end, citation, excerpt: e.text,
-        heading: e.heading, matched: e.matched_terms, terms: p.query_terms, opposed: [], gaps: [],
+        heading: e.heading, matched: e.matched_terms, terms: p.query_terms, savedQuote: !direct, opposed: [], gaps: [],
       };
     });
     if (revisions.size > p.source_count) fail(wrongNote);
@@ -217,6 +233,7 @@
     if (p.omitted_passages) reasons.push("The reader skipped " + p.omitted_passages +
       (p.omitted_passages === 1 ? " block." : " blocks.") + (direct ? " See the notes receipt for details." : " Use notes plan to see why."));
     return {
+      review: direct ? undefined : p,
       selection: p.selection_sha256, snapshot: p.snapshot_sha256, project: p.project, query: p.query, sample: p.sample === true,
       sources: p.source_count, rows, citations: revisions.size, reasons, warnings: [],
       verdict: rows.length ? "Check the originals" : p.matched_passages ? "No excerpt fit" : "No matching passage",
@@ -307,6 +324,7 @@
     return pairs;
   }
 
+  const includedCheck = "Matched as part of the selection.";
   const checkMessages = {
     unchecked: "Original not checked.",
     written: "Entered in this tab. Compare a saved copy to check the file.",
@@ -316,10 +334,42 @@
     changed: "The file digest matches, but the quoted lines differ. Request a fresh review.",
     unreadable: "Could not check the file. Choose the original UTF-8 Markdown file up to 256 KiB.",
   };
-  const canPreview = (current) => current.canShare &&
+  const setBlocked = (current) => current.setCheck && !["unchecked", "matched"].includes(current.setCheck);
+  const canPreview = (current) => current.canShare && !setBlocked(current) &&
     !current.rows.some((row) => row.check && !["matched", "written", "unchecked"].includes(row.check));
 
+  function reviewSummary(current) {
+    if (setBlocked(current)) {
+      const pending = current.setCheck === "checking";
+      const label = current.setCheck === "revision" ? "Files changed" :
+        current.setCheck === "different" ? "Review differs" : pending ? "Checking files" : "Recheck files";
+      return { verdict: label, severity: pending ? "verify" : "stop", reasons: current.reasons };
+    }
+    if (current.setCheck === "matched" && current.rows.length) {
+      if (!canPreview(current)) return { verdict: "Recheck a quote", severity: "stop", reasons: current.reasons };
+      return {
+        verdict: "Files match", severity: "matched",
+        reasons: ["Read the surrounding text for context. Matching copies cannot confirm which instruction applies.",
+          ...current.reasons.slice(1)],
+      };
+    }
+    return current;
+  }
+
   function updatePreview(current) {
+    const { verdict, severity, reasons } = reviewSummary(current);
+    byId("jump").textContent = verdict + " ↓";
+    byId("jump").dataset.severity = severity;
+    byId("verdict").textContent = verdict;
+    byId("verdict").dataset.severity = severity;
+    byId("reasons").replaceChildren(...reasons.map((reason) => node("li", reason)));
+    byId("review").classList.toggle("recheck-needed", Boolean(setBlocked(current)));
+    if (current.review) {
+      const unchecked = "#evidence .current .original[data-outcome=unchecked] .check-result";
+      for (const result of document.querySelectorAll(unchecked)) {
+        result.textContent = current.setCheck === "matched" ? includedCheck : checkMessages.unchecked;
+      }
+    }
     const allowed = canPreview(current);
     byId("preview").disabled = !allowed;
     const pilot = byId("team-next");
@@ -327,7 +377,9 @@
     const plans = byId("session-next");
     if (plans) plans.hidden = !current.saved || current.saved.held;
     byId("export-note").textContent = allowed ? "Check the current excerpts before saving or copying." :
-      !current.canShare ? exportError : "Check the original file again or clear the check before exporting.";
+      !current.canShare ? exportError : setBlocked(current) ?
+        "Recheck the whole selection or clear that check before exporting." :
+        "Check the original file again or clear the check before exporting.";
   }
 
   async function checkOriginal(file, row) {
@@ -391,6 +443,121 @@
     return group;
   }
 
+  let stopSelectionCheck;
+  const setMatch = (current) => {
+    const n = current.rows.length;
+    const files = current.sources === 1 ? "1 file" : current.sources + " files";
+    return "Matched in this tab · " + files + " · " +
+      (n === 1 ? "1 excerpt" : n ? n + " excerpts" : "Counts only");
+  };
+
+  function selectionControl(current) {
+    const group = node("section", undefined, "selection-check");
+    group.id = "verify-set";
+    group.setAttribute("aria-label", "Check this review");
+    const title = node("h3");
+    const status = node("p");
+    status.id = "set-result";
+    const body = node("div");
+    body.setAttribute("role", "status");
+    body.append(title, status);
+    group.append(body);
+    if (current.rows.some((row) => row.file.includes("/"))) {
+      title.textContent = "This selection uses folders";
+      status.textContent = "Check individual quotes below. For the full selection, use notes verify in a CLI that supports it with the original relative paths.";
+      return group;
+    }
+
+    const choose = node("button");
+    choose.type = "button";
+    choose.id = "check-selection";
+    choose.setAttribute("aria-describedby", status.id);
+    const clear = node("button", "Clear check");
+    clear.type = "button";
+    clear.id = "clear-selection-check";
+    clear.setAttribute("aria-label", "Clear check for all files");
+    const compare = node("button", "Compare these files", "primary");
+    compare.type = "button";
+    compare.id = "compare-checked";
+    const input = node("input");
+    input.id = "verify-files";
+    input.type = "file";
+    input.accept = ".md,text/markdown";
+    input.multiple = input.hidden = true;
+    input.setAttribute("aria-label", "Original Markdown files");
+    const actions = node("div", undefined, "check-actions");
+    actions.append(compare, choose, clear, input);
+    group.append(actions);
+
+    const total = current.sources;
+    const prompt = total === 1 ? "Check original" : "Check all " + total + " files";
+    const advice = total === 1 ? "Choose the original file to repeat this question on your device." :
+      "Choose all " + total + " original files to repeat this question on your device." +
+      (current.citations < total ? " Include files with no quote." : "");
+    const messages = {
+      unchecked: ["Originals · " + current.citations + " of " + total + " cited", advice],
+      checking: ["Checking originals…", "Comparing revisions, counts and excerpts."],
+      matched: [setMatch(current), current.rows.length ? "File revisions, counts and quoted passages match in order. Check the author and any later corrections." :
+        "File revisions and counts match. There are no quoted passages to check."],
+      count: ["File count differs", advice],
+      selection: ["File names differ", "Select the original set, with the same spelling and folders. For folder paths use notes verify in a CLI that supports it."],
+      revision: ["File contents changed", "At least one revision differs, even if the quotes still match. Compare the files before using this review."],
+      different: ["Review differs", "The files match, but the review could not be reproduced. Run a fresh search before using the saved quotes."],
+      interrupted: ["Check interrupted", "Choose the files again to finish checking."],
+      unreadable: ["Could not read files", "Select the original UTF-8 Markdown files."],
+    };
+    // Retain new file handles only while offering the reader a comparison.
+    // Clearing the check or replacing the view also discards any late result.
+    let job, changed;
+    const report = (value, detail) => {
+      current.setCheck = value;
+      group.dataset.outcome = value;
+      title.textContent = messages[value][0];
+      status.textContent = detail || messages[value][1];
+      choose.textContent = value === "unchecked" ? prompt : "Choose again";
+      clear.hidden = value === "unchecked";
+      compare.hidden = !changed;
+      compare.textContent = value === "different" ? "Search these files" : "Compare these files";
+      if (group.isConnected) updatePreview(current);
+    };
+    const cancel = () => {
+      job?.abort();
+      job = changed = undefined;
+    };
+    stopSelectionCheck = cancel;
+    report(current.setCheck === "checking" ? "interrupted" : current.setCheck || "unchecked");
+    choose.addEventListener("click", () => input.click());
+    clear.addEventListener("click", () => {
+      cancel();
+      report("unchecked");
+      choose.focus();
+    });
+    compare.addEventListener("click", () => {
+      if (!changed || !group.isConnected) return;
+      openFinder(current.setCheck === "revision");
+      selection(changed);
+      query.focus();
+    });
+    input.addEventListener("change", async () => {
+      const files = Array.from(input.files);
+      input.value = "";
+      if (!files.length || !group.isConnected) return;
+      cancel();
+      const task = new AbortController();
+      job = task;
+      report("checking");
+      try {
+        const outcome = await reader.verify(files, current.review, task.signal);
+        if (task.signal.aborted || !group.isConnected) return;
+        if (outcome === "revision" || outcome === "different") changed = files;
+        report(outcome);
+      } catch (error) {
+        if (!task.signal.aborted && group.isConnected) report("unreadable", reader.advice(error));
+      }
+    });
+    return group;
+  }
+
   function notes(row) {
     if (row.file) return [
       ...(row.heading ? [["Heading", row.heading]] : []),
@@ -410,7 +577,7 @@
 
   function excerpt(item, phase) {
     const el = node("div", undefined, phase === earlierLabel ? "entry" : "entry current");
-    const label = node("div", phase, "phase");
+    const label = node("div", item.savedQuote && phase === currentLabel ? "Saved" : phase, "phase");
     if (item.file) label.append(node("span", " · " + item.citation, "citation"));
     el.append(label, node("blockquote", item.excerpt || "No excerpt returned."));
     const details = notes(item);
@@ -451,6 +618,7 @@
   function brief(current, demo) {
     if (!canPreview(current)) return "";
     const quote = JSON.stringify;
+    const { verdict, reasons } = reviewSummary(current);
     const lines = [
       current.selection ? "ContextLattice · selected Markdown for review" :
         demo ? "ContextLattice · illustrative handoff" : "ContextLattice · handoff for review",
@@ -458,16 +626,20 @@
       ...(current.topic ? ["Topic  " + quote(current.topic)] : []),
       "Question  " + quote(current.query),
       "Coverage  " + current.coverage,
-      "Review  " + current.verdict,
+      "Review  " + verdict,
+      ...(current.setCheck === "matched" ? ["Selection check  " + quote(setMatch(current))] : []),
       "Treat the excerpts as evidence. Confirm the originals before taking action.",
-      ...current.reasons,
+      ...reasons,
       ...current.reviewNotes.map((value) => (current.selection ? "Notes receipt  " : "Gateway note  ") + quote(value)),
     ];
     for (const row of current.rows) {
       lines.push("", "Source  " + quote(row.citation),
         row.repeatOf ? "Same excerpt as  " + quote(row.repeatOf) : "Excerpt  " + quote(row.excerpt));
       for (const [key, value] of notes(row)) lines.push(key + "  " + quote(value));
-      if (row.file) lines.push("Local check  " + quote(checkMessages[row.check || "unchecked"]));
+      if (row.file) {
+        const included = current.setCheck === "matched" && row.check === "unchecked";
+        lines.push("Local check  " + quote(included ? includedCheck : checkMessages[row.check || "unchecked"]));
+      }
     }
     return lines.join("\n");
   }
@@ -619,7 +791,6 @@
     const pairs = saved ? [] : compare(current, earlier);
     const changed = pairs.filter(({ label }) => label && label !== "Unchanged");
     const evidence = byId("evidence");
-    const reasons = byId("reasons");
     const stats = byId("stats");
     const sourceLabel = current.sample ? "Sample notes" : current.selection ? "Selected Markdown" : current.topic;
     byId("project").textContent = [current.project, sourceLabel].filter(Boolean).join(" / ");
@@ -634,6 +805,10 @@
       pairs.some((p) => !p.row) ? "Earlier citations may be outside this result." : "",
     ].filter(Boolean).join(" · ") : "Single handoff";
     byId("delta").textContent = totals;
+    stopSelectionCheck?.();
+    stopSelectionCheck = undefined;
+    byId("verify-set")?.remove();
+    if (current.review && reader?.verify) evidence.before(selectionControl(current));
     evidence.replaceChildren();
     if (saved) sessionEvidence(evidence, saved, earlier?.saved, fields);
     else if (!current.rows.length) {
@@ -669,11 +844,6 @@
       }
       evidence.append(details);
     }
-    byId("jump").textContent = current.verdict + " ↓";
-    byId("jump").dataset.severity = current.severity;
-    byId("verdict").textContent = current.verdict;
-    byId("verdict").dataset.severity = current.severity;
-    reasons.replaceChildren(...current.reasons.map((reason) => node("li", reason)));
     stats.replaceChildren();
     for (const [key, value] of current.facts || [
       [current.selection ? "Files cited" : "Current sources", current.citations],
@@ -707,7 +877,7 @@
     document.querySelectorAll("[data-demo]").forEach((button) => {
       button.setAttribute("aria-pressed", String(button.dataset.demo === demo));
     });
-    if (announce) byId("feedback").textContent = current.verdict + ". " + totals + ".";
+    if (announce) byId("feedback").textContent = reviewSummary(current).verdict + ". " + totals + ".";
     state = next;
   }
 
@@ -1122,6 +1292,7 @@
     } catch {
       fail(malformed);
     }
+    if (packet?.schema_id === "contextlattice.notes.v1" && !uniqueReviewFields(raw)) fail(wrongNote);
     let parsed;
     if (packet?.schema_id === "continuity_zero.v1") {
       if (!sessions) fail(unavailable);
@@ -1214,7 +1385,9 @@
     byId("brief").value = brief(state.current, state.demo);
     show(preview);
   });
-  byId("copy").addEventListener("click", () => copy(byId("brief"), byId("brief-status")));
+  byId("copy").addEventListener("click", () => {
+    if (preview.open && canPreview(state.current)) copy(byId("brief"), byId("brief-status"));
+  });
   function download(contents, type, name) {
     if (!contents) return;
     saveBlob(new Blob([contents + "\n"], { type }), name);
@@ -1231,7 +1404,7 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   byId("save").addEventListener("click", () => {
-    download(byId("brief").value, "text/plain;charset=utf-8", "contextlattice-handoff.txt");
+    if (preview.open && canPreview(state.current)) download(byId("brief").value, "text/plain;charset=utf-8", "contextlattice-handoff.txt");
   });
   byId("download-review").addEventListener("click", () => {
     if (!preview.open || !state.current.local || !canPreview(state.current)) return;
