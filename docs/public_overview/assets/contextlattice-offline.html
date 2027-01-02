@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-zTlkwQ16/sJ6WfHRjRU5JjMI9541A8bmqX0R3ftpTUs='; script-src 'sha256-su5KalC5rYsInHPe5uzQNce306TbgNqza7h1wZOpMD0=' 'sha256-wj4L7gw/jMx5+IToe+3j+4bb/BjF34+ow6eI6m9bVbI=' 'sha256-J1eA9PHDGMsPydRSBNGSQ8F/bAYBEdFRdu0kWv7BTZ8='" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-+qQvl1vwq5xo/dqJSFu83TrUqr2nPTmT15xv9jZVpqU='; script-src 'sha256-su5KalC5rYsInHPe5uzQNce306TbgNqza7h1wZOpMD0=' 'sha256-wj4L7gw/jMx5+IToe+3j+4bb/BjF34+ow6eI6m9bVbI=' 'sha256-l4hEB/l6DJkzbXfa5GN9BS5e9hI8ipIfvAT/IXvQf2M='" />
   <meta name="referrer" content="no-referrer" />
   <title>ContextLattice · Offline review</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHJlY3Qgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiByeD0iNCIgZmlsbD0iIzEwMTAwZiIvPjxwYXRoIGQ9Im0yIDcgMTAtNSAxMCA1LTEwIDV6TTIgMTJsMTAgNSAxMC01TTIgMTdsMTAgNSAxMC01IiBmaWxsPSJub25lIiBzdHJva2U9IiNjN2ZmNGEiIHN0cm9rZS13aWR0aD0iMiIvPjwvc3ZnPg==" />
@@ -372,6 +372,38 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
   .canvas, .canvas * { color: black !important; background: white !important; }
   .entry, article { break-inside: avoid; }
 }
+
+#explore { width: 100%; justify-content: space-between; color: var(--lime); margin-bottom: .65rem; }
+#note-links p { font-size: .9rem; }
+.trail-bar, .trail-step { display: flex; flex-wrap: wrap; gap: .62rem; }
+.trail-bar { margin-top: 1rem; }
+.trail-bar select {
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  padding: .45rem;
+  font: inherit;
+  min-width: 0;
+  flex: 1 1 11rem;
+  min-height: 44px;
+}
+.trail-bar button { max-width: 100%; }
+.trail-quote {
+  margin-top: .8rem;
+  border-inline-start: 2px solid var(--lime);
+  background: var(--bg);
+  padding: .85rem;
+}
+.trail-quote code { color: var(--lime); font-size: .83rem; unicode-bidi: plaintext; }
+.trail-quote blockquote { margin: .65rem 0 1rem; white-space: pre-wrap; unicode-bidi: plaintext; }
+.trail-quote button { max-width: 100%; font-size: .92rem; }
+#note-links h4 { margin: 1.25rem 0 .65rem; font-size: 1rem; }
+.trail-step { width: 100%; justify-content: space-between; text-align: start; margin-bottom: .85rem; }
+.trail-step span { font: .82rem/1.45 var(--mono); color: var(--lime); }
+.trail-quote textarea { margin-top: .75rem; }
+#note-links details { margin: .75rem 0; }
+#note-links details summary { color: var(--amber); }
+#links { margin-block: .8rem; max-width: 100%; color: var(--lime); }
 </style>
 </head>
 <body>
@@ -500,6 +532,7 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
       <summary>Reopen a review and check the original files</summary>
       <p>Choose <strong>Open handoff</strong> and select your saved review JSON. Reopened excerpts start unchecked. Repeat the question against all the originals, including files without quotes. The brief records which checks you made.</p>
       <p>You can also use the local CLI if it includes <code>contextlattice notes --help</code>. Replace the example paths with your own files.</p>
+      <button type="button" id="links" hidden>Follow sample links</button>
       <code>contextlattice notes plan --project harbor --file Decisions.md --file meetings/Review.md</code>
       <p>Check the file list and skipped blocks. Then run the query and paste the full JSON from this second command into <strong>Open handoff</strong>.</p>
       <code>contextlattice notes ask --project harbor --file Decisions.md --file meetings/Review.md --query "parcel 1048"</code>
@@ -521,7 +554,8 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
         <button type="button" id="discard-note">Discard edits</button>
       </div>
     </div>
-    <p id="find-help">Search by word, date or ID. No uploads.</p>
+    <p id="find-help">Find a passage or follow links between .md files. No uploads.</p>
+    <section id="note-links" aria-label="Links between selected notes" hidden></section>
     <form id="find-form" autocomplete="off" novalidate>
       <label for="note-query">Question or keywords</label>
       <input id="note-query" type="text" placeholder="Try parcel 1048" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" translate="no" required />
@@ -549,6 +583,7 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
       <p id="limits">32 files · 256 KiB each · 2 MiB total</p>
       <p id="selection-count" role="status"></p>
       <ul id="file-list" aria-label="Selected files" translate="no"></ul>
+      <button type="button" id="explore" hidden>Explore links <span aria-hidden="true">→</span></button>
       <div id="copy-actions" hidden>
         <button type="button" id="edit-copy">Edit a copy</button>
         <span>Compare edits with the selected file.</span>
@@ -2158,6 +2193,7 @@ draft.setAttribute("aria-invalid", String(over));
 byId("draft-state").textContent = draft.value ? " · " + (over ? "Too large" : editBase ? "Copy" : noteName) : "";
 byId("save-note").disabled = Boolean(work) || over || !draft.value.trim();
 byId("note-sample").disabled = Boolean(work) || Boolean(draft.value);
+explore.hidden = revising || Boolean(selectionError) || !reader?.links || (!chosen.length && !draft.value.trim());
 editor.hidden = sample;
 byId("discard-files").textContent = selectionError ? "Clear selection" : draft.value ? "Clear files only" : "Clear selection";
 }
@@ -2188,6 +2224,195 @@ new Blob([draft.value], { type: "text/markdown;charset=utf-8" });
 if (copy.size <= MAX_BYTES) saveBlob(copy, copyName());
 });
 
+const trail = byId("note-links"), explore = byId("explore");
+const closeSearch = finder.querySelector("[data-close]");
+function leaveLinks() {
+if (trail.hidden) return;
+work?.abort();
+work = undefined;
+trail.replaceChildren();
+trail.hidden = true;
+byId("find-form").hidden = byId("find-help").hidden = false;
+byId("find-title").textContent = trail.dataset.title;
+closeSearch.textContent = "Close";
+setBusy(false);
+explore.focus();
+}
+
+function displayLinks(data, files, label) {
+const sources = data.sources, history = [];
+const byFile = (file) => sources.find((s) => s.file === file);
+const control = (title, run) => {
+const button = node("button", title);
+button.type = "button";
+button.onclick = run;
+return button;
+};
+const menu = node("select");
+menu.setAttribute("aria-label", "Choose a note");
+menu.translate = false;
+menu.append(new Option("Switch note", ""));
+menu.options[0].disabled = true;
+for (const item of sources) menu.append(new Option(item.file, item.file));
+menu.hidden = sources.length < 2;
+const previous = control("← Previous note", () => render(history.pop()));
+const body = node("div");
+const bar = node("div", undefined, "trail-bar");
+bar.append(menu, previous);
+trail.replaceChildren(bar, body);
+closeSearch.textContent = "Back to search";
+trail.dataset.title = byId("find-title").textContent;
+byId("find-title").textContent = sample ? "Sample links" : "Note links";
+byId("find-form").hidden = byId("find-help").hidden = true;
+trail.hidden = false;
+
+function render(view) {
+const { source, quote, reason } = view;
+const move = (next) => {
+if (work) return;
+if (history.length === 32) history.shift();
+history.push(view);
+render(next);
+};
+menu.value = "";
+menu.onchange = () => { if (menu.value) move(start(byFile(menu.value))); };
+previous.hidden = !history.length;
+const title = node("h3", source.file);
+title.tabIndex = -1;
+title.translate = false;
+const intro = node("div", undefined, "trail-quote");
+const detail = node("p", reason);
+detail.translate = false;
+body.replaceChildren(detail, title, intro);
+if (quote) {
+const ref = quote.file + ":" + quote.line_start +
+(quote.line_end === quote.line_start ? "" : "–" + quote.line_end);
+const citation = ref + (quote.heading ? " · " + quote.heading : "");
+const cite = node("code", citation);
+cite.translate = false;
+const text = node("blockquote", quote.text);
+text.translate = false;
+const status = node("p");
+status.setAttribute("role", "status");
+const button = control("Copy with source", async () => {
+if (work) return;
+const job = work = new AbortController();
+for (const el of trail.querySelectorAll("button, select")) el.disabled = true;
+status.textContent = "Checking all selected files…";
+try {
+const fresh = await reader.links(files, label, job.signal);
+if (job.signal.aborted) return;
+if (fresh.snapshot_sha256 !== data.snapshot_sha256) throw new Error();
+const field = node("textarea");
+field.readOnly = true;
+field.rows = 6;
+field.translate = false;
+field.setAttribute("aria-label", "Excerpt with source");
+field.value = (sample ? "Sample · " : "") + citation + "\n" + quote.text +
+"\nSHA-256 " + quote.sha256 + "\nSelected copy. Verify before acting." +
+(source.omissions ? "\nSkipped blocks in this file · " + source.omissions : "");
+field.hidden = true;
+intro.append(field);
+await copy(field, status);
+if (field.hidden) field.remove();
+else button.hidden = true;
+} catch {
+if (!job.signal.aborted) {
+const warning = node("p", "Could not recheck these files. Return to search and choose them again.");
+warning.setAttribute("role", "alert");
+trail.replaceChildren(warning);
+closeSearch.focus();
+}
+} finally {
+if (work === job) {
+work = undefined;
+for (const el of trail.querySelectorAll("button, select")) el.disabled = false;
+if (button.isConnected && !button.hidden) button.focus({ preventScroll: true });
+}
+}
+});
+intro.append(cite, text, button, status);
+} else {
+intro.append(node("p", source.first ? "This section has no unique reviewed passage." :
+"No reviewed passage in this note."));
+}
+function group(back) {
+const files = back ? source.backlinks : source.links;
+if (!files.length) return;
+const heading = node("h4", (back ? "Linked from" : "Links to") + " · " + files.length);
+body.append(heading);
+for (const file of files) {
+const next = byFile(file);
+const origin = back ? next : source;
+const site = origin.link_sites.find((s) => s.target === (back ? source.file : file));
+const location = origin.file + ":" + site.line;
+const button = control("", () => move(back ?
+{ source: next, quote: site.passage, reason: "Refers to " + source.file + " here" } :
+{ source: next, quote: site.section ? next.sections.get(site.section) : next.first,
+reason: "From " + location + (site.section ? " · linked section" : " · first passage") }));
+button.className = "trail-step";
+const name = node("bdi", file);
+name.translate = false;
+button.append(name, node("span", "Line " + site.line +
+(site.mentions > 1 ? " · " + site.mentions + " mentions" : "") + " →"));
+body.append(button);
+}
+}
+group(false);
+group(true);
+if (!source.links.length && !source.backlinks.length) {
+body.append(node("p", "No links to other selected notes. Use [[Name]] or [label](Name.md) in a paragraph."));
+}
+if (source.unresolved_links) {
+body.append(node("p", "Unresolved references here · " + source.unresolved_links + ". Choose the linked notes too."));
+}
+if (source.omissions) {
+const skipped = node("details");
+skipped.append(node("summary", "Skipped " + source.omissions +
+(source.omissions === 1 ? " block" : " blocks") + " · first lines"));
+for (const entry of source.skipped) skipped.append(node("p", entry));
+if (source.skipped.some((v) => v.endsWith("withheld"))) {
+skipped.append(node("p", "The text filter can also withhold ordinary language. Check those lines in your original."));
+}
+body.append(skipped);
+}
+body.append(node("p", "Links show references between selected copies. Check the decision before acting."));
+title.focus({ preventScroll: true });
+finder.scrollTop = 0;
+}
+const start = (source) => ({ source, quote: source.first, reason: "First reviewed passage" });
+render(start(sources.find((s) => s.links.length) || sources[0]));
+}
+
+explore.addEventListener("click", async () => {
+if (work || selectionError) return;
+let note;
+try { note = writtenNote(); } catch (error) {
+notice.textContent = error.message;
+return;
+}
+const files = note ? [...chosen, note] : chosen;
+const job = work = new AbortController();
+setBusy(true);
+notice.textContent = "";
+try {
+const label = project.value.trim();
+const data = await reader.links(files, label, job.signal);
+if (!job.signal.aborted && finder.open) displayLinks(data, files, label);
+} catch (error) {
+if (!job.signal.aborted) {
+notice.textContent = reader.advice(error);
+if (notice.textContent.includes("project name")) byId("project-label").open = true;
+notice.scrollIntoView({ block: "nearest" });
+}
+} finally {
+if (work === job) {
+work = undefined;
+setBusy(false);
+}
+}
+});
+
 function setBusy(busy) {
 finder.setAttribute("aria-busy", String(busy));
 for (const control of finder.querySelectorAll("form button, input, textarea")) control.disabled = busy;
@@ -2196,6 +2421,7 @@ project.readOnly = query.readOnly = revising;
 }
 
 function resetFinder() {
+leaveLinks();
 work?.abort();
 work = undefined;
 chosen = [];
@@ -2248,9 +2474,9 @@ byId("discard-files").hidden = !chosen.length && !selectionError;
 refreshEditor();
 }
 
-function openFinder(compare, writing = false) {
+function openFinder(compare, writing = false, demonstration = false) {
 resetFinder();
-const current = state.current;
+const current = demonstration ? {} : state.current;
 revising = compare;
 const blank = writing && !current.local?.draft;
 draft.value = cleanText = current.local?.draft || "";
@@ -2263,7 +2489,7 @@ byId("find-help").textContent = compare && draft.value ?
 "Edit your note below. Keep the same question and file names to compare both versions." :
 compare ? "Choose the same file names from the newer version. This review will become the earlier one." :
 writing && blank ? "Type or paste a note. To edit a saved copy, choose one Markdown file below." :
-"Search by word, date or ID. No uploads.";
+"Find a passage or follow links between .md files. No uploads.";
 byId("note-sample").hidden = compare;
 project.value = !blank && current.selection ? current.project : "local-notes";
 byId("name-hint").textContent = " · " + project.value;
@@ -2415,7 +2641,9 @@ draft.focus();
 };
 const closeFinder = (event) => {
 event.preventDefault();
-if (!discard.hidden) {
+if (!trail.hidden) {
+leaveLinks();
+} else if (!discard.hidden) {
 keepEditing();
 } else if (draft.value !== cleanText) {
 work?.abort();
@@ -2538,6 +2766,7 @@ await navigator.clipboard.writeText(source.value ?? source.textContent);
 status.textContent = "Copied to the clipboard.";
 } catch {
 if (source.select) {
+source.hidden = false;
 source.focus();
 source.select();
 } else {
@@ -2615,11 +2844,21 @@ if (fallback.contains(document.activeElement)) fallback.addEventListener("focuso
 else introduce();
 }
 
-if (reader && ["#search", "#write"].includes(location.hash)) {
+
+const demo = byId("links");
+demo.hidden = !reader?.links;
+demo.onclick = () => {
+openFinder(false, false, true);
+byId("note-sample").click();
+explore.click();
+};
+
+const routes = ["#search", "#write", "#links"];
+if (reader && routes.includes(location.hash)) {
 window.addEventListener("load", () => requestAnimationFrame(() => {
-if (["#search", "#write"].includes(location.hash) && !document.querySelector("dialog[open]")) {
-openFinder(false, location.hash === "#write");
-}
+if (!routes.includes(location.hash) || document.querySelector("dialog[open]")) return;
+if (location.hash === "#links") demo.click();
+else openFinder(false, location.hash === "#write");
 }), { once: true });
 }
 })();

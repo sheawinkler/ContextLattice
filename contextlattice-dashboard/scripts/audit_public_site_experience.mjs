@@ -203,6 +203,40 @@ async function auditSelectedNotes(page, prefix, failures) {
   await field("reset").click();
 }
 
+async function auditLinkedNotes(page, prefix, failures) {
+  const field = (id) => page.locator("#" + id);
+  const panel = field("note-links");
+  const pick = (name, text) => ({ name, mimeType: "text/markdown", buffer: Buffer.from(text) });
+  await field("find").click();
+  await field("note-files").setInputFiles([
+    pick("Atlas.md", "History.\n\nReview the change.\nSee [[Log#Today|status]] and [[Log]].\n\n`[[Example]]`"),
+    pick("Example.md", "Unrelated."),
+    pick("Log.md", "# Before\n\nReady.\n\n# Today\n\nWait for the phone.\n\n~~~\nExcluded text\n~~~"),
+  ]);
+  await field("explore").click();
+  await panel.locator("h3").waitFor();
+  const step = panel.locator(".trail-step");
+  if (await step.count() !== 1 || !(await step.first().innerText()).includes("Line 4 · 2 mentions")) {
+    failures.push(`${prefix}: keep one reference with its first line, excluding code spans`);
+  }
+  await step.first().focus();
+  await page.keyboard.press("Enter");
+  if (await panel.locator("blockquote").innerText() !== "Wait for the phone." ||
+      !(await panel.textContent()).includes("Log.md:7") || (await panel.textContent()).includes("Excluded text")) {
+    failures.push(`${prefix}: a link must reach the correct section and citation`);
+  }
+  await step.first().click();
+  if (!(await panel.locator("blockquote").innerText()).startsWith("Review the change.")) {
+    failures.push(`${prefix}: a backlink must show the referring paragraph`);
+  }
+  await page.keyboard.press("Escape");
+  if (await panel.textContent() || !(await field("explore").evaluate((button) => button === document.activeElement)) ||
+      await field("file-list").locator("li").count() !== 3 || await field("note-query").inputValue()) {
+    failures.push(`${prefix}: return to the same selection without a retained preview`);
+  }
+  await page.keyboard.press("Escape");
+}
+
 async function auditLocalSearch(page, prefix, failures) {
   const field = (id) => page.locator("#" + id);
   const useNote = async (text) => {
@@ -543,6 +577,7 @@ async function auditHandoffReview(page, prefix, failures) {
     }
     await auditSelectedNotes(page, prefix, failures);
     await auditLocalSearch(page, prefix, failures);
+    await auditLinkedNotes(page, prefix, failures);
     await auditWrittenNote(page, prefix, failures);
     await auditRepeatedPassages(page, prefix, failures);
     await auditSavedSessions(page, prefix, failures);
