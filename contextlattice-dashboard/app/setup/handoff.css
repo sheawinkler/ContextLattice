@@ -231,6 +231,22 @@
   padding: 1rem;
 }
 
+.handoff-transfer {
+  border-top: 1px solid var(--cl-line);
+  margin-top: 0.85rem;
+}
+
+.handoff-transfer summary {
+  color: var(--cl-accent);
+  cursor: pointer;
+}
+
+.handoff-transfer > p {
+  color: var(--cl-muted);
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
+}
+
 .handoff-result h4 {
   font-size: 1.2rem;
 }

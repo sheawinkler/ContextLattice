@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import {
-  exampleNote, findCitedDecision, matchesCurrentNote, memoryId, noteIssue,
+  checkedDecisionBrief, exampleNote, findCitedDecision, matchesCurrentNote, memoryId, noteIssue,
   terminalCheck, terminalWrite, writeReceipt, type FirstNote, type HandoffMatch, type WriteReceipt,
 } from "@/lib/firstHandoff";
 import { packetFailure, questionIssue } from "@/lib/packetQuestion";
@@ -64,28 +64,41 @@ function StackCheck() {
   );
 }
 
-function TerminalCommand({ command, label }: { command: string; label: string }) {
+function CopyField({ value, label, handoff = false }: { value: string; label: string; handoff?: boolean }) {
   const field = useRef<HTMLTextAreaElement>(null);
   const [message, setMessage] = useState("");
+  const item = handoff ? "Handoff" : "Command";
   async function copy() {
     try {
-      await navigator.clipboard.writeText(command);
-      setMessage("Command copied.");
+      await navigator.clipboard.writeText(value);
+      setMessage(item + " copied.");
     } catch {
       field.current?.focus();
       field.current?.select();
-      setMessage("Command selected. Use your device’s copy command.");
+      setMessage(item + " selected. Use your device’s copy command.");
     }
   }
+
+  function download() {
+    const link = document.createElement("a");
+    const url = URL.createObjectURL(new Blob([value], { type: "text/plain;charset=utf-8" }));
+    link.href = url;
+    link.download = "ContextLattice-handoff.txt";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMessage("Download requested. Check your browser’s downloads.");
+  }
+
   return (
     <div className="handoff-terminal">
       <label>
         <span>{label}</span>
-        <textarea readOnly rows={3} value={command} spellCheck={false} ref={field} />
+        <textarea readOnly rows={handoff ? 10 : 3} value={value} spellCheck={false} ref={field} />
       </label>
       <div className="handoff-controls">
-        <button className="cl-button" type="button" onClick={copy}>Copy command</button>
-        <span role="status">{message || "Use a POSIX shell and the same gateway."}</span>
+        <button className="cl-button" type="button" onClick={copy}>{handoff ? "Copy handoff" : "Copy command"}</button>
+        {handoff && <button className="cl-button cl-button--secondary" type="button" onClick={download}>Save as text</button>}
+        <span role="status">{message || (handoff ? "" : "Use a POSIX shell and the same gateway.")}</span>
       </div>
     </div>
   );
@@ -100,7 +113,7 @@ const gateHelp = {
 export default function FirstHandoff({ allowWriteKey, requireWriteKey, diagnostics }: Props) {
   const [sample, setSample] = useState<Sample>({ projectName: "", fileName: "", content: "", question: "" });
   const [phase, setPhase] = useState<Phase>("draft");
-  const [match, setMatch] = useState<HandoffMatch | null>(null);
+  const [match, setMatch] = useState<(HandoffMatch & { brief: string }) | null>(null);
   const [saved, setSaved] = useState<WriteReceipt | null>(null);
   const [error, setError] = useState("");
   const current = useRef<AbortController | null>(null);
@@ -125,6 +138,20 @@ export default function FirstHandoff({ allowWriteKey, requireWriteKey, diagnosti
       window.removeEventListener("pageshow", restore);
     };
   }, []);
+
+  useEffect(() => {
+    if (phase !== "matched" && phase !== "checking") return;
+    // Do not leave a transferable result on screen across a tab change.
+    function hide() {
+      if (!document.hidden) return;
+      current.current?.abort();
+      current.current = null;
+      setMatch(null);
+      setPhase(saved ? "saved" : "uncertain");
+    }
+    document.addEventListener("visibilitychange", hide);
+    return () => document.removeEventListener("visibilitychange", hide);
+  }, [phase, saved]);
 
   const note = {
     projectName: sample.projectName.trim(),
@@ -244,7 +271,8 @@ export default function FirstHandoff({ allowWriteKey, requireWriteKey, diagnosti
         setError("The citation and current file could not be matched. Inspect the note before relying on it.");
         return;
       }
-      setMatch(found);
+      const brief = checkedDecisionBrief(packet, note, question, saved, stored, new Date());
+      setMatch({ ...found, brief });
       setPhase("matched");
       requestAnimationFrame(() => focusStep(receipt.current));
     } catch {
@@ -334,7 +362,7 @@ export default function FirstHandoff({ allowWriteKey, requireWriteKey, diagnosti
           {editable && writeCommand && (
             <details open={needKey || undefined}>
               <summary>{requireWriteKey ? "Save with the CLI" : "Use the CLI instead"}</summary>
-              <TerminalCommand command={writeCommand} key={writeCommand} label="Save this note from a terminal" />
+              <CopyField value={writeCommand} key={writeCommand} label="Save this note from a terminal" />
               <button type="button" className="cl-button" onClick={fromTerminal}>I saved it in the CLI</button>
             </details>
           )}
@@ -369,9 +397,16 @@ export default function FirstHandoff({ allowWriteKey, requireWriteKey, diagnosti
               <blockquote>{match.text}</blockquote>
               <p className="handoff-citation">{match.citation}</p>
               <p><strong className={"cl-gate cl-gate--" + match.decision}>{match.decision}</strong> {gateHelp[match.decision]}</p>
+              {match.brief && (
+                <details className="handoff-transfer">
+                  <summary>Review handoff</summary>
+                  <p>Share this decision with your next agent. Check the project, file, question and full note before copying.</p>
+                  <CopyField handoff value={match.brief} label="Handoff text" />
+                </details>
+              )}
             </div>
           )}
-          {match && command && <TerminalCommand key={command} command={command} label="Try the same question in another terminal" />}
+          {match && command && <CopyField key={command} value={command} label="Try the same question in another terminal" />}
         </section>
       </div>
 
