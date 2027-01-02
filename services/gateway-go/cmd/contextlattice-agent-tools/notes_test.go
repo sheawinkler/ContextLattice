@@ -256,3 +256,66 @@ func TestNotesKeepWrittenDayAndTimestampTogether(t *testing.T) {
 		}
 	}
 }
+
+func TestNotesRepeatedWordsCannotCrowdOutADifferentPassage(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const release = "Release parcel 1048 after review."
+	const hold = "Keep parcel 1048 on hold."
+	args := []string{"ask", "--project", "harbor", "--query", "parcel 1048 release"}
+	for i := 9; i >= 0; i-- {
+		name := fmt.Sprintf("Copy-%d.md", i)
+		text := "# Shipping\n\n" + release
+		if i == 8 {
+			text += "\n\n" + hold
+		}
+		localNote(t, name, text)
+		args = append(args, "--file", name)
+	}
+	localNote(t, "Other.md", "Stop parcel 10480 release.")
+	args = append(args, "--file", "Other.md")
+	for _, limit := range []int{1, 2, 6, 8} {
+		raw, err := localNotesCLI(t, append(args, "--limit", fmt.Sprint(limit))...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r noteReview
+		if err := json.Unmarshal(raw, &r); err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Evidence) != limit || r.Matched != 11 || r.LeftOut != 11-limit ||
+			r.Evidence[0].Citation != "Copy-0.md:3" || r.Evidence[0].Text != release {
+			t.Fatalf("limit %d changed count or strongest match: %+v", limit, r)
+		}
+		if limit > 1 && (r.Evidence[1].Citation != "Copy-8.md:5" || r.Evidence[1].Text != hold) {
+			t.Fatalf("limit %d hid the different passage behind %s", limit, r.Evidence[1].Citation)
+		}
+		for i := 2; i < limit; i++ {
+			if r.Evidence[i].Citation != fmt.Sprintf("Copy-%d.md:3", i-1) {
+				t.Fatalf("limit %d changed repeat order at %d", limit, i)
+			}
+		}
+	}
+}
+
+func TestNotesKeepHeadingsAndExactWordsDistinct(t *testing.T) {
+	t.Chdir(t.TempDir())
+	const base = "Hold order 58."
+	localNote(t, "Phases.md", "# Previous\n\n"+base+"\n\n"+base+
+		"\n\n# Confirmed\n\n"+base+"\n\nHold order 58?\n\nhold order 58.")
+	raw, err := localNotesCLI(t, "ask", "--project", "store", "--query", "order 58", "--file", "Phases.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r noteReview
+	if err := json.Unmarshal(raw, &r); err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Evidence) != 5 || r.LeftOut != 0 {
+		t.Fatalf("lost sources: %+v", r)
+	}
+	for i, line := range []int{3, 9, 11, 13, 5} {
+		if r.Evidence[i].Start != line {
+			t.Fatalf("entry %d, want original line %d, got %d", i, line, r.Evidence[i].Start)
+		}
+	}
+}

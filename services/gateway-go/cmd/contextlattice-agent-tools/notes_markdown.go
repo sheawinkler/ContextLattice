@@ -281,6 +281,37 @@ func scoreNote(p notePassage, terms map[string]bool) (noteEvidence, bool) {
 	return noteEvidence{notePassage: p, Citation: citation, Hits: count, bodyHits: direct}, true
 }
 
+// Reserve space for different passages before repeating the same words.
+// The strongest match stays first. A heading can change the meaning of a
+// paragraph, so compare both fields exactly. Keep every original citation
+// eligible and retain only a window of at most eight, even for large files.
+func noteReviewWindow(ranked []noteEvidence, limit int) []noteEvidence {
+	n := min(limit, len(ranked))
+	window := make([]noteEvidence, 0, n)
+	repeats := make([]int, 0, n)
+	for i, item := range ranked {
+		if len(window) == n {
+			break
+		}
+		repeated := false
+		for _, prior := range window {
+			if prior.Heading == item.Heading && prior.Text == item.Text {
+				repeated = true
+				break
+			}
+		}
+		if !repeated {
+			window = append(window, item)
+		} else if len(repeats) < n {
+			repeats = append(repeats, i)
+		}
+	}
+	for _, i := range repeats[:n-len(window)] {
+		window = append(window, ranked[i])
+	}
+	return window
+}
+
 func selectNoteExcerpts(opts notesOptions, plan notesPlan, passages []notePassage) (noteReview, error) {
 	terms := noteTerms(opts.query, false)
 	var matches []noteEvidence
@@ -316,11 +347,9 @@ func selectNoteExcerpts(opts notesOptions, plan notesPlan, passages []notePassag
 	}
 	// Budget the actual JSON including escaping, indentation and the CLI
 	// newline. Keep ranked paragraphs intact, including multiline caveats.
-	for take := min(len(matches), opts.limit); take >= 0; take-- {
-		out.Evidence = matches[:take]
-		if take == 0 {
-			out.Evidence = []noteEvidence{}
-		}
+	window := noteReviewWindow(matches, opts.limit)
+	for take := len(window); take >= 0; take-- {
+		out.Evidence = window[:take]
 		out.LeftOut = len(matches) - take
 		if len(matches) > 0 && take == 0 {
 			out.Result = "budget_too_small"
