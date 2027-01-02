@@ -9,10 +9,10 @@
   <meta name="description" content="Search Markdown, check a saved Git handoff and compare revisions in your browser. Keep your notes and session files on your device." />
   <link rel="canonical" href="https://contextlattice.io/app.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
-  <link rel="stylesheet" href="assets/handoff-review.css?v=20270102a" />
-  <script defer src="assets/note-finder.js?v=20270102b"></script>
+  <link rel="stylesheet" href="assets/handoff-review.css?v=20270102c" />
+  <script defer src="assets/note-finder.js?v=20270102c"></script>
   <script defer src="assets/session-review.js?v=20270101g"></script>
-  <script defer src="assets/handoff-review.js?v=20270102b"></script>
+  <script defer src="assets/handoff-review.js?v=20270102c"></script>
 </head>
 <body>
   <a class="skip" href="#review">Skip to review</a>
@@ -176,7 +176,9 @@
       <code>contextlattice notes plan --project harbor --file Decisions.md --file meetings/Review.md</code>
       <p>Check the file list and skipped blocks. Then run the query and paste the full JSON from this second command into <strong>Open handoff</strong>.</p>
       <code>contextlattice notes ask --project harbor --file Decisions.md --file meetings/Review.md --query "parcel 1048"</code>
-      <p>Use <strong>Check original file</strong> under an excerpt to compare its file digest and lines on this device. To see what changed, add an earlier review of the same question and files.</p>
+      <p>When you reopen a saved review, choose all the original files to repeat the question on this device. Include any files without quotes. You can compare changes and keep the earlier review in view.</p>
+      <p>Use <strong>Check original file</strong> under a quote for a single file. For folder paths, use this command if your CLI lists <code>notes verify</code>. Replace the file names and question with your own.</p>
+      <code>contextlattice notes verify --review Saved.json --project harbor --file Decisions.md --file meetings/Review.md --query "parcel 1048"</code>
       <!-- /note-commands -->
     </details>
 

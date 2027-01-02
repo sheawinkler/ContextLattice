@@ -160,6 +160,47 @@ async function auditSelectedNotes(page, prefix, failures) {
   if ((await field("evidence").textContent()).includes(text) || await field("brief").inputValue()) {
     failures.push(`${prefix}: note data remained after reset`);
   }
+
+  // Only one source contributed a quote. The other can acquire a correction
+  // while the cited lines still match. Recheck both before relying on it.
+  const other = "Station.md", original = "Evening forecast.", correction = "Cancel parcel 1048.";
+  const both = digest(JSON.stringify(["contextlattice.notes.v1", project, file, other]));
+  const paired = {
+    ...review(2, current), selection_sha256: both, source_count: 2, passages: 2,
+    bytes_read: Buffer.byteLength(current + original),
+    snapshot_sha256: digest(JSON.stringify([both, digest(current), digest(original)])),
+  };
+  const source = (name, body) => ({ name, mimeType: "text/markdown", buffer: Buffer.from(body) });
+  const all = (body) => [source(other, body), source(file, current)];
+  const verify = async (files, outcome) => {
+    await field("verify-files").setInputFiles(files);
+    await page.locator(`#verify-set[data-outcome="${outcome}"]`).waitFor({ timeout: 4000 });
+    if (await field("preview").isEnabled() !== (outcome === "matched")) {
+      failures.push(`${prefix}: unexpected export state for selection ${outcome}`);
+    }
+  };
+  await paste("open", paired);
+  await verify([source(file, current)], "count");
+  await verify(all(original), "matched");
+  await field("preview").click();
+  const result = await field("brief").inputValue();
+  if (!result.includes("2 files · 1 excerpt") || result.includes(other)) {
+    failures.push(`${prefix}: the selection check must report counts without uncited names`);
+  }
+  await page.keyboard.press("Escape");
+  await verify(all(correction), "revision");
+  await field("compare-checked").click();
+  await field("ask").click();
+  await field("finder").waitFor({ state: "hidden", timeout: 4000 });
+  if (!(await field("evidence").innerText()).includes(correction)) {
+    failures.push(`${prefix}: lost a new correction from an uncited file`);
+  }
+  await field("reset").click();
+  await paste("open", { ...paired, bytes_read: paired.bytes_read + 1 });
+  await verify(all(original), "different");
+  await field("clear-selection-check").click();
+  if (!await field("preview").isEnabled()) failures.push(`${prefix}: clear the check independently`);
+  await field("reset").click();
 }
 
 async function auditLocalSearch(page, prefix, failures) {
