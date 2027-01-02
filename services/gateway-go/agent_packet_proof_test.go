@@ -230,6 +230,12 @@ func TestAgentPacketProofDeltaReconstructsTheSameBoundedProof(t *testing.T) {
 		claim["statement"] = fmt.Sprintf("Constraint %d: runtime v5.%d requires ExactSymbol%d::apply under source revision %d.", i, i, i, i)
 		claims = append(claims, claim)
 	}
+	// The delta fixture requests a topic. Each source needs the same
+	// scope it would carry in the full synthesis.
+	for _, raw := range claims {
+		source := anyMap(contextPackAnyList(anyMap(raw)["support"])[0])
+		source["project"], source["topic_path"] = request["project"], request["topic_path"]
+	}
 	response := packetProofFixture(claims)
 	base := finalizeAgentPacketWithIdentity(buildAgentPacket(response, request, "synthesis_pack_v2"), nil, request, now)
 	nextResponse := cloneJSONMap(response)

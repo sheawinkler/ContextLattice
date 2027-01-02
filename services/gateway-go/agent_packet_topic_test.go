@@ -257,3 +257,13 @@ func TestAgentPacketTopicKeepsAncestorInFullResearchOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestAgentPacketTopicAloneIsNotACitation(t *testing.T) {
+	for _, kind := range []string{"context_pack", "high_signal_findings"} {
+		row := map[string]any{"project": "north", "topic_path": packetTopicFixture, "text": "Check route availability"}
+		packet := packetTopicResult(t, packetTopicResponse(packetTopicFixture, []any{row}, kind), packetTopicFixture, 0)
+		if anyMap(packet["decision_gate"])["decision"] != "verify" || anyToInt(anyMap(packet["provenance"])["citation_count"], -1) != 0 || anyMap(packet["uncertainty"])["status"] != "partial_provenance" {
+			t.Fatal("scope labels were mistaken for a source")
+		}
+	}
+}
