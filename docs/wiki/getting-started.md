@@ -27,21 +27,29 @@ Start with the free tools for a local project. If you work with other people, [c
 
 - macOS, Linux, or Windows through WSL2.
 - A Compose v2-compatible container runtime.
-- `gmake`, `jq`, `rg`, `python3`, and `curl`.
+- Git, GNU Make as `gmake`, `jq`, `rg`, `python3`, and `curl`.
+- Go for the native CLI. Use the version specified by the [Go module](https://github.com/sheawinkler/ContextLattice/blob/main/services/gateway-go/go.mod).
 - Enough CPU, memory, disk, and free storage for the selected profile.
 
 Lite is the sensible first profile. Move to full or operator surfaces only when the workload needs their additional sources and the host has measured headroom.
 
 ## Install from source
 
+Start in a parent directory with no existing `ContextLattice` checkout. If you already have an installation, preserve your work and `.env` and follow [Install or upgrade](releases.md#install-or-upgrade).
+
 ```zsh
-git clone https://github.com/sheawinkler/ContextLattice.git
-cd ContextLattice
-cp .env.example .env
+git clone https://github.com/sheawinkler/ContextLattice.git &&
+cd ./ContextLattice &&
 gmake quickstart
 ```
 
-The quickstart creates missing local wiring, asks for the runtime profile when needed, starts the services, and runs its initial health and authentication checks.
+Quickstart creates a missing `.env`, prompts for a profile when needed, installs the native CLI by default, starts the services and checks health and authentication. Stop if any step fails.
+
+When setup finishes, open a new terminal or make the CLI available in this one.
+
+```zsh
+export PATH="${CONTEXTLATTICE_GLOBAL_HOME:-$HOME/.contextlattice}/bin:$PATH"
+```
 
 ## Verify the runtime
 
@@ -57,39 +65,49 @@ contextlattice doctor --pretty
 
 ## Integrate an existing repository
 
-Run integration from the repository that the agent will work in. Managed blocks preserve existing instructions around them.
+Use your target repository’s absolute path in both commands. Replace `project-atlas` with your memory project and `codex` with an installed agent profile. Start with a preview.
 
 ```zsh
-cd /path/to/target/repo
-contextlattice_adopt integrate \
-  --repo . \
-  --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid \
-  --pretty
-
-contextlattice_adopt integrate \
-  --repo . \
-  --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid \
-  --check \
-  --pretty
+cd /path/to/target/repo &&
+contextlattice_adopt integrate --repo . --agents codex --project project-atlas --dry-run --pretty
 ```
 
-This integrates supported profiles already present on the machine. It does not install third-party agent harnesses.
+Check the repository path, project and files in the preview. If they match your intent, apply the changes and verify the same profile.
+
+```zsh
+cd /path/to/target/repo &&
+contextlattice_adopt integrate --repo . --agents codex --project project-atlas --pretty &&
+contextlattice_adopt integrate --repo . --agents codex --project project-atlas --check --pretty
+```
+
+Integration writes managed instruction blocks in the target repository and preserves the surrounding text. It does not install third-party agents. See [agent profiles and shared files](https://github.com/sheawinkler/ContextLattice/blob/main/docs/agent-hooks.md) to select more profiles.
 
 ## Run the first lifecycle
 
+Use the project name from setup. This exercise saves a sample decision to your local memory. Keep real credentials and private messages out of it. Start by checking what the agent already knows.
+
 ```zsh
-contextlattice context "map the repository before changing it" --project my-project --pretty
-contextlattice remember "repository inspected; no edits yet" --project my-project --pretty
-contextlattice resume --project my-project --pretty
-contextlattice finish "inspection completed" --project my-project --success --pretty
+contextlattice context "Which file should I review first?" --project project-atlas --pretty
 ```
 
-The first command retrieves a compact proof-carrying packet. `remember` persists a high-signal checkpoint, `resume` reconstructs bounded task state, and `finish` closes the session. Use `--success` only when the first attempt passed. Use `--repair` after a fix or `--failure` if the task failed. When the result is unknown, use `--no-outcome`.
+Save a concrete next step, then ask the CLI to reconstruct the task.
+
+```zsh
+contextlattice remember "For this example, review README.md before changing the installer." --project project-atlas --pretty &&\ncontextlattice resume --project project-atlas --pretty
+```
+
+Look for the README instruction in the returned context. If it is missing, check the project and session before relying on the result. Close this example without reporting task success.
+
+```zsh
+contextlattice finish "Ended the sample handoff" --project project-atlas --no-outcome --pretty
+```
+
+For a real task, use `--success` only for a verified first attempt, `--repair` after a fix, or `--failure` if the task failed. Keep `--no-outcome` when the result is unknown.
 
 ## Alternative distribution paths
 
-- Homebrew: `brew tap sheawinkler/contextlattice && brew install --cask contextlattice`
-- macOS, Windows, and Linux bootstrap artifacts: use the assets attached to the [latest public release](https://github.com/sheawinkler/ContextLattice/releases/latest).
+- On macOS, [install the launcher with Homebrew](https://contextlattice.io/installation.html#install-advanced) and open ContextLattice to start setup. The preview is unsigned.
+- For macOS, Windows and Linux, [choose a package and check its SHA-256](https://contextlattice.io/installation.html#install-download).
 - Container-only hosted experiments: follow the public deployment guidance in the repository.
 
 After any bootstrap path, return to the verification and first-lifecycle sections above.

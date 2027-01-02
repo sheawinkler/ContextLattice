@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import unittest
+from html import unescape
 from pathlib import Path
 from urllib.parse import urlsplit
 from xml.etree import ElementTree
@@ -38,6 +39,50 @@ ROUTES = (
 
 
 class PublicDocsTests(unittest.TestCase):
+    def test_fresh_source_setup_stops_on_clone_or_directory_errors(self) -> None:
+        source = (
+            "git clone https://github.com/sheawinkler/ContextLattice.git &&\n"
+            "cd ./ContextLattice &&\n"
+            "gmake quickstart"
+        )
+        for path in (
+            SOURCE_ROOT / "getting-started.md",
+            DOCS_ROOT / "getting-started/index.html",
+            PUBLIC_ROOT / "installation.html",
+            PUBLIC_ROOT / "cli.html",
+        ):
+            with self.subTest(path=path.name):
+                text = unescape(path.read_text(encoding="utf-8"))
+                self.assertEqual(text.count(source), 1)
+                self.assertNotIn("cp .env.example .env", text)
+                self.assertNotIn("ln -svf ../../.env", text)
+                self.assertNotIn("BOOTSTRAP=1 scripts/first_run.sh", text)
+                self.assertNotIn("brew install --cask contextlattice", text)
+        repair = unescape((PUBLIC_ROOT / "troubleshooting.html").read_text(encoding="utf-8"))
+        self.assertNotIn("ln -svf ../../.env", repair)
+        self.assertNotIn("docker compose down --remove-orphans", repair)
+        self.assertIn("test -L infra/compose/.env", repair)
+
+    def test_setup_separates_review_from_changes(self) -> None:
+        for path in (SOURCE_ROOT / "getting-started.md", DOCS_ROOT / "getting-started/index.html"):
+            with self.subTest(path=path.name):
+                text = unescape(path.read_text(encoding="utf-8"))
+                blocks = re.findall(r"(?:```zsh\n|<pre><code[^>]*>)(.*?)(?:```|</code></pre>)", text, re.S)
+                snippets = [block.strip() for block in blocks if "contextlattice_adopt integrate" in block]
+                self.assertEqual(len(snippets), 2)
+                self.assertTrue(all(s.startswith("cd /path/to/target/repo &&\n") for s in snippets))
+                self.assertIn("--dry-run", snippets[0])
+                self.assertEqual(snippets[0].count("contextlattice_adopt integrate"), 1)
+                self.assertIn("--pretty &&\ncontextlattice_adopt integrate", snippets[1])
+                self.assertIn("--check", snippets[1])
+        releases = unescape((DOCS_ROOT / "releases/index.html").read_text(encoding="utf-8"))
+        commands = re.findall(r"<pre><code[^>]*>(.*?)</code></pre>", releases, re.S)
+        update_steps = [command for command in commands if "contextlattice update" in command]
+        self.assertEqual(len(update_steps), 2)
+        self.assertIn("--check", update_steps[0])
+        self.assertNotIn("--apply", update_steps[0])
+        self.assertIn("--apply", update_steps[1])
+
     def test_public_release_labels_follow_product_truth(self) -> None:
         contract = json.loads((ROOT / "config/commercial_truth.v1.json").read_text(encoding="utf-8"))
         tag = contract["product"]["stable_tag"]

@@ -86,16 +86,21 @@ curl -fsS -H "x-api-key: ${ORCH_KEY}" http://127.0.0.1:8075/telemetry/retention 
         <article class="card component-card">
           <h3>Compose env not loaded</h3>
           <p><strong>Symptom:</strong> services boot with missing env vars or wrong profile behavior.</p>
-          <p><strong>Fix:</strong> recreate the symlink and relaunch.</p>
-<pre><code>ln -svf ../../.env infra/compose/.env
-gmake mem</code></pre>
+          <p>From the checkout root, check whether the link points to the root <code>.env</code>. This check creates a link only when the destination is absent. If a file or a broken link exists, inspect and back it up before making any changes.</p>
+<pre><code>if test -e infra/compose/.env || test -L infra/compose/.env; then
+  ls -ld infra/compose/.env
+elif test -f .env &amp;&amp; test -d infra/compose; then
+  ln -s ../../.env infra/compose/.env &amp;&amp; ls -ld infra/compose/.env
+else
+  printf '%s\n' 'Check the project root and local .env first.'
+fi</code></pre>
         </article>
         <article class="card component-card">
           <h3>Port conflicts</h3>
           <p><strong>Symptom:</strong> containers exit immediately with bind errors.</p>
-          <p><strong>Fix:</strong> stop conflicting processes, then restart target services.</p>
-<pre><code>docker compose down --remove-orphans
-docker compose up -d --build</code></pre>
+          <p>Check which container owns the port in the active Docker context. If nothing matches, check for a host process. Confirm which project owns the service before changing ports or stopping it.</p>
+<pre><code>docker context show
+docker ps --format 'table {{.Names}}\t{{.Ports}}'</code></pre>
         </article>
         <article class="card component-card">
           <h3>Memory MCP EPIPE</h3>

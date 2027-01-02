@@ -77,20 +77,23 @@ Start with the [free local edition](#quickstart). Save a decision, change it, an
 
 ## Quickstart
 
-Requirements: macOS, Linux, or Windows through WSL2; a Compose v2-compatible container runtime; and `gmake`, `jq`, `rg`, `python3`, and `curl`. The tested macOS baseline uses OrbStack through its explicit Docker context; see the [container runtime decision](docs/runtime/container-runtime-decision.md).
+Use macOS, Linux or Windows through WSL2 with a Compose v2-compatible container runtime. Install Git, `gmake`, `jq`, `rg`, `python3`, `curl`, and [Go for the native CLI](services/gateway-go/go.mod). The tested macOS baseline uses OrbStack through its explicit Docker context; see the [container runtime decision](docs/runtime/container-runtime-decision.md).
 
 ### 1. Install
 
+Use a fresh checkout. If you already have ContextLattice, back up local changes, data and `.env` and follow the [upgrade guide](docs/wiki/releases.md#install-or-upgrade).
+
 ```zsh
-git clone https://github.com/sheawinkler/ContextLattice.git
-cd ContextLattice
-test -e .env || cp .env.example .env
+git clone https://github.com/sheawinkler/ContextLattice.git &&
+cd ./ContextLattice &&
 gmake quickstart
 ```
 
 `gmake quickstart` is the prescribed technical install path; installers are bootstrap alternatives. The command prepares environment wiring, asks for a runtime profile, launches the selected local stack, and validates initial readiness.
 
 ### 2. Verify the runtime and retrieval path
+
+After setup succeeds, open a new terminal or run `export PATH="${CONTEXTLATTICE_GLOBAL_HOME:-$HOME/.contextlattice}/bin:$PATH"` in the current one.
 
 ```zsh
 curl -fsS http://127.0.0.1:8075/health | jq
@@ -120,6 +123,11 @@ verified installer path:
 
 ```zsh
 contextlattice update --check --install-dir /path/to/managed-install
+```
+
+Review the version, install directory and backup before applying.
+
+```zsh
 contextlattice update --apply --install-dir /path/to/managed-install
 ```
 
@@ -135,14 +143,18 @@ for Codex, Claude Code, Prime Agent, Mercury, or Hermes Ultra. Python Hermes can
 instead [select ContextLattice as its memory provider](integrations/hermes-memory-provider/README.md).
 Neither path installs the agent itself.
 
-Open the target repository. Replace `project-atlas` with the project name used
-for memory and `codex` with an installed profile. Start with a dry run. Review
-the listed files before applying changes. Then check the same project.
+Use your target repository’s absolute path in both commands. Replace `project-atlas` with your memory project and `codex` with an installed agent profile. Start with a preview.
 
 ```zsh
-cd /path/to/your/project
+cd /path/to/target/repo &&
 contextlattice_adopt integrate --repo . --agents codex --project project-atlas --dry-run --pretty
-contextlattice_adopt integrate --repo . --agents codex --project project-atlas --pretty
+```
+
+Check the repository path, project and files in the preview. If they match your intent, apply the changes and verify the same profile.
+
+```zsh
+cd /path/to/target/repo &&
+contextlattice_adopt integrate --repo . --agents codex --project project-atlas --pretty &&
 contextlattice_adopt integrate --repo . --agents codex --project project-atlas --check --pretty
 ```
 
@@ -285,7 +297,7 @@ macOS technical preview: unsigned DMG bootstrap launcher; expect Gatekeeper warn
 | Path | Best for | Status |
 | --- | --- | --- |
 | Source + `gmake quickstart` | Technical users and terminal-capable agents | **Recommended** |
-| `brew tap sheawinkler/contextlattice && brew install --cask contextlattice` | macOS convenience bootstrap | Available |
+| `brew tap sheawinkler/contextlattice && brew install --cask sheawinkler/contextlattice/contextlattice` | macOS convenience bootstrap | Open ContextLattice to start setup |
 | [macOS universal DMG](https://github.com/sheawinkler/ContextLattice/releases/latest/download/ContextLattice-macOS-universal.dmg) | Guided macOS bootstrap | Unsigned technical preview; expect Gatekeeper warnings |
 | [Windows x64 MSI](https://github.com/sheawinkler/ContextLattice/releases/latest/download/ContextLattice-windows-x64.msi) | Guided Windows bootstrap | Available |
 | [Linux bootstrap bundle](https://github.com/sheawinkler/ContextLattice/releases/latest/download/ContextLattice-linux-bootstrap.tar.gz) | Guided Linux bootstrap | Available |
