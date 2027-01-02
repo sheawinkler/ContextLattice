@@ -67,3 +67,35 @@ func TestAgentPacketIntegerRatioBoundarySurvivesWireRoundTrip(t *testing.T) {
 		})
 	}
 }
+
+func TestAgentPacketUnavailableBaselineSurvivesWireRoundTrip(t *testing.T) {
+	now := time.Date(2026, 9, 15, 10, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name   string
+		impact any
+	}{
+		{"none", nil}, {"missing", map[string]any{"compiled_prompt_tokens_estimate": 43}}, {"negative", map[string]any{"baseline_tokens_estimate": -12}}, {"unknown", map[string]any{"baseline_tokens_estimate": "unknown", "moat_claim": "savings"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, resp := frontierT2PacketRequest(), frontierT2PacketResponse()
+			resp["token_impact"] = tc.impact
+			before := frontierT2CloneMap(t, resp)
+			packet := finalizeAgentPacketForRequestAt(buildAgentPacket(resp, req, "synthesis_pack_v2"), req, now)
+			wire := frontierT2CloneMap(t, packet)
+			if _, reason := validateAgentPacketSelf(wire, now.Add(time.Second), true); reason != "" {
+				t.Fatal(reason)
+			}
+			impact := anyMap(wire["token_impact"])
+			cost := contextPackCountAnyTokens(wire).Tokens
+			if impact["baseline_kind"] != "unavailable" || anyToInt(impact["baseline_tokens_estimate"], -1) != 0 || anyToInt(impact["saved_tokens_estimate"], -1) != 0 || anyToInt(impact["net_token_delta"], 0) != -cost || anyToInt(impact["transport_tokens_exact"], 0) != cost || anyToString(impact["warning"]) == "" || impact["moat_claim"] != nil {
+				t.Fatalf("missing comparison must count the response without claiming savings: %v", impact)
+			}
+			if tokenImpactEntryFromSample(impact) != nil {
+				t.Fatal("unavailable comparison entered savings telemetry")
+			}
+			if !reflect.DeepEqual(before, frontierT2CloneMap(t, resp)) {
+				t.Fatal("accounting changed the source response")
+			}
+		})
+	}
+}
