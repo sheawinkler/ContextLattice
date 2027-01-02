@@ -9,10 +9,10 @@
   <meta name="description" content="Search Markdown, check a saved Git handoff and compare revisions in your browser. Keep your notes and session files on your device." />
   <link rel="canonical" href="https://contextlattice.io/app.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
-  <link rel="stylesheet" href="assets/handoff-review.css?v=20270102f" />
+  <link rel="stylesheet" href="assets/handoff-review.css?v=20270102g" />
   <script defer src="assets/note-finder.js?v=20270102f"></script>
   <script defer src="assets/session-review.js?v=20270101g"></script>
-  <script defer src="assets/handoff-review.js?v=20270102f"></script>
+  <script defer src="assets/handoff-review.js?v=20270102g"></script>
 </head>
 <body>
   <a class="skip" href="#review">Skip to review</a>
@@ -54,6 +54,7 @@
           <div class="example" id="sample-controls" role="group" aria-label="Example handoffs">
             <span class="eyebrow">Example</span>
             <button type="button" aria-pressed="true" data-demo="change" disabled>Correction</button>
+            <button type="button" aria-pressed="false" data-demo="detail" disabled>Clarification</button>
             <button type="button" aria-pressed="false" data-demo="conflict" disabled>Conflict</button>
             <button type="button" aria-pressed="false" data-demo="empty" disabled>No source</button>
           </div>
@@ -151,6 +152,13 @@
       </div>
       <!-- /cli-example -->
     </section>
+
+    <details class="notes-start" id="decisions">
+      <summary>Read a saved decision</summary>
+      <p>Try <strong>Clarification</strong> above. The rule stays the same while a new detail explains which work can continue. History counts every update. The decision version identifies the rule that applied at the time.</p>
+      <p>Choose <strong>Open handoff</strong> and bring a complete <code>cli_scoped_recall.v1</code> file from a compact <code>context</code> or <code>resume</code> command. See <a href="https://github.com/sheawinkler/ContextLattice/blob/main/docs/correction-receipts.md">how to select a named decision</a>. Keep exports private.</p>
+      <p>Load the newer record first. Add an earlier handoff for the same question, project, topic, decision, scope and actor. A file can show what the CLI reported. Check with the owner before acting.</p>
+    </details>
 
     <!-- saved-session -->
     <details class="notes-start" id="session">

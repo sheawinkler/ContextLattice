@@ -394,3 +394,8 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
 #note-links details { margin: .75rem 0; }
 #note-links details summary { color: var(--amber); }
 #links { margin-block: .8rem; max-width: 100%; color: var(--lime); }
+
+#decision { background: #1c1d16; }
+#decision .entry p { font: .82rem/1.5 var(--mono); margin-top: .6rem; }
+#decision blockquote { unicode-bidi: plaintext; }
+#decision .entry p.addition { color: var(--lime); }
