@@ -8,8 +8,8 @@
   <link rel="canonical" href="https://contextlattice.io/premium.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
   <link rel="stylesheet" href="styles-editorial.css?v=20260724c" />
-  <link rel="stylesheet" href="styles-pricing.css?v=20270101d" />
-  <script src="assets/plan-guide.js?v=20270101d" defer></script>
+  <link rel="stylesheet" href="styles-pricing.css?v=20270102a" />
+  <script src="assets/plan-guide.js?v=20270102a" defer></script>
 </head>
 <body class="pricing-page">
   <a class="skip-link" href="#main-content">Skip to pricing</a>
@@ -439,12 +439,47 @@
       <div class="pricing-heading">
         <div>
           <p class="section-index">02 / Features</p>
-          <h2 id="capabilities-title">Compare features.</h2>
+          <h2 id="capabilities-title">Compare plans</h2>
         </div>
         <p>
-          See which features run locally, which require a paid plan, and which
-          are available only in preview.
+          Check what you would gain or give up, including seats, project limits and shared tools.
         </p>
+      </div>
+      <div id="plan-comparison" hidden>
+        <div class="compare-pair">
+          <label>From<select id="compare-from"></select></label>
+          <button type="button" id="compare-swap" aria-label="Swap plans">
+            <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round">
+              <path d="M3 8h17l-4-4M21 16H4l4 4"/>
+            </svg>
+          </button>
+          <label>To<select id="compare-to"></select></label>
+        </div>
+        <div class="compare-terms" role="status" aria-atomic="true">
+          <p id="compare-cost"></p>
+          <p id="compare-summary"></p>
+        </div>
+        <table class="compare-usage" aria-label="Workspace prices in US dollars and limits">
+          <thead><tr><th scope="col">Per workspace</th><th scope="col"></th><th scope="col"></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="compare-note">Hosted limits apply to paid workspaces. Confirm access before you buy. Preview features need separate approval.</p>
+        <div class="compare-next">
+          <a id="compare-view" class="cta primary"></a>
+          <button type="button" id="compare-copy">Copy comparison link</button>
+        </div>
+        <div id="compare-share" hidden>
+          <label for="compare-address">Comparison link</label>
+          <input id="compare-address" readonly />
+        </div>
+        <p id="compare-message" role="status" aria-atomic="true"></p>
+        <div class="compare-tools">
+          <label>Find a feature<input id="compare-query" type="search" placeholder="Search features" autocomplete="off" maxlength="96" /></label>
+          <label><input id="compare-changes" type="checkbox" checked /> Only differences</label>
+        </div>
+        <p id="compare-count" role="status" aria-atomic="true"></p>
+        <button type="button" id="compare-reset" hidden>Show all features</button>
+        <ul id="compare-features" aria-label="Feature comparison"></ul>
       </div>
       <details class="capability-register">
         <summary>
@@ -776,7 +811,7 @@
             <article class="capability-row" data-feature="frontier_aggregate_signal" data-availability="preview">
               <div class="capability-copy">
                 <h3>Local statistics</h3>
-                <p>Preview a queue of limited statistics locally and opt out. Small groups are suppressed. Raw notes and prompts stay local.</p>
+                <p>Preview Aggregate Signal locally or opt out. Small groups are suppressed. Raw notes and prompts stay local.</p>
               </div>
               <div class="capability-availability">
                 <div class="availability-cell is-preview"><span>Public free</span><strong>Controlled preview</strong></div>
@@ -786,7 +821,7 @@
             <article class="capability-row" data-feature="frontier_private_aggregate_learning" data-availability="preview">
               <div class="capability-copy">
                 <h3>Learning from group statistics</h3>
-                <p>Review controls for learning within a workspace. Production use requires independent privacy and usefulness reviews.</p>
+                <p>Review how a workspace learns from group statistics. Production use is blocked until independent privacy and utility reviews pass.</p>
               </div>
               <div class="capability-availability">
                 <div class="availability-cell is-excluded"><span>Public free</span><strong>Not included</strong></div>
