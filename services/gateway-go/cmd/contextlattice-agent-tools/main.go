@@ -559,7 +559,7 @@ Primary workflow:
 Advanced/compatibility commands:
   mcp --project PROJECT          serve read-only project search over MCP stdio
   search                         lifecycle-aware memory search
-  notes plan|ask                 review selected Markdown offline with line citations
+  notes plan|ask|verify          review selected Markdown offline with line citations
   dream authorize-local          provision a short-lived transfer grant and proof offline
   dream transfer                 submit one authorized manual cross-project transfer operation
  pack                           bounded context package
