@@ -3,11 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Context Lattice Updates</title>
-  <meta name="description" content="The ContextLattice release journal: durable continuity, explainable retrieval, portable context, verified learning, privacy boundaries, and immutable release proof." />
+  <title>Product updates and release history | ContextLattice</title>
+  <meta name="description" content="Find a ContextLattice update by version or topic. Check what changed before you download or upgrade." />
   <link rel="canonical" href="https://contextlattice.io/updates.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
   <link rel="stylesheet" href="styles-gray.css?v=20260724c" />
+  <link rel="stylesheet" href="assets/releases.css?v=20270102a" />
+  <script src="assets/releases.js?v=20270102a" defer></script>
 </head>
 <body class="home">
   <main class="container">
@@ -19,25 +21,54 @@
       <nav class="nav" aria-label="Primary">
         <a href="docs/">Docs</a>
         <a href="premium.html">Pricing</a>
-        <a class="active" href="updates.html">Updates</a>
+        <a class="active" aria-current="page" href="updates.html">Updates</a>
         <a href="app.html">Dashboard</a>
         <a href="https://github.com/sheawinkler/ContextLattice" target="_blank" rel="noreferrer">GitHub</a>
       </nav>
     </header>
 
-    <section class="hero">
+    <section class="hero release-intro" aria-labelledby="updates-title">
       <span class="badge">Release journal</span>
-      <h1>Product updates</h1>
-      <p class="sub">
-        Release facts only. Each item names what changed; repository notes carry the full proof.
-      </p>
+      <h1 id="updates-title">Product updates</h1>
+      <p class="sub">Find out what changed in the version you use. The CLI is the primary interface. The local edition is free.</p>
       <div class="cta-row">
-        <a class="cta primary" href="index.html">Back to overview</a>
-        <a class="cta secondary" href="https://github.com/sheawinkler/ContextLattice/tree/main/docs/releases" target="_blank" rel="noreferrer">Open release notes</a>
+        <a class="cta primary" href="installation.html#install-download">Get v5.2.0</a>
+        <a class="cta secondary" href="docs/releases/">Upgrade and roll back</a>
       </div>
+      <p class="release-note">Using the <a href="app.html">browser app</a>? It updates separately from the installers below.</p>
     </section>
 
-    <section class="section timeline">
+    <div class="release-tools" id="release-tools" role="search" hidden>
+      <label for="release-query">Find an update</label>
+      <div class="release-input">
+        <input id="release-query" type="search" aria-controls="release-history" autocomplete="off" spellcheck="false"
+               maxlength="120" placeholder="Try 5.2.0 or session resume" />
+        <button type="button" id="release-reset">Clear</button>
+      </div>
+      <span id="release-count" role="status" aria-atomic="true"></span>
+    </div>
+
+    <section class="section timeline" id="release-history" aria-label="Release history">
+      <article class="update-card">
+        <span class="update-meta" id="v5.2.0"><time datetime="2026-11-17">2026-11-17</time> · v5.2.0 · Public preview</span>
+        <h2>Pick up a decision in a new session</h2>
+        <ul>
+          <li>A handoff can carry where a decision applies, whether it was acknowledged and what the next session resumed.</li>
+          <li>Managed updates check the release and installer before replacing files. Settings and saved work stay in place. Stop writers first and check application health afterward.</li>
+          <li>These installers are unsigned. <a href="installation.html#check-download">Compare your download</a> with the published file or read the <a href="https://github.com/sheawinkler/ContextLattice/releases/tag/v5.2.0" rel="noreferrer">v5.2.0 release notes</a>.</li>
+        </ul>
+      </article>
+
+      <article class="update-card">
+        <span class="update-meta" id="v5.1.2"><time datetime="2026-11-13">2026-11-13</time> · v5.1.2 · Public preview</span>
+        <h2>Check the sources behind a summary</h2>
+        <ul>
+          <li>Summaries keep a link to their inputs. Evidence travels with the handoff so you can check what the next session received.</li>
+          <li>The preview includes installer fixes for portable setups and a startup test that checks the embedding dimension against the running service.</li>
+          <li>Read the <a href="https://github.com/sheawinkler/ContextLattice/releases/tag/v5.1.2" rel="noreferrer">v5.1.2 release notes</a> for upgrade guidance.</li>
+        </ul>
+      </article>
+
       <article class="update-card">
         <span class="update-meta">2026-08-26 · v5.0.2 · Proof Bound to the Patch.</span>
         <h2>The retrieval-readiness runtime and its paid release proof now resolve to the same immutable source.</h2>
@@ -887,8 +918,8 @@
     </section>
 
     <footer class="footer">
-      <span>Context Lattice updates log</span>
-      <span>Keep this page current as releases land.</span>
+      <span>ContextLattice release history</span>
+      <a href="https://github.com/sheawinkler/ContextLattice/releases" rel="noreferrer">Published releases on GitHub</a>
     </footer>
   </main>
 </body>

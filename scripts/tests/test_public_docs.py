@@ -233,6 +233,35 @@ class PublicDocsTests(unittest.TestCase):
         self.assertIn("@media (prefers-reduced-motion: reduce)", hero_css)
         self.assertNotIn("hl-lane-flow-haze", page)
 
+    def test_public_installers_and_journal_follow_the_configured_release(self) -> None:
+        contract = json.loads((ROOT / "config/commercial_truth.v1.json").read_text(encoding="utf-8"))
+        tag = contract.get("public_release_baseline", contract["product"])["stable_tag"]
+        base = "https://github.com/sheawinkler/ContextLattice/releases/"
+        journal = (PUBLIC_ROOT / "updates.html").read_text(encoding="utf-8")
+        install = (PUBLIC_ROOT / "installation.html").read_text(encoding="utf-8")
+        latest = journal.split('<article class="update-card">', 1)[1].split("</article>", 1)[0]
+        self.assertIn(f'id="{tag}"', latest)
+        self.assertIn(base + "tag/" + tag, latest)
+        self.assertIn('href="installation.html#check-download"', latest)
+        self.assertIn(f'id="release-version">{tag}</span>', install)
+        self.assertIn(base + "download/" + tag + "/ContextLattice-SHA256SUMS.txt", install)
+        self.assertIn("unsigned technical preview", install)
+        self.assertNotIn("use a signed release installer", install)
+        # Reviewed against the published checksum list and the three downloaded files.
+        expected = {
+            "ContextLattice-linux-bootstrap.tar.gz": (13753388, "ae5fc799d06149a2617dc39cb35a35d8097d9b7714918b32c2524bad2c6006b1"),
+            "ContextLattice-macOS-universal.dmg": (14054679, "967c40bfa2ade4b0923b8d1a84d30ba4e2ecfbb2af22d206ccda4d4b6f4ba87f"),
+            "ContextLattice-windows-x64.msi": (14219776, "ef584a8e15ad762068e56bf81a81240b9dd90ac2aa911f039f8dfe8fca449e0e"),
+        }
+        self.assertEqual(install.count("<li data-bytes="), len(expected))
+        for name, (size, sha256) in expected.items():
+            entry = install.split(f'<li data-bytes="{size}">', 1)[1].split("</li>", 1)[0]
+            self.assertIn(f'href="{base}download/{tag}/{name}"', entry)
+            self.assertIn(f"<code>{sha256}</code>", entry)
+        for doc in (journal, install):
+            self.assertIn('src="assets/releases.js?', doc)
+            self.assertIn('href="assets/releases.css?', doc)
+
     def test_updates_are_a_direct_itemized_release_ledger(self) -> None:
         page = (PUBLIC_ROOT / "updates.html").read_text(encoding="utf-8")
         cards = re.findall(
