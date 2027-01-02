@@ -80,7 +80,7 @@ def render() -> str:
       <div>
         <div class="eyebrow">One file · Works offline</div>
         <h2 id="start-title">Bring your own sources</h2>
-        <p>Write a note or choose Markdown files. Select one file to edit a copy and compare the matching passages. Search by date, topic or exact reference. Check each passage before sharing.</p>
+        <p>Write a note or choose Markdown files. Select one file to edit a copy and compare the matching passages. Search by date, topic or exact reference. Expand repeated citations to check the other files. Check each passage before sharing.</p>
         <button type="button" class="primary" id="find-here" disabled>Search notes</button>
         <p>Already use the CLI? Substitute your own project and question in this example. Paste the resulting JSON into <strong>Open handoff</strong>.</p>
       </div>

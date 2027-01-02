@@ -268,6 +268,37 @@ async function auditSavedSessions(page, prefix, failures) {
   }
 }
 
+async function auditRepeatedPassages(page, prefix, failures) {
+  const field = (id) => page.locator("#" + id);
+  const release = "Release parcel 1048 after review.";
+  const hold = "Keep parcel 1048 on hold.";
+  const files = Array.from({ length: 9 }, (_, i) => ({
+    name: "Copy-" + i + ".md", mimeType: "text/markdown",
+    buffer: Buffer.from("# Harbor\n\n" + release + (i === 8 ? "\n\n" + hold : "")),
+  }));
+  await field("find").click();
+  await field("note-query").fill("parcel 1048 release");
+  await field("note-files").setInputFiles(files);
+  await field("ask").click();
+  await field("finder").waitFor({ state: "hidden", timeout: 4000 });
+  const visible = await page.locator("#evidence .current blockquote:visible").allTextContents();
+  if (visible.length !== 2 || visible[0] !== release || visible[1] !== hold) {
+    failures.push(`${prefix}: copied passages crowded out different evidence`);
+  }
+  await page.locator("#evidence .repeated > summary").click();
+  if (await page.locator("#evidence .current blockquote:visible").count() !== 6) {
+    failures.push(`${prefix}: repeated citations should still be available`);
+  }
+  await field("preview").click();
+  const brief = await field("brief").inputValue();
+  if (brief.split(release).length !== 2 || !brief.includes(hold) ||
+      !brief.includes("Copy-8.md:5") || brief.split("Same excerpt as").length !== 5) {
+    failures.push(`${prefix}: the brief must quote once and link each repeated citation`);
+  }
+  await page.keyboard.press("Escape");
+  await field("reset").click();
+}
+
 async function auditWrittenNote(page, prefix, failures) {
   const field = (id) => page.locator("#" + id);
   const first = "Release parcel 1048.";
@@ -472,6 +503,7 @@ async function auditHandoffReview(page, prefix, failures) {
     await auditSelectedNotes(page, prefix, failures);
     await auditLocalSearch(page, prefix, failures);
     await auditWrittenNote(page, prefix, failures);
+    await auditRepeatedPassages(page, prefix, failures);
     await auditSavedSessions(page, prefix, failures);
     if (requests.length) failures.push(`${prefix}: unexpected network request during local review`);
   } finally {
