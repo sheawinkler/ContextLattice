@@ -207,6 +207,25 @@ test("an independent question must cite the exact project, file and full decisio
   }, note, question)?.decision, "abstain");
 });
 
+test("a matching note cannot override the evidence checks in Console", () => {
+  const note = { projectName: "atlas", fileName: "decision.md", content: "The editor will review the draft." };
+  const row = { project: note.projectName, file: note.fileName, text: note.content, citation: "atlas / decision.md" };
+  const packet = { ...readyPacket, evidence: [row] };
+  const cases = [
+    [packet, "act"],
+    [{ ...packet, uncertainty: { status: "grounded", source_complete: false } }, "verify"],
+    [{ ...packet, continuation: { status: "running" } }, "verify"],
+    [{ ...packet, evidence: [{ ...row, proof: { temporal_state: "superseded" } }] }, "verify"],
+    [{ ...packet, evidence: [{ ...row, proof: { status: "contested" } }] }, "verify"],
+    [{ ...packet, uncertainty: { status: "low_intent_alignment" } }, "abstain"],
+    [{ ...packet, evidence: [row, { ...row, project: "other" }] }, "abstain"],
+  ] as const;
+  for (const [evidence, expected] of cases) {
+    assert.equal(reviewPacket(evidence).decision, expected);
+    assert.equal(findCitedDecision(evidence, note, packet.query)?.decision, expected);
+  }
+});
+
 test("receipts and current records must agree even when two versions have the same text", () => {
   const note = exampleNote();
   const fields = { project: note.projectName, file: note.fileName, event_id: "event", content_hash: "value" };
