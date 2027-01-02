@@ -38,7 +38,7 @@ export function PlanComparison({ plans, localBillingEnabled }: Props) {
         {plans.map((plan) => {
           const offer = priceForInterval(plan, annual, localBillingEnabled);
           const limits = COMMERCIAL_PLANS.find((record) => record.id === plan.id)?.limits;
-          const label = !plan.paid ? "Install free local" : plan.customPricing ? "Contact sales" :
+          const label = !plan.paid ? "Install free local" : plan.customPricing ? "Ask about " + plan.name :
             (localBillingEnabled ? "Choose " : "Ask about ") + plan.name;
           return (
             <article key={plan.id} id={"plan-" + plan.id} className="cl-panel cl-pricing-card">
@@ -54,7 +54,7 @@ export function PlanComparison({ plans, localBillingEnabled }: Props) {
               </p>
               <p className="cl-pricing-description">{plan.description}</p>
               <div className="cl-pricing-action">
-                <a className="cl-button" href={offer.href}>{label}</a>
+                <a className="cl-button" referrerPolicy="no-referrer" href={offer.href}>{label}</a>
               </div>
               <details>
                 <summary>Included features ({plan.features.length})</summary>

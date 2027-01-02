@@ -9,7 +9,7 @@ export default function PricingPage() {
         <div>
           <p className="cl-kicker">Plans and pricing</p>
           <h2>Start with local memory.</h2>
-          <p>Save decisions and pick up work across agents for free. Upgrade for protected downloads, shared workspaces or analytics.</p>
+          <p>Save decisions and pick up work across agents for free. Compare protected downloads, shared workspaces and analytics.</p>
         </div>
         <div className="cl-pricing-release">
           <a className="cl-text-link" href={COMMERCIAL_TRUTH.product.official_urls.repository + "/releases/latest"}>
