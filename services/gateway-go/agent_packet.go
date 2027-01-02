@@ -259,7 +259,13 @@ func compactAgentPacketEvidenceMode(items []any, query string, limit int, proofM
 				row[field] = clipText(value, 240)
 			}
 		}
-		if citation := strings.TrimSpace(firstNonEmptyStrings(anyToString(item["citation"]), contextPackEvidenceCitation(item))); citation != "" {
+		citation := strings.TrimSpace(anyToString(item["citation"]))
+		// Project and topic describe the selection. Without a file or a
+		// source they do not identify anything the reader could check.
+		if citation == "" && (strings.TrimSpace(anyToString(item["file"])) != "" || strings.TrimSpace(anyToString(item["source"])) != "") {
+			citation = contextPackEvidenceCitation(item)
+		}
+		if citation != "" {
 			row["citation"] = clipText(citation, 360)
 		}
 		out = append(out, row)

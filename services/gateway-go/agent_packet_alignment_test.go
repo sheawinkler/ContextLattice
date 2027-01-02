@@ -79,8 +79,8 @@ func TestAgentPacketIdentifierLostWhenRowsAreRemoved(t *testing.T) {
 	req, resp := frontierT2PacketRequest(), frontierT2PacketResponse()
 	resp["query"] = "verify release schedule PR 104"
 	anyMap(resp["context_pack"])["ranked_evidence"] = []any{
-		map[string]any{"text": "Verify release schedule PR 103", "citation": "notes/old.md"},
-		map[string]any{"text": "Verify release schedule PR 104", "citation": "notes/current.md"},
+		map[string]any{"text": "Verify release schedule PR 103", "citation": "notes/old.md", "project": resp["project"], "topic_path": resp["topic_path"]},
+		map[string]any{"text": "Verify release schedule PR 104", "citation": "notes/current.md", "project": resp["project"], "topic_path": resp["topic_path"]},
 	}
 	packet := buildAgentPacket(resp, req, "context_pack")
 	assertPacketDecision(t, packet, "act")

@@ -31,7 +31,7 @@ func TestAgentPacketDecisionRequiresVisibleSupport(t *testing.T) {
 			response := frontierT2PacketResponse()
 			response["query"] = request
 			anyMap(response["source_coverage"])["complete"] = tc.complete
-			row := map[string]any{"text": tc.text}
+			row := map[string]any{"text": tc.text, "project": response["project"], "topic_path": response["topic_path"]}
 			if tc.cited {
 				row["citation"] = "notes/archive.md"
 			}
@@ -101,7 +101,7 @@ func TestAgentPacketLongObjectivePreservesDecisionAndBudget(t *testing.T) {
 		request["target_context_pack_tokens"], request["hard_limit_tokens"] = 1200, hard
 		response["query"] = "archive publication review decision" + strings.Repeat(" 工程資料", 450)
 		anyMap(response["context_pack"])["ranked_evidence"] = []any{map[string]any{
-			"text": "Archive publication review decision is pending.", "citation": "notes/archive.md"}}
+			"project": response["project"], "topic_path": response["topic_path"], "text": "Archive publication review decision is pending.", "citation": "notes/archive.md"}}
 		response["source_coverage"] = map[string]any{"complete": false, "returned": []any{"topic_rollups"}}
 		packet := finalizeAgentPacketWithIdentity(buildAgentPacket(response, request, "synthesis_pack_v2"), nil, request, now)
 		assertPacketDecision(t, packet, "verify")
@@ -146,7 +146,7 @@ func TestAgentPacketDenseQueryKeepsCitationAndContinuation(t *testing.T) {
 	response["continuation_async"] = map[string]any{"token": token, "status": "succeeded"}
 	response["query"] = objective + strings.Repeat("用戶點擊報表，前往下一步。", 120)
 	anyMap(response["context_pack"])["ranked_evidence"] = []any{
-		map[string]any{"text": objective, "citation": "notes/owner.md"},
+		map[string]any{"text": objective, "citation": "notes/owner.md", "project": response["project"], "topic_path": response["topic_path"]},
 	}
 	packet := buildAgentPacket(response, request, "context_pack")
 	// The initial 1600-byte limit already omitted part of the objective.
