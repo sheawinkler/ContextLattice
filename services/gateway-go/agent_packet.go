@@ -672,7 +672,17 @@ shrink:
 
 func applyTransportTokenImpact(payload map[string]any, count tokenCountResult, scope string, packedKind string) {
 	impact := cloneAnyMap(anyMap(payload["token_impact"]))
-	baseline := anyToInt(impact["baseline_tokens_estimate"], count.Tokens)
+	// Use the same fixed lower bound on every accounting pass. A missing
+	// comparison must not borrow the evolving wire count as its baseline.
+	// Zero receives no savings credit and is excluded from telemetry.
+	baseline := anyToInt(impact["baseline_tokens_estimate"], -1)
+	if baseline < 0 {
+		baseline = 0
+		impact["baseline_tokens_estimate"] = 0
+		impact["baseline_kind"] = "unavailable"
+		impact["basis"] = []any{"serialized response only"}
+		delete(impact, "moat_claim")
+	}
 	compiled := anyToInt(impact["compiled_prompt_tokens_estimate"], anyToInt(impact["packed_tokens_estimate"], 0))
 	transport := maxInt(1, count.Tokens)
 	net := baseline - transport
@@ -701,7 +711,10 @@ func applyTransportTokenImpact(payload map[string]any, count tokenCountResult, s
 		impact["tokenizer_encoding"] = count.Encoding
 	}
 	delete(impact, "warning")
-	if net < 0 {
+	if baseline == 0 && impact["baseline_kind"] == "unavailable" {
+		impact["confidence"] = "unavailable"
+		impact["warning"] = "Original size unavailable. Net tokens include the full response cost with no savings credit."
+	} else if net < 0 {
 		impact["confidence"] = "high"
 		impact["warning"] = "Serialized transport exceeds the raw-evidence counterfactual; no token saving is claimed."
 	}
