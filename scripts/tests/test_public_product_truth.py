@@ -843,6 +843,9 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertIn('id="paste" spellcheck="false"', page)
         self.assertIn('id="note-files" accept=".md,text/markdown" multiple', page)
         self.assertIn('id="note-query"', page)
+        self.assertIn('id="session"', page)
+        self.assertIn('src="assets/session-review.js?v=', page)
+        self.assertTrue((site / "assets/session-review.js").is_file())
         self.assertIn('src="assets/note-finder.js?v=', page)
         self.assertTrue((site / "assets/note-finder.js").is_file())
 
@@ -860,7 +863,7 @@ class PublicProductTruthTests(unittest.TestCase):
         self.assertIn("connect-src 'none'", bundle)
         self.assertIn("form-action 'none'", bundle)
         self.assertNotIn("unsafe-inline", bundle)
-        sources = ["handoff-review.css", "note-finder.js", "handoff-review.js"]
+        sources = ["handoff-review.css", "note-finder.js", "session-review.js", "handoff-review.js"]
         for filename in sources:
             source = (site / "assets" / filename).read_text(encoding="utf-8")
             tag = "style" if filename.endswith(".css") else "script"
@@ -886,6 +889,7 @@ class PublicProductTruthTests(unittest.TestCase):
         for element_id in ("review", "workbench", "finder", "import-dialog", "brief-dialog", "reset"):
             self.assertIn(element_id, ids)
         self.assertNotIn("team-next", ids)
+        self.assertNotIn("session-next", ids)
         self.assertNotIn("account", ids)
         icon = base64.b64encode((site / "assets/contextlattice-icon-512.png").read_bytes()).decode()
         links = [attrs for tag, attrs in parser.elements if tag == "link"]
