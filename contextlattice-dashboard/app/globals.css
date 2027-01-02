@@ -1486,6 +1486,8 @@ body,
 .cl-button:hover:not(:disabled),
 .auth-submit:hover:not(:disabled) {
   background: var(--cl-accent);
+  color: var(--cl-bg);
+  cursor: pointer;
   /* Keep the hit area stable when a status message changes the layout. */
   transform: none;
   box-shadow: 4px 4px 0 var(--cl-shadow);
@@ -3037,6 +3039,16 @@ body,
   border-color: rgba(255, 95, 86, 0.76);
   background: rgba(255, 95, 86, 0.14);
   color: #ffd5d1;
+}
+
+.cl-button--danger:hover:not(:disabled) {
+  background: var(--cl-red);
+}
+
+.cl-button:focus-visible,
+.auth-submit:focus-visible {
+  outline: 3px solid var(--cl-amber);
+  outline-offset: 3px;
 }
 
 .cl-settings-list {

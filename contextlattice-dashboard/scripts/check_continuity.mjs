@@ -271,6 +271,25 @@ try {
   check("handoff fits a phone", await handoff.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   check("copy requires a review", !await button("Copy handoff").count());
   await receipt.getByText("Review handoff", { exact: true }).click();
+  const saveCopy = button("Save as text");
+  await saveCopy.hover();
+  const contrast = await saveCopy.evaluate((node) => {
+    // The text and fill here are both opaque sRGB colors.
+    function luminance(rgb) {
+      const channels = rgb.match(/[\d.]+/g).map(Number);
+      if (channels.length !== 3) return NaN;
+      const [r, g, b] = channels.map(value => {
+        const c = value / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    const style = getComputedStyle(node);
+    const text = luminance(style.color);
+    const fill = luminance(style.backgroundColor);
+    return (Math.max(text, fill) + 0.05) / (Math.min(text, fill) + 0.05);
+  });
+  check("save label stays readable on hover", contrast >= 4.5);
   const brief = await receipt.getByLabel("Handoff text").inputValue();
   await button("Copy handoff").click();
   await handoff.getByText("Handoff copied.").waitFor();
