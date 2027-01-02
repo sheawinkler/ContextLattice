@@ -36,6 +36,26 @@ class PlanLinks(HTMLParser):
 
 
 class PricingPlanLinkTests(unittest.TestCase):
+    def test_readme_offers_a_free_trial_and_pins_all_three_installers(self):
+        generator = runpy.run_path(str(ROOT / "scripts/generate_commercial_truth.py"))
+        product = generator["load_contract"](ROOT)["product"]
+        readme = (ROOT / "README.md").read_text()
+        entry = readme.split("## Quickstart", 1)[0]
+        self.assertIn("https://contextlattice.io/app.html#write", entry)
+        self.assertIn("https://contextlattice.io/pilot.html", readme)
+        self.assertIn("Hosted checkout is paused.", readme)
+        self.assertIn("https://contextlattice.io/installation.html#check-download", readme)
+        self.assertNotIn("/releases/latest/download/", readme)
+        site = ROOT / "docs/public_overview"
+        self.assertIn('id="write"', (site / "app.html").read_text())
+        self.assertTrue((site / "pilot.html").is_file())
+        install = (site / "installation.html").read_text()
+        self.assertIn('id="check-download"', install)
+        for suffix in ("macOS-universal.dmg", "windows-x64.msi", "linux-bootstrap.tar.gz"):
+            link = f'{product["official_urls"]["repository"]}/releases/download/{product["stable_tag"]}/ContextLattice-{suffix}'
+            self.assertIn(link, readme)
+            self.assertIn(link, install)
+
     def test_comparison_keeps_copy_separate_from_plan_rights_and_release_status(self):
         generator = runpy.run_path(str(ROOT / "scripts/generate_commercial_truth.py"))
         contract = generator["load_contract"](ROOT)

@@ -30,7 +30,7 @@
   <a href="https://contextlattice.io/updates.html">Updates</a>
 </p>
 
-[**Try it free**](#quickstart) · [**Choose a plan or request a pilot**](#choose-a-plan)
+[**Try a note in your browser**](https://contextlattice.io/app.html#write) · [**Install free**](#quickstart) · [**Compare plans**](#choose-a-plan)
 
 ## Stop replaying the brief
 
@@ -64,7 +64,9 @@ ContextLattice does not replace your agent harness, choose goals from retrieved 
 
 ## Choose a plan
 
-Start with the [free local edition](#quickstart). Save a decision, change it, and ask a second agent to resume. Check which decision it cites and whether it notices the change. Keep using the free edition if it covers your workflow.
+**Hosted checkout is paused.** Try the [free editor](https://contextlattice.io/app.html#write) without installing anything. Save “Release parcel1048 on Friday.” Open that file, select **Edit a copy**, and change it to “Hold parcel1048 for approval.” Search for `parcel1048` and check which version the handoff cites.
+
+Already have the CLI? [Check a handoff](https://contextlattice.io/pilot.html) in two fresh projects. The reply should cite the decision you saved and leave the empty project unanswered. Keep using the [free local edition](#quickstart) if it covers your workflow.
 
 | What do you need? | Plan | USD per month / year | Ask on GitHub |
 | --- | --- | --- | --- |
@@ -292,15 +294,17 @@ See [plans and distribution boundaries](docs/public_overview/premium.html) for t
 
 ## Install options
 
+[Compare the installer with its release checksum](https://contextlattice.io/installation.html#check-download) in your browser. The file stays on your device.
+
 macOS technical preview: unsigned DMG bootstrap launcher; expect Gatekeeper warnings until Developer ID notarization is configured, and prefer the source/CLI path.
 
 | Path | Best for | Status |
 | --- | --- | --- |
 | Source + `gmake quickstart` | Technical users and terminal-capable agents | **Recommended** |
 | `brew tap sheawinkler/contextlattice && brew install --cask sheawinkler/contextlattice/contextlattice` | macOS convenience bootstrap | Open ContextLattice to start setup |
-| [macOS universal DMG](https://github.com/sheawinkler/ContextLattice/releases/latest/download/ContextLattice-macOS-universal.dmg) | Guided macOS bootstrap | Unsigned technical preview; expect Gatekeeper warnings |
-| [Windows x64 MSI](https://github.com/sheawinkler/ContextLattice/releases/latest/download/ContextLattice-windows-x64.msi) | Guided Windows bootstrap | Available |
-| [Linux bootstrap bundle](https://github.com/sheawinkler/ContextLattice/releases/latest/download/ContextLattice-linux-bootstrap.tar.gz) | Guided Linux bootstrap | Available |
+| [macOS universal DMG](https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-macOS-universal.dmg) | Guided macOS bootstrap | Unsigned technical preview; expect Gatekeeper warnings |
+| [Windows x64 MSI](https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-windows-x64.msi) | Guided Windows bootstrap | Available |
+| [Linux bootstrap bundle](https://github.com/sheawinkler/ContextLattice/releases/download/v5.2.0/ContextLattice-linux-bootstrap.tar.gz) | Guided Linux bootstrap | Available |
 
 ### Resource profiles
 
