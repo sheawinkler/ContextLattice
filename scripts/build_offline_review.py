@@ -29,6 +29,11 @@ def asset(name: str) -> str:
     text = (SITE / "assets" / name).read_text(encoding="utf-8")
     if any(tag in text.lower() for tag in ("</script", "</style", "<!--", "<script")):
         raise ValueError(f"Cannot inline raw HTML boundaries from {name}")
+    # Keep every line, comment and token. Strip only leading ASCII spaces
+    # from scripts where indentation cannot be part of a multiline string.
+    # Template literals and escaped newlines keep the entire input verbatim.
+    if name.endswith(".js") and "`" not in text and "\\\n" not in text:
+        return "\n".join(line.lstrip(" ") for line in text.split("\n"))
     return text
 
 
@@ -89,7 +94,7 @@ def render() -> str:
     {session}
     <details class="notes-start" id="notes">
       <summary>Reopen a review and check the original files</summary>
-      <p>Choose <strong>Open handoff</strong> and select your saved review JSON. Reopened excerpts start unchecked. Select each original to compare its fingerprint and quoted lines. The brief records which checks you made.</p>
+      <p>Choose <strong>Open handoff</strong> and select your saved review JSON. Reopened excerpts start unchecked. Repeat the question against all the originals, including files without quotes. The brief records which checks you made.</p>
       <p>You can also use the local CLI if it includes <code>contextlattice notes --help</code>. Replace the example paths with your own files.</p>
       {commands}
     </details>

@@ -204,7 +204,7 @@
     flush();
   }
 
-  async function ask(files, project, query, signal = new AbortController().signal, written) {
+  async function collect(files, project, query, signal, written, expectedSelection) {
     if (!globalThis.crypto?.subtle) reject("File checks need Web Crypto. Open the offline file in a desktop browser that supports it, or use the HTTPS site.");
     if (bytes(project) > 80 || !/^[\p{L}\p{Nd}][\p{L}\p{Nd}_.-]*$/u.test(project) || withheld(project)) {
       reject("Use a short project name with letters, digits, dots, dashes or underscores.");
@@ -216,6 +216,7 @@
     if (!wanted.size) reject("Include a subject, a date or a reference number in the question.");
     const chosen = ordered(files);
     const selection = await fingerprint([schema, project, ...chosen.map((file) => file.name)]);
+    if (expectedSelection && selection !== expectedSelection) return null;
     const versions = [selection], hits = [], skips = [];
     const review = {
       schema_id: schema, mode: "ask", project, observed_at: "",
@@ -239,16 +240,51 @@
     review.observed_at = new Date().toISOString().replace(/\.\d+Z$/, "Z");
     hits.sort((a, b) => b.item.matched_terms - a.item.matched_terms || b.direct - a.direct || a.turn - b.turn);
     review.matched_passages = hits.length;
+    return { review, hits, skips };
+  }
+
+  function take(review, ranked, count) {
+    review.evidence = ranked.slice(0, count);
+    review.omitted_matches = review.matched_passages - count;
+    review.result = count ? "review" : review.matched_passages ? "budget_too_small" : "no_match";
+  }
+
+  async function ask(files, project, query, signal = new AbortController().signal, written) {
+    const { review, hits, skips } = await collect(files, project, query, signal, written);
     // Keep every paragraph intact, including its caveats. Use the CLI's
     // default six passages and 12 KiB compact JSON limit.
     const ranked = reviewWindow(hits, 6);
     for (let n = ranked.length; n >= 0; n--) {
-      review.evidence = ranked.slice(0, n);
-      review.omitted_matches = hits.length - n;
-      review.result = n ? "review" : hits.length ? "budget_too_small" : "no_match";
+      take(review, ranked, n);
       if (bytes(serialize(review)) + 1 <= 12288) break;
     }
     return { review, skips };
+  }
+
+  // Re-run the displayed question on files chosen by the reader. A saved
+  // review never supplies a file handle or a remembered check result.
+  async function verify(files, saved, signal = new AbortController().signal) {
+    if (files.length !== saved.source_count) return "count";
+    const reading = await collect(files, saved.project, saved.query, signal, null, saved.selection_sha256);
+    if (!reading) return "selection";
+    const { review, hits } = reading;
+    if (review.snapshot_sha256 !== saved.snapshot_sha256) return "revision";
+
+    // A CLI review may use smaller budgets or up to eight excerpts. Check
+    // exactly the prefix it shows, plus all inclusion and omission counts.
+    const count = saved.evidence.length;
+    if (count > Math.min(8, hits.length)) return "different";
+    take(review, reviewWindow(hits, count), count);
+    const { observed_at, reader, sample, typed_file, evidence, ...fields } = saved;
+    if ((reader !== undefined && reader !== "browser") ||
+        (sample !== undefined && typeof sample !== "boolean") ||
+        (typed_file !== undefined && (reader !== "browser" || !files.some((f) => f.name === typed_file)))) {
+      return "different";
+    }
+    const same = (actual, expected) => Object.keys(actual).length === Object.keys(expected).length &&
+      Object.keys(expected).every((key) => Object.hasOwn(actual, key) && actual[key] === expected[key]);
+    const { observed_at: now, reader: source, evidence: ranked, ...counts } = review;
+    return same(fields, counts) && ranked.every((item, i) => same(evidence[i], item)) ? "matched" : "different";
   }
 
   function advice(error) {
@@ -256,5 +292,5 @@
       "Could not read this selection. Choose the files again and use UTF-8 Markdown.";
   }
 
-  globalThis.ContextLatticeNotes = Object.freeze({ inspect, ask, advice, digest });
+  globalThis.ContextLatticeNotes = Object.freeze({ inspect, ask, advice, digest, verify });
 })();

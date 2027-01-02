@@ -5,11 +5,13 @@ import hashlib
 import json
 import os
 import re
+import runpy
 import subprocess
 import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -867,9 +869,23 @@ class PublicProductTruthTests(unittest.TestCase):
         for filename in sources:
             source = (site / "assets" / filename).read_text(encoding="utf-8")
             tag = "style" if filename.endswith(".css") else "script"
+            # The offline edition omits script indentation only. Do not
+            # normalize the actual bundle before comparing its exact bytes.
+            if tag == "script" and not re.search(r"`|\\\n", source):
+                source = re.sub(r"(?m)^ +", "", source)
             self.assertIn(f"<{tag}>{source}</{tag}>", bundle)
             digest = base64.b64encode(hashlib.sha256(source.encode()).digest()).decode()
             self.assertEqual(bundle.count(f"'sha256-{digest}'"), 1)
+
+    def test_offline_script_preserves_literal_whitespace(self) -> None:
+        asset = runpy.run_path(str(ROOT / "scripts/build_offline_review.py"))["asset"]
+        regular = "  // First line\n  work('   text');\n\tmore();\n"
+        with patch.object(Path, "read_text", return_value=regular):
+            self.assertEqual(asset("reader.js"), "// First line\nwork('   text');\n\tmore();\n")
+            self.assertEqual(asset("viewer.css"), regular)
+        for literal in ("  const text = `a\n   b`;\n", "  const text = 'a\\\n   b';\n"):
+            with self.subTest(literal=literal), patch.object(Path, "read_text", return_value=literal):
+                self.assertEqual(asset("reader.js"), literal)
 
     def test_offline_review_has_no_external_dependencies_or_links(self) -> None:
         class Elements(HTMLParser):
