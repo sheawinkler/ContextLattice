@@ -9,10 +9,10 @@
   <meta name="description" content="Search Markdown, check a saved Git handoff and compare revisions in your browser. Keep your notes and session files on your device." />
   <link rel="canonical" href="https://contextlattice.io/app.html" />
   <link rel="icon" type="image/png" sizes="512x512" href="assets/contextlattice-icon-512.png" />
-  <link rel="stylesheet" href="assets/handoff-review.css?v=20270102c" />
-  <script defer src="assets/note-finder.js?v=20270102c"></script>
+  <link rel="stylesheet" href="assets/handoff-review.css?v=20270102f" />
+  <script defer src="assets/note-finder.js?v=20270102f"></script>
   <script defer src="assets/session-review.js?v=20270101g"></script>
-  <script defer src="assets/handoff-review.js?v=20270102c"></script>
+  <script defer src="assets/handoff-review.js?v=20270102f"></script>
 </head>
 <body>
   <a class="skip" href="#review">Skip to review</a>
@@ -169,10 +169,12 @@
     <details class="notes-start" id="notes">
       <summary>Review local Markdown notes</summary>
       <p>Choose <strong>Write a note</strong> and save a Markdown file to keep it. To continue later, select one file and choose <strong>Edit a copy</strong>. Enter a date, topic or reference to compare the matching passages. The reader leaves the original file alone.</p>
-      <p>Choose <strong>Search notes</strong> to read several files together. Different passages appear before repeats. If the heading and text match exactly, the brief quotes the passage once and lists each citation. Check the current excerpts before sharing.</p>
+      <p>Choose <strong>Search notes</strong>, pick Markdown files and select <strong>Explore links</strong>. No question is needed. Follow a reference to the first passage under a unique heading, or return to the paragraph that cites it. <strong>Copy with source</strong> checks all selected files first.</p>
+      <p>You can also ask a question about several files together. Different passages appear before repeats. If the heading and text match exactly, the brief quotes the passage once and lists each citation. Check the current excerpts before sharing.</p>
       <button type="button" class="primary" id="find-here" disabled>Search notes</button>
       <p>If your CLI has <code>contextlattice notes --help</code>, choose files in your current directory. Use the <a href="https://github.com/sheawinkler/ContextLattice/blob/main/docs/local-note-review.md">two-note example</a> or replace the paths and question below. Use only notes suitable for the intended reader.</p>
       <!-- note-commands -->
+      <button type="button" id="links" hidden>Follow sample links</button>
       <code>contextlattice notes plan --project harbor --file Decisions.md --file meetings/Review.md</code>
       <p>Check the file list and skipped blocks. Then run the query and paste the full JSON from this second command into <strong>Open handoff</strong>.</p>
       <code>contextlattice notes ask --project harbor --file Decisions.md --file meetings/Review.md --query "parcel 1048"</code>
@@ -225,7 +227,8 @@
         <button type="button" id="discard-note">Discard edits</button>
       </div>
     </div>
-    <p id="find-help">Search by word, date or ID. No uploads.</p>
+    <p id="find-help">Find a passage or follow links between .md files. No uploads.</p>
+    <section id="note-links" aria-label="Links between selected notes" hidden></section>
     <form id="find-form" autocomplete="off" novalidate>
       <label for="note-query">Question or keywords</label>
       <input id="note-query" type="text" placeholder="Try parcel 1048" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" translate="no" required />
@@ -253,6 +256,7 @@
       <p id="limits">32 files · 256 KiB each · 2 MiB total</p>
       <p id="selection-count" role="status"></p>
       <ul id="file-list" aria-label="Selected files" translate="no"></ul>
+      <button type="button" id="explore" hidden>Explore links <span aria-hidden="true">→</span></button>
       <div id="copy-actions" hidden>
         <button type="button" id="edit-copy">Edit a copy</button>
         <span>Compare edits with the selected file.</span>
