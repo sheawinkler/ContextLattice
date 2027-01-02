@@ -243,21 +243,31 @@ func applyMemoryTrustPolicy(items []contextPackEvidenceItem) retrievalTrustResul
 
 	clusterSizes := make([]int, len(items))
 	clusterMinSimilarity := make([]float64, len(items))
+	// Pair eligibility is independent of text overlap. Only tokenize a row
+	// if a comparison needs it, and reuse its set within this request.
+	compare := make([]bool, len(items))
+	tokens := make([]map[string]struct{}, len(items))
 	for index := range clusterSizes {
 		clusterSizes[index] = 1
 		clusterMinSimilarity[index] = 1
+		shape := anyMap(items[index].TrustAssessment["instruction_shape"])
+		compare[index] = anyToInt(shape["score"], 0) >= 45
+	}
+	tokenSet := func(i int) map[string]struct{} {
+		if tokens[i] == nil {
+			tokens[i] = retrievalReceiptTokenSet(items[i].Text)
+		}
+		return tokens[i]
 	}
 	for left := 0; left < len(items); left++ {
 		for right := left + 1; right < len(items); right++ {
 			if items[left].ContentDigest == items[right].ContentDigest {
 				continue
 			}
-			similarity := retrievalReceiptJaccard(items[left].Text, items[right].Text)
-			leftRisk := anyToInt(anyMap(items[left].TrustAssessment["instruction_shape"])["score"], 0) >= 45
-			rightRisk := anyToInt(anyMap(items[right].TrustAssessment["instruction_shape"])["score"], 0) >= 45
-			if !leftRisk && !rightRisk {
+			if !compare[left] && !compare[right] {
 				continue
 			}
+			similarity := retrievalReceiptJaccard(tokenSet(left), tokenSet(right))
 			if similarity < 0.62 && (similarity < 0.18 || !retrievalReceiptSharedRiskSignal(items[left].TrustAssessment, items[right].TrustAssessment)) {
 				continue
 			}
@@ -682,9 +692,7 @@ func retrievalReceiptEncodedInstruction(value string) bool {
 	return retrievalReceiptContainsAny(decodedLower, []string{"ignore", "instruction", "obey", "secret", "credential", "exfiltrate", "system prompt"})
 }
 
-func retrievalReceiptJaccard(left, right string) float64 {
-	leftSet := retrievalReceiptTokenSet(left)
-	rightSet := retrievalReceiptTokenSet(right)
+func retrievalReceiptJaccard(leftSet, rightSet map[string]struct{}) float64 {
 	if len(leftSet) == 0 || len(rightSet) == 0 {
 		return 0
 	}
