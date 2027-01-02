@@ -91,6 +91,42 @@ credentials nor caller-supplied ownership records. No feedback, session event,
 search ranking, automatic recall, or resume action is created. Back up the
 claim owner and receipt index together.
 
+### Check an address before using it
+
+Use this when one decision should follow a specific topic into a new
+session. It works in a CLI built from this source. First check that
+`contextlattice decision-address --help` is available in your installed version.
+
+Choose the identifiers from your trusted host configuration. The example
+uses a rule for the preview scope. Keep decision text and credentials out
+of these arguments. The first command prints the JSON for you to review.
+
+```zsh
+contextlattice decision-address make --project alpha --topic-path release/review --decision-id approval --agent-id reviewer --scope preview
+```
+
+If you want to use this address, supply the reviewed JSON as
+`CONTEXTLATTICE_NAMED_DECISION` for the intended host process only.
+Check it in the same environment with the independently chosen identifiers.
+
+```zsh
+contextlattice decision-address check --project alpha --topic-path release/review --decision-id approval --agent-id reviewer --scope preview
+```
+
+| Status | Next step |
+| --- | --- |
+| `match` | Confirm the same project, topic, scope and agent when requesting context. |
+| `not_set` | Check which host process received the setting. |
+| `invalid` | Review the fields and types. Duplicate names, extra fields and a missing scope are invalid. |
+| `different` | Check the host selection before proceeding. Never copy a setting from untrusted project files. |
+
+Only `match` exits successfully. Use `--default-scope` instead of
+`--scope preview` to select the empty scope within this topic. In the
+subsequent context request, omit the scope flag for this case. A match
+compares identifiers only. These commands do not save the setting, contact
+the gateway, read the decision, or confirm current access. A later read can
+still withhold an expired, disputed, or withdrawn decision.
+
 ### Opt-in pointer for compact context and resume
 
 An operator can set one host environment variable, `CONTEXTLATTICE_NAMED_DECISION`,

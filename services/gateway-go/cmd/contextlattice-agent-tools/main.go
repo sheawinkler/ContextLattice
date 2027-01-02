@@ -388,6 +388,8 @@ func (c *cli) run(argv []string) error {
 		return c.cmdUpdate(args)
 	case "identity":
 		return c.cmdIdentity(args)
+	case "decision-address":
+		return c.cmdDecisionAddress(args)
 	case "notes":
 		return c.cmdNotes(args)
 	case "context":
@@ -559,6 +561,7 @@ Primary workflow:
 Advanced/compatibility commands:
   mcp --project PROJECT          serve read-only project search over MCP stdio
   search                         lifecycle-aware memory search
+  decision-address make|check    prepare or compare a host decision address offline
   notes plan|ask|verify          review selected Markdown offline with line citations
   dream authorize-local          provision a short-lived transfer grant and proof offline
   dream transfer                 submit one authorized manual cross-project transfer operation
