@@ -25,6 +25,8 @@ contextlattice notes ask --project NAME --file Notes.md --query "What changed?" 
 Select up to 32 local Markdown files below the current directory. Repeat --file for each one.
 Plan reports paths, revisions, sizes, omissions and links between selected notes. It shows no excerpts.
 Ask returns direct excerpts with source lines for review. Pin a plan with --snapshot to reject changes.
+Different passages come before repeats with identical headings and text. Counts include every match.
+A missing result covers only the passages searched. Check skipped blocks with notes plan.
 Only select notes suitable for your terminal or agent. No network, indexing or automatic link following.`
 
 const (
