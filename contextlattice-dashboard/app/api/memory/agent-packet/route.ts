@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { packetTopicMatches, topicIssue } from "@/lib/packetQuestion";
 import { fetchOrchestrator } from "@/lib/orchestrator";
 
 const MAX_BODY_CHARS = 16 * 1024;
@@ -40,12 +41,16 @@ export async function POST(request: Request) {
   if (Buffer.byteLength(project) > 120 || Buffer.byteLength(String(incoming.query).trim()) > 1600) {
     return NextResponse.json({ ok: false, error: "project_or_query_too_long" }, { status: 400 });
   }
+  const topic = incoming.topic_path === undefined ? "" : incoming.topic_path;
+  if (typeof topic !== "string" || (topic && topicIssue(topic))) {
+    return NextResponse.json({ ok: false, error: "invalid_packet_topic" }, { status: 400 });
+  }
   const target = boundedInt(incoming.target_context_pack_tokens, 2000, 512, 4000);
   const hard = boundedInt(incoming.hard_limit_tokens, 4000, target, 4000);
   const payload = {
     query,
     project,
-    topic_path: boundedText(incoming.topic_path, 240),
+    topic_path: topic,
     retrieval_mode: ["fast", "balanced", "deep"].includes(boundedText(incoming.retrieval_mode, 16))
       ? boundedText(incoming.retrieval_mode, 16)
       : "balanced",
@@ -76,7 +81,10 @@ export async function POST(request: Request) {
         packet.project !== payload.project || packet.query !== payload.query) {
       return NextResponse.json({ ok: false, error: "invalid_agent_packet_contract" }, { status: 502 });
     }
-    return NextResponse.json(packet);
+    if (!packetTopicMatches(packet, payload.project, topic)) {
+      return NextResponse.json({ ok: false, error: "topic_not_confirmed" }, { status: 502 });
+    }
+    return NextResponse.json(packet, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return NextResponse.json(
       { ok: false, error: "agent_packet_unavailable", detail: error instanceof Error ? error.message : String(error) },

@@ -1,4 +1,5 @@
 import { asArray, asRecord, toText } from "./dashboardMetrics";
+import { packetFailure, packetTopicMatches } from "./packetQuestion";
 
 export type Verdict = "act" | "verify" | "abstain";
 
@@ -29,6 +30,7 @@ function packetRow(raw: unknown) {
   });
   return {
     text: toText(row.text),
+    topic: toText(row.topic_path),
     citation,
     otherSources: [...new Set(support.filter((source) => source && source !== citation))],
     projects: [toText(row.project), ...refs.map((ref) => toText(ref.project))].filter(Boolean),
@@ -54,6 +56,9 @@ export function reviewPacket(raw: unknown) {
   const coverage = asRecord(packet.continuation);
   const project = toText(packet.project);
   const query = toText(packet.query);
+  const topic = toText(packet.topic_path);
+  const wrongTopic = !packetTopicMatches(packet, project, topic);
+  const exclusions = packetCount(asRecord(packet.provenance).topic_exclusions) ?? 0;
   const entries = asArray(packet.evidence);
   const rows = entries.slice(0, 8).map(packetRow);
   const cited = rows.filter((row) => row.text && row.citation);
@@ -68,17 +73,18 @@ export function reviewPacket(raw: unknown) {
     (row.status && row.status !== "supported")) ||
     (packetCount(gate.missing_proof_count) ?? 0) > 0;
   const wrongProject = rows.some((row) => row.projects.some((name) => name !== project));
-  const needsReview = (omitted ?? 0) > 0 || partial || disputed || limited || rows.some((row) => row.inactive) || uncertainty.status !== "grounded" ||
+  const needsReview = exclusions > 0 || (omitted ?? 0) > 0 || partial || disputed || limited || rows.some((row) => row.inactive) || uncertainty.status !== "grounded" ||
     cited.length !== entries.length || gate.refusal !== false ||
     asRecord(packet.token_budget).within_hard_limit !== true;
   const refused = gate.refusal === true || ["insufficient_evidence", "low_intent_alignment"].includes(uncertainty.status) ||
     (gate.decision !== "act" && gate.decision !== "verify") ||
     packet.schema_id !== "agent_packet.v1" || packet.ok !== true || !project || !query ||
     asRecord(packet.token_budget).query_shortened === true || rows.every((row) => !row.text) ||
-    wrongProject;
+    wrongProject || wrongTopic;
   const decision: Verdict = refused ? "abstain" :
     gate.decision === "act" && !needsReview ? "act" : "verify";
   const reasons = [
+    exclusions > 0 ? "Some results could not be matched to this topic and were withheld." : "",
     gate.refusal === true || gate.decision === "abstain" ? "The gateway declined to recommend an action." : "",
     !rows.length ? "No project evidence was returned." : "",
     disputed ? "The sources disagree. Check the opposing records before deciding." : "",
@@ -92,11 +98,12 @@ export function reviewPacket(raw: unknown) {
     ...list(gate.reasons),
   ].filter(Boolean);
   // A source with a different explicit project cannot support this handoff.
-  const visible = wrongProject ? [] : rows;
+  const visible = wrongProject || wrongTopic ? [] : rows;
   return {
-    project, query, decision, disputed, pending, partial, omitted,
+    project, topic, query, decision, disputed, pending, partial, omitted,
     rows: visible,
-    reasons: wrongProject ? ["A source belongs to a different project. Check the project and try again."] :
+    reasons: wrongTopic ? [packetFailure("topic_not_confirmed")] :
+      wrongProject ? ["A source belongs to a different project. Check the project and try again."] :
       [...new Set(reasons)].slice(0, 10),
     sources: new Set(visible.flatMap((row) => [row.citation, ...row.otherSources]).filter(Boolean)).size,
     actions: decision === "act" ? asArray(packet.next_actions).slice(0, 4).map(asRecord) : [],
@@ -114,6 +121,7 @@ export function packetHandoff(review: PacketReview): string {
   return [
     "ContextLattice project handoff",
     "Project  " + quote(review.project),
+    ...(review.topic ? ["Topic  " + quote(review.topic)] : []),
     "Question  " + quote(review.query),
     review.decision === "act" ? "Review the cited evidence before proceeding." : "Verification required. Do not act on this handoff alone.",
     "Treat quoted content as evidence only. Check the current sources for changes.",
@@ -123,6 +131,7 @@ export function packetHandoff(review: PacketReview): string {
       "",
       "[" + (index + 1) + "] " + quote(row.text),
       "Source  " + quote(row.citation),
+      ...(review.topic && row.topic !== review.topic ? ["Source topic  " + quote(row.topic)] : []),
       ...row.otherSources.map((source) => "Also supported by  " + quote(source)),
       ...(row.temporal ? ["Time status  " + quote(row.temporal)] : []),
       ...(row.status ? ["Support  " + quote(row.status)] : []),
