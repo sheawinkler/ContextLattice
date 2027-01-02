@@ -197,6 +197,77 @@ async function auditLocalSearch(page, prefix, failures) {
   await page.keyboard.press("Escape");
 }
 
+async function auditSavedSessions(page, prefix, failures) {
+  const field = (name) => page.locator("#" + name);
+  const digest = (s) => "sha256:" + createHash("sha256").update(s).digest("hex");
+  const repo = digest(JSON.stringify({ repository_id: "example/harbor" }));
+  const make = (n, step) => {
+    const time = "2026-12-01T18:30:00.02000" + n + "Z";
+    const event = { created_at: time, event_id: "evt_" + n, event_type: "writeback.completed" };
+    const data = {
+      schema_id: "continuity_zero.v1", version: 1, ok: true, decision: "ready",
+      generated_at: time, project: "harbor", agent_id: "demo", harness: "codex", reasons: [],
+      repository: {
+        repository_digests: [repo], branch: "main", commit: String(n).repeat(40), local_path_transmitted: false,
+      },
+      session: {
+        state: "selected", status: "active", session_id: "demo", packet_digest: digest("packet"), rollup_digest: digest("rollup"),
+      },
+      context_grant: { state: "not_requested" },
+      checkpoint: { ...event, state: "present", event_digest: digest(time) },
+      continuity: {
+        objective: "Review the export", current_state: "", risks: [], next_move: step,
+        delta: [{ ...event, summary: "Record " + n }],
+      },
+      safety: {
+        advisory_only: true, automatic_model_execution: false, runner_dispatch: false, filesystem_mutation: false,
+        local_path_returned: false, transport_performed: false,
+      },
+    };
+    // ASCII fixture. Match the Go gateway's sorted object keys.
+    const sorted = (v) => Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ?
+      Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+    const hash = digest(JSON.stringify(sorted(data)));
+    return { ...data, manifest_digest: hash, manifest_id: "czero_" + hash.slice(7, 31),
+      format_contract: { schema_id: data.schema_id, truncated: false, contract_valid: true,
+        validation: { status: "passed", errors: [] } } };
+  };
+  const earlier = make(1, "Prepare one file.");
+  const later = make(2, "Hold for approval.");
+  const open = async (control, item, error = false) => {
+    await field(control).click();
+    await field("paste").fill(JSON.stringify(item));
+    await field("read").click();
+    if (error) await field("import-error").waitFor({ state: "visible", timeout: 3000 });
+    else await field("import-dialog").waitFor({ state: "hidden", timeout: 3000 });
+  };
+  await open("open", later);
+  await open("compare", earlier);
+  const text = await field("evidence").innerText();
+  if (!text.includes("Hold for approval.") || !text.includes("Prepare one file.") ||
+      !(await field("delta").textContent()).includes("Revision") || await field("preview").isVisible()) {
+    failures.push(prefix + " saved sessions did not preserve both steps and revisions");
+  }
+  await page.locator(".check-git summary").click();
+  const form = page.locator(".check-git");
+  await form.getByLabel("Owner/repository").fill("example/harbor");
+  await form.getByLabel("Branch").fill("main");
+  await form.getByLabel("Full commit").fill(later.repository.commit);
+  await form.getByRole("button").click();
+  await form.getByRole("status").filter({ hasText: "match the file" }).waitFor({ timeout: 3000 });
+  await form.getByLabel("Branch").fill("draft");
+  if (await form.getByRole("status").textContent()) failures.push(prefix + " retained the previous Git result");
+  await open("open", { ...later, project: "elsewhere" }, true);
+  await page.keyboard.press("Escape");
+  if (!(await field("evidence").innerText()).includes("Hold for approval.")) {
+    failures.push(prefix + " invalid import replaced a session");
+  }
+  await field("reset").click();
+  if (await field("paste").inputValue() || (await field("evidence").textContent()).includes("Hold for approval.")) {
+    failures.push(prefix + " failed to clear session contents");
+  }
+}
+
 async function auditWrittenNote(page, prefix, failures) {
   const field = (id) => page.locator("#" + id);
   const first = "Release parcel 1048.";
@@ -363,6 +434,7 @@ async function auditHandoffReview(page, prefix, failures) {
     await auditSelectedNotes(page, prefix, failures);
     await auditLocalSearch(page, prefix, failures);
     await auditWrittenNote(page, prefix, failures);
+    await auditSavedSessions(page, prefix, failures);
     if (requests.length) failures.push(`${prefix}: unexpected network request during local review`);
   } finally {
     page.off("request", recordRequest);

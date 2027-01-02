@@ -43,6 +43,14 @@ The CLI derives the Git origin, repository aliases, branch, and commit with argv
 
 Use `--session-id` when more than one active objective is possible. Optional `--passport-id` and `--mesh-grant-id` make provenance selection explicit.
 
+## Compare saved sessions locally
+
+Use [Open handoff](https://contextlattice.io/app.html#session) or the downloaded offline edition to read a private `continuity_zero.v1` JSON file. The browser checks its content fingerprint locally. A matching hash cannot prove who created the file. The reader does not contact your gateway, execute a command, or add session details to an evidence brief.
+
+Open the later file first, then choose **Add earlier handoff**. Compare the goal, next step, checkpoint, state, risks and Git revision. The reader uses export and event times, including fractional seconds. The project, repository fingerprints, branch, session, agent and harness must match. Use full revisions. If one file uses a different set of directory aliases, review each file separately.
+
+**Compare with your Git checkout** checks the owner/repository name, current branch and complete commit you enter. It cannot inspect your checkout, detect uncommitted edits or confirm that a session is still active. A directory-only reference cannot establish a repository owner. Recheck the live session separately, especially when a gateway has changed or a file comes from another person.
+
 ## Decision Contract
 
 `ready` requires one fresh, non-terminal, ownership-visible session whose project, agent identity, harness, repository, branch evidence, and recorded commit agree with the current request.
