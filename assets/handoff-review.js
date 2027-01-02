@@ -199,10 +199,19 @@
       };
     });
     if (revisions.size > p.source_count) fail(wrongNote);
+    // Compare only displayed quotes. Never trust a saved file to say which
+    // passages repeat or whether their sources are independent.
+    for (const row of rows) {
+      const first = rows.find((other) => row.heading === other.heading && row.excerpt === other.excerpt);
+      if (first !== row) row.repeatOf = first.citation;
+    }
     const reasons = [];
     if (p.result === "no_match") reasons.push("Try an exact identifier or the words used in the notes.");
     if (p.result === "budget_too_small") reasons.push("Increase --max-bytes or select fewer files. No complete excerpt fit.");
     if (rows.length) reasons.push("These are matching passages. Check the originals for more context and any corrections.");
+    if (rows.some((row) => row.repeatOf)) {
+      reasons.push("Some citations have repeated text. Check whether they come from the same original.");
+    }
     if (p.omitted_matches) reasons.push(p.omitted_matches === 1 ? "One more match is outside this view." :
       p.omitted_matches + " more matches are outside this view.");
     if (p.omitted_passages) reasons.push("The reader skipped " + p.omitted_passages +
@@ -455,7 +464,8 @@
       ...current.reviewNotes.map((value) => (current.selection ? "Notes receipt  " : "Gateway note  ") + quote(value)),
     ];
     for (const row of current.rows) {
-      lines.push("", "Source  " + quote(row.citation), "Excerpt  " + quote(row.excerpt));
+      lines.push("", "Source  " + quote(row.citation),
+        row.repeatOf ? "Same excerpt as  " + quote(row.repeatOf) : "Excerpt  " + quote(row.excerpt));
       for (const [key, value] of notes(row)) lines.push(key + "  " + quote(value));
       if (row.file) lines.push("Local check  " + quote(checkMessages[row.check || "unchecked"]));
     }
@@ -631,7 +641,20 @@
       blank.append(node("h3", "No current evidence"), node("p", "A missing source leaves the question open."));
       evidence.append(blank);
     }
-    for (const pair of pairs) evidence.append(article(pair));
+    // Comparisons retain both sides of each change, even if the new text
+    // matches another source. A single review can fold the extra citations.
+    const repeated = [];
+    for (const pair of pairs) {
+      if (!earlier && pair.row?.repeatOf) repeated.push(pair);
+      else evidence.append(article(pair));
+    }
+    if (repeated.length) {
+      const details = node("details", undefined, "gateway repeated");
+      details.append(node("summary", repeated.length === 1 ? "One more citation with repeated text" :
+        repeated.length + " more citations with repeated text"));
+      for (const pair of repeated) details.append(article(pair));
+      evidence.append(details);
+    }
     if (current.reviewNotes.length || current.warnings.length) {
       const details = node("details", undefined, "gateway");
       details.append(node("summary", current.selection ? "Notes receipt" : "Gateway review notes"));
