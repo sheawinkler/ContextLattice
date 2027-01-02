@@ -25,19 +25,24 @@ Managed public installer releases also support a verified CLI update:
 
 ```zsh
 contextlattice update --check --install-dir /path/to/managed-install
+```
+
+Check the proposed version and install directory. Confirm your backup before applying.
+
+```zsh
 contextlattice update --apply --install-dir /path/to/managed-install
 ```
 
 Normal apply delegates runtime launch/readiness and tool refresh to the existing
 installer. Source checkouts are deliberately not overwritten; use the explicit
-Git procedure below after preserving local work and stopping the owned runtime.
+Git procedure below from a clean source checkout. Back up local work, configuration (including `.env`) and data. Stop that installation’s runtime, check the remote and release tag, and proceed only if a detached checkout is appropriate. Stop if a command fails.
 Windows uses its native MSI, and paid installations never fall back to public
 assets. The [CLI update guide](https://github.com/sheawinkler/ContextLattice/blob/main/docs/cli-updates.md)
 describes file-only opt-outs, integrity checks and recovery limits.
 
 ```zsh
-git fetch --tags origin
-git checkout v5.2.0
+git fetch --tags origin &&
+git switch --detach refs/tags/v5.2.0 &&
 gmake quickstart
 ```
 

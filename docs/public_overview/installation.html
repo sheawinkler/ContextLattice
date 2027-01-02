@@ -44,10 +44,10 @@
         <div class="kicker">Quick Path</div>
         <h3>Fastest clean install route</h3>
         <ol class="step-list">
-          <li>For this source/CLI quickstart, clone <code>https://github.com/sheawinkler/ContextLattice.git</code>. For a platform package, see <a href="#install-download">Downloads</a>.</li>
-          <li>Run <code>cp .env.example .env</code>, then <code>gmake quickstart</code>.</li>
+          <li>Check the <a href="#install-prereq">source prerequisites</a> or choose a <a href="#install-download">platform download</a>.</li>
+          <li>Follow the <a href="#install-quickstart">first install steps</a>. Quickstart creates a missing <code>.env</code>.</li>
           <li>Validate <code>/health</code> and <code>contextlattice doctor --pretty</code>.</li>
-          <li>Integrate only the agent harnesses already installed with <code>contextlattice_adopt integrate</code>.</li>
+          <li><a href="docs/getting-started/#integrate-an-existing-repository">Preview the files your agent will use</a> before integrating an installed profile.</li>
           <li>If needed, move high-growth data paths to external storage before heavy ingest.</li>
         </ol>
         <p class="muted-note">All details remain below. Use the on-page nav to jump directly to any section.</p>
@@ -64,15 +64,15 @@
         <a href="#install-modes">Modes</a>
         <a href="#install-storage">Storage</a>
         <a href="#install-verify">Verify</a>
-        <a href="#install-advanced">Advanced</a>
+        <a href="#install-advanced">Homebrew</a>
       </nav>
     </section>
 
     <section class="section" id="install-default-launch">
       <article class="card">
-        <div class="kicker">Default launch command</div>
-        <h3><code>gmake mem-up</code> is the standard stack launch entrypoint</h3>
-        <div class="priority-row"><span class="priority-chip required">Required</span></div>
+        <div class="kicker">Existing installation</div>
+        <h3>Start a configured stack with <code>gmake mem-up</code></h3>
+        <p>For your first run, go straight to <a href="#install-quickstart">quickstart</a>. It starts the stack for you.</p>
         <p><code>gmake mem-up</code> uses the active <code>COMPOSE_PROFILES</code> value from <code>.env</code> (or <code>core</code> if unset).</p>
         <ul class="spec-list">
           <li><strong>Force full mode:</strong> <code>gmake mem-up-full</code></li>
@@ -84,14 +84,15 @@
 
     <section class="section" id="install-quickstart">
       <article class="card">
-        <div class="kicker">Foolproof start</div>
-        <h3>Use <code>gmake quickstart</code> on first install</h3>
-        <div class="priority-row"><span class="priority-chip required">Required</span></div>
-        <p>This command creates missing env wiring, runs secure bootstrap, starts services, and validates health/auth so you do not get stuck on early 401 errors.</p>
-<pre><code>git clone https://github.com/sheawinkler/ContextLattice.git
-cd ContextLattice
-cp .env.example .env
-gmake quickstart
+        <div class="kicker">Install from source</div>
+        <h3>Start with a fresh checkout</h3>
+        <p>Start in a parent directory with no existing <code>ContextLattice</code> checkout. If cloning fails, stop and check the destination. Keep any existing <code>.env</code> and local work. To update a working installation, see <a href="docs/releases/#install-or-upgrade">Install or upgrade</a>.</p>
+        <p>Check the <a href="#install-prereq">prerequisites</a> first. Quickstart creates the local configuration, asks which services to run, installs the CLI by default and checks the gateway. Choose Lite for a smaller first run.</p>
+<pre><code>git clone https://github.com/sheawinkler/ContextLattice.git &amp;&amp;
+cd ./ContextLattice &amp;&amp;
+gmake quickstart</code></pre>
+        <p>When setup finishes, open a new terminal or use the following commands to check the CLI in this one.</p>
+<pre><code>export PATH="${CONTEXTLATTICE_GLOBAL_HOME:-$HOME/.contextlattice}/bin:$PATH"
 contextlattice doctor --pretty</code></pre>
         <p>Once the gateway is ready, <a href="index.html#first-handoff">save a decision and recall it in a second terminal</a>. Check the citation against the note you wrote.</p>
       </article>
@@ -157,7 +158,7 @@ contextlattice doctor --pretty</code></pre>
           <ul class="spec-list">
             <li><strong>Primary CLI path</strong> · <code>gmake quickstart</code> remains the prescribed path for technical operators and terminal-capable agents.</li>
             <li>Clone the <a href="https://github.com/sheawinkler/ContextLattice" rel="noreferrer">repository</a> or get the <a href="https://github.com/sheawinkler/ContextLattice/archive/refs/heads/main.zip" rel="noreferrer">main ZIP</a>. The development branch can include changes made after the release.</li>
-            <li>For Homebrew, run <code>brew tap sheawinkler/contextlattice</code> then <code>brew install --cask sheawinkler/contextlattice/contextlattice</code>. Open ContextLattice to start setup. Read the <a href="https://github.com/sheawinkler/homebrew-contextlattice" rel="noreferrer">tap guide</a> before removing local data.</li>
+            <li>On macOS, you can also <a href="#install-advanced">install the launcher with Homebrew</a>.</li>
             <li>The DMG helper puts agent instructions and a write/read example under <code>$HOME/ContextLattice/setup/</code>.</li>
           </ul>
         </details>
@@ -182,21 +183,12 @@ gmake monitor-check</code></pre>
 
     <section class="section" id="install-advanced">
       <article class="card">
-        <div class="kicker">Distribution note</div>
-        <h3>Homebrew can be added, but Docker + <code>gmake quickstart</code> stays canonical</h3>
-        <div class="priority-row"><span class="priority-chip advanced">Advanced</span></div>
-        <details class="fold">
-          <summary>Open optional Homebrew guidance</summary>
-          <p>Context Lattice is a multi-service stack, so Homebrew is best used as a convenience wrapper (bootstrap scripts, templates, health checks), not as the primary runtime package manager.</p>
-<pre><code>brew tap sheawinkler/contextlattice
-brew install --cask contextlattice
-brew info --cask sheawinkler/contextlattice/contextlattice</code></pre>
-          <ul class="spec-list">
-            <li><strong>Recommended today:</strong> clone repo + run <code>gmake quickstart</code>.</li>
-            <li><strong>Homebrew fit:</strong> first-party cask for the macOS launcher DMG, CLI helper bootstrap, and launch diagnostics.</li>
-            <li><strong>Runtime truth:</strong> Docker Compose remains the source of truth for actual services.</li>
-          </ul>
-        </details>
+        <div class="kicker">Homebrew on macOS</div>
+        <h3>Install the launcher from the official tap</h3>
+        <p>The macOS preview is unsigned and has no notarization. For a source install, use the <a href="#install-quickstart">quickstart</a> instead.</p>
+<pre><code>brew tap sheawinkler/contextlattice &amp;&amp;
+brew install --cask sheawinkler/contextlattice/contextlattice</code></pre>
+        <p>Homebrew copies two apps. Open <strong>ContextLattice</strong> to start setup. You still need a running container engine with Docker Compose v2. Read the <a href="https://github.com/sheawinkler/homebrew-contextlattice" rel="noreferrer">tap guide</a> before upgrading or removing local data.</p>
       </article>
     </section>
 
@@ -311,18 +303,12 @@ $HOME/Documents/projects
           <li>Host machine sized for selected profile (<code>lite core</code>, <code>lite advanced</code>, or <code>full</code>) with enough CPU, RAM, and disk</li>
           <li>Recommended guardrail: keep at least <code>40 GB</code> free at storage-governance root to avoid pressure-band throttling</li>
           <li>Optional constrained-SSD guard: set <code>QDRANT_HOT_STORAGE_MAX_BYTES</code> to make startup/storage verification fail before the Qdrant hot lane exceeds your chosen byte ceiling. This is not a filesystem quota.</li>
-          <li><code>gmake</code>, <code>jq</code>, <code>rg</code>, <code>python3</code>, and <code>curl</code></li>
-          <li>Tested baseline: macOS 13+ with Docker Desktop</li>
-          <li>Project root initialized with <code>.env</code> and compose env symlink</li>
+          <li>Install Git, GNU Make as <code>gmake</code>, <code>jq</code>, <code>rg</code>, <code>python3</code>, <code>curl</code> and Go for the native CLI. The <a href="https://github.com/sheawinkler/ContextLattice/blob/main/services/gateway-go/go.mod" rel="noreferrer">Go module</a> specifies the toolchain.</li>
+          <li>A fresh checkout for first use. Quickstart creates <code>.env</code> if missing and links the Compose file. Back up local changes and configuration before any upgrade.</li>
         </ul>
-<pre><code>cp .env.example .env
-ln -svf ../../.env infra/compose/.env
-
-# foolproof first-run bootstrap (generates API key + runs smoke)
-BOOTSTRAP=1 scripts/first_run.sh
-
-# helper for authenticated orchestrator endpoints
-ORCH_KEY="$(awk -F= '/^CONTEXTLATTICE_ORCHESTRATOR_API_KEY=/{print substr($0,index($0,"=")+1)}' .env)"</code></pre>
+        <p>After <a href="#install-quickstart">quickstart</a>, run this in the project root if you plan to use the authenticated examples below. Keep the value private.</p>
+<pre><code># Read the local key into this shell without printing it.
+ORCH_KEY="$(awk -F= '/^CONTEXTLATTICE_ORCHESTRATOR_API_KEY=/{print substr($0,index($0,"=")+1)}' .env | tail -n 1)"</code></pre>
       </article>
     </section>
 
@@ -383,16 +369,13 @@ curl -fsS -H "x-api-key: ${ORCH_KEY}" http://127.0.0.1:8075/telemetry/retention 
           <li><code>/telemetry/retention</code> (with <code>x-api-key</code>) reports retention cadence and sweep activity.</li>
           <li><code>scripts/agent/agent-runtime-proof-pack --pretty</code> completes bootstrap, scoped recall, checkpoint, handoff, context-package, completion, status, and runtime telemetry in one run.</li>
           <li><code>scripts/agent/contextlattice-adopt status --pretty</code> reports gateway, global helper, shell PATH, storage, session-store, profile, and runtime-doctor readiness in one bounded payload.</li>
-          <li><code>contextlattice_adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid --pretty</code> writes managed repo instruction blocks for the agent files each runtime actually reads.</li>
-          <li><code>contextlattice_adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid --check --pretty</code> verifies those managed blocks before handing the repo to another agent.</li>
+          <li>Use <code>contextlattice_adopt integrate --dry-run</code> in your <a href="docs/getting-started/#integrate-an-existing-repository">target repository</a> to see the proposed files. Apply the changes after reviewing them and verify with <code>--check</code>.</li>
           <li>Installer flows also upsert managed ContextLattice instruction hooks for detected OMP and Mercury user-instruction files. They do not install third-party agent binaries.</li>
           <li><code>scripts/agent/agent-adoption-proof-matrix --progress --pretty</code> proves the same lifecycle across configured agent profiles and reports the skills, context package, graph touches, and handoffs used by each run.</li>
           <li><code>scripts/agent/agent-run-trace --session-id &lt;id&gt; --tree</code> renders the bounded run-shaping trail and <code>--markdown</code> exports a reusable run card.</li>
         </ul>
 <pre><code># agent memory lifecycle proof from the repo
 scripts/agent/contextlattice-adopt status --pretty
-scripts/agent/contextlattice-adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid --pretty
-scripts/agent/contextlattice-adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid --check --pretty
 scripts/agent/agent-runtime-proof-pack --pretty
 
 # cross-profile adoption proof from the repo
@@ -404,8 +387,8 @@ contextlattice_agent_runtime_doctor --pretty
 
 # installed shortcut after global helper install
 contextlattice_adopt status --pretty
-contextlattice_adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid --pretty
-contextlattice_adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid --check --pretty
+# Preview one installed profile without writing files
+contextlattice_adopt integrate --repo . --agents codex --dry-run --pretty
 contextlattice_doctor --repo . --agents codex --skip-provider-smoke --pretty
 contextlattice_doctor --agents claude-code --skip-provider-smoke --pretty
 contextlattice_doctor --agents opencode --skip-provider-smoke --pretty
