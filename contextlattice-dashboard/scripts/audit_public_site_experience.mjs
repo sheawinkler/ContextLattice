@@ -27,6 +27,7 @@ const defaultRoutes = [
   "/cli.html",
   "/integration.html",
   "/premium.html",
+  "/pilot.html",
   "/app.html",
   "/assets/contextlattice-offline.html",
   "/frontier-t5-policy-laboratory.html",
@@ -1142,6 +1143,25 @@ async function audit() {
         if (route === "/updates.html") await auditReleaseHistory(page, prefix, failures);
         if (route === "/installation.html") await auditInstallerComparison(page, prefix, failures);
         if (route === "/") await auditHandoff(page, prefix, failures);
+        if (route === "/pilot.html") {
+          const run = page.locator("#check");
+          await page.locator("#input-0").fill("{}");
+          await page.locator("#input-1").fill("null");
+          await run.click();
+          if (await page.locator('textarea[aria-invalid="true"]').count() !== 2 ||
+              await page.locator("#export").isVisible()) {
+            failures.push(`${prefix}: invalid replies offered a result`);
+          }
+          await page.locator("#reset").click();
+          await page.locator("#names").click();
+          const label = await page.locator("#label-0").innerText();
+          if (!/^handoff-demo-[a-f0-9]{8}$/.test(label) ||
+              !(await page.locator("#cmd-2").innerText()).includes(label) ||
+              await page.locator("#input-0").inputValue() ||
+              await page.locator("#report").textContent()) {
+            failures.push(`${prefix}: unable to start a fresh trial`);
+          }
+        }
         if (route === "/app.html") {
           const download = page.locator('a[download="ContextLattice.html"]');
           if (!(await download.isVisible()) || await download.getAttribute("href") !== "assets/contextlattice-offline.html") {
