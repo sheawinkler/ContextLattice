@@ -217,6 +217,10 @@
   font-size: .84rem;
 }
 
+.cl-passage-matches summary {
+  margin-block: max(.625rem, 10px);
+}
+
 .cl-passage-matches ol {
   margin: 0;
   padding: 0 0 0 .85rem;
