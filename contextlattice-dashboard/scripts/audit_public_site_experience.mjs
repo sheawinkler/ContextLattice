@@ -203,6 +203,51 @@ async function auditSelectedNotes(page, prefix, failures) {
   await field("reset").click();
 }
 
+async function auditNamedDecision(page, prefix, failures) {
+  const field = (id) => page.locator("#" + id);
+  const quotes = page.locator("#decision blockquote");
+  await page.locator('[data-demo="detail"]').click();
+  if (await quotes.count() !== 3 || !(await field("delta").innerText()).includes("Details changed") ||
+      await field("preview").isVisible()) failures.push(prefix + " missing clarification or enabled a decision brief");
+  await page.locator('[data-demo="change"]').click();
+  const value = "Keep the archive private.";
+  const context = {
+    ok: true, schema_id: "agent_packet.v1", project: "sample", topic_path: "archive", query: "What changed?",
+    agent_id: "reviewer", session_id: "session1",
+    evidence: [{ citation: "notes.md", text: "Ask the owner." }],
+    decision_gate: { decision: "verify", refusal: false, contradiction_count: 0 },
+    continuation: { status: "succeeded", result_state: "ready", pending_sources: [], token: "" },
+    uncertainty: { status: "grounded", source_complete: true },
+  };
+  const address = { project: "sample", topic_path: "archive", decision_id: "publication",
+    agent_id: "reviewer", session_id: "session1", scope: "preview", source: "temporal_decision_context.v1" };
+  const earlier = { ...address, status: "needs_source_check", as_of: "2026-09-07T18:00:00Z",
+    receipt_version: 1, current_version: 1, recorded_value: value };
+  const current = { ...address, status: "retracted", as_of: "2026-09-08T18:00:00Z", receipt_version: 2 };
+  const open = async (button, decision, expectedError = false) => {
+    await field(button).click();
+    await field("paste").fill(JSON.stringify({ schema_id: "cli_scoped_recall.v1", context, named_decision: decision }));
+    await field("read").click();
+    if (expectedError) {
+      await field("import-error").waitFor({ state: "visible", timeout: 3000 });
+      await page.keyboard.press("Escape");
+    } else await field("import-dialog").waitFor({ state: "hidden", timeout: 3000 });
+  };
+  await open("open", earlier);
+  if (await quotes.count() !== 1 || await quotes.first().textContent() !== value || await field("preview").isVisible()) {
+    failures.push(prefix + " failed to display the recorded decision separately");
+  }
+  await open("open", current);
+  await open("compare", { ...earlier, scope: "another" }, true);
+  await open("compare", earlier);
+  if (await field("verdict").textContent() !== "Retracted" || await quotes.count() ||
+      (await field("evidence").textContent()).includes(value) || await field("preview").isVisible()) {
+    failures.push(prefix + " earlier decision survived the retraction");
+  }
+  await field("reset").click();
+  if (await field("decision").count()) failures.push(prefix + " retained decision on reset");
+}
+
 async function auditLinkedNotes(page, prefix, failures) {
   const field = (id) => page.locator("#" + id);
   const panel = field("note-links");
@@ -578,6 +623,7 @@ async function auditHandoffReview(page, prefix, failures) {
     await auditSelectedNotes(page, prefix, failures);
     await auditLocalSearch(page, prefix, failures);
     await auditLinkedNotes(page, prefix, failures);
+    await auditNamedDecision(page, prefix, failures);
     await auditWrittenNote(page, prefix, failures);
     await auditRepeatedPassages(page, prefix, failures);
     await auditSavedSessions(page, prefix, failures);

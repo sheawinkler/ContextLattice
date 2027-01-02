@@ -54,6 +54,21 @@
       packet([row(pause, "contested", [{ ref_id: "notes/release.md", status: "active" }]),
         row("The archive is cleared for publication.", "contested", [{ ref_id: citation, status: "active" }], "notes/release.md")]) :
       packet([row(pause, "supported")]);
+    if (kind === "detail") {
+      const topic_path = "archive/review";
+      const sample = (n, body) => readDecision({
+        schema_id: "cli_scoped_recall.v1",
+        context: { ...after, topic_path, agent_id: "reviewer", session_id: "example",
+          continuation: { status: "succeeded", result_state: "ready", pending_sources: [], token: "" } },
+        named_decision: { project: after.project, topic_path, decision_id: "publication", scope: "public",
+          agent_id: "reviewer", session_id: "example", source: "temporal_decision_context.v1",
+          as_of: "2026-10-0" + n + "T09:00:00Z", status: "needs_source_check",
+          current_version: 1, receipt_version: n, ...body },
+      });
+      const details = [{ version: 2, value: "Keep testing the restore in private. Leave the public download closed." }];
+      return { demo: kind, earlier: sample(1, { recorded_value: pause }),
+        current: sample(2, { qualified_guidance: { value: pause, details } }) };
+    }
     return { earlier: readPacket(before), current: readPacket(after), demo: kind };
   }
 
@@ -293,7 +308,7 @@
       node("span", now.label, "marker attention"));
     const stream = node("div", "", "stream");
     el.append(head, node("p", d.agent_id ? "Agent · " + d.agent_id : "No actor recorded"), stream);
-    for (const row of [earlier, now].filter(Boolean)) {
+    for (const row of [now, earlier].filter(Boolean)) {
       const old = row !== now, r = row.d;
       const entry = node("div", "", old ? "entry" : "entry current");
       entry.append(node("div", (old ? "Earlier" : "At export") +
@@ -301,7 +316,9 @@
       if (r.as_of) entry.append(node("p", moment(r.as_of)));
       if (row.quotes.length && now.quotes.length) {
         row.quotes.forEach((q, i) => {
-          entry.append(node("p", (i ? "Detail" : "Decision") + " v" + q.v), node("blockquote", q.value));
+          const added = i && !old && earlier && q.v > earlier.d.receipt_version;
+          entry.append(node("p", (added ? "Added detail" : i ? "Detail" : "Decision") + " v" + q.v,
+            added ? "addition" : ""), node("blockquote", q.value));
         });
       } else if (old) entry.append(node("p", row.label + " · Earlier text withheld"));
       stream.append(entry);
@@ -1780,6 +1797,7 @@
     explore.click();
   };
   // Wait until the browser has placed focus for the fragment target.
+  if (location.hash === "#clarification") render(example("detail"));
   const routes = ["#search", "#write", "#links"];
   if (reader && routes.includes(location.hash)) {
     window.addEventListener("load", () => requestAnimationFrame(() => {
