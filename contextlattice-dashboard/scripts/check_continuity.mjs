@@ -272,6 +272,31 @@ try {
   const handoffError = handoff.locator(".handoff [role=alert]");
   const receipt = handoff.locator(".handoff-result");
   await handoff.waitForFunction(() => document.querySelector(".handoff input")?.value);
+  const draft = handoff.locator("#handoff-decision");
+  const initialDecision = await draft.inputValue();
+  const localCopy = button("Download draft (.md)");
+  await draft.fill("   ");
+  check("empty decision has no download", await localCopy.isDisabled());
+  // The test reads a temporary Playwright download and removes it immediately.
+  const { readFile } = await import("node:fs/promises");
+  for (const decision of ["  Keep the café offline.\nAsk 予算 before proceeding.\n", "Second draft, unchanged."]) {
+    await draft.fill(decision);
+    const [download] = await Promise.all([handoff.waitForEvent("download"), localCopy.press("Enter")]);
+    try {
+      check("fixed, private draft filename", download.suggestedFilename() === "ContextLattice-draft.md");
+      check("the draft contains just the original UTF-8 decision",
+        (await readFile(await download.path())).equals(Buffer.from(decision)));
+    } finally {
+      await download.delete();
+    }
+    check("no write, check or transfer from a draft", !writes && !checks && !reads &&
+      await button("Check recall").isDisabled() && await draft.inputValue() === decision &&
+      !await receipt.count());
+    check("download keeps the note editable and focus on the action",
+      await localCopy.evaluate(button => button === document.activeElement) && await draft.isEditable());
+  }
+  await draft.fill(initialDecision);
+  check("draft text clears its download status", !await handoff.getByText(/Download requested/).count());
   check("visiting setup never saves a note", writes === 0 && await button("Check recall").isDisabled());
   async function selectFixtureWrite() {
     if (!await button("Save decision").isDisabled()) return;
