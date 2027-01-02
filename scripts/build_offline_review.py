@@ -26,6 +26,15 @@ ICON = (
 )
 
 
+def compact_section(section: str) -> str:
+    # Drop only the indent before a tag. Leave a newline between elements.
+    # Preserve literal and multiline markup, including all possible inputs.
+    if re.search(r"<[^>\n]*\n|<(?:pre|samp|kbd|style|script)\b|<(?:textarea|code)\b[^>]*>[^<]*\n",
+                 section, re.I):
+        return section
+    return re.sub(r"(?m)^ +(?=<)", "", section)
+
+
 def split_section(page: str, name: str) -> tuple[str, str, str]:
     """Fail the build when the boundaries of a shared section move or disappear."""
     start, end = f"<!-- {name} -->", f"<!-- /{name} -->"
@@ -33,7 +42,7 @@ def split_section(page: str, name: str) -> tuple[str, str, str]:
         raise ValueError(f"Expected one {name} section in app.html")
     before, body = page.split(start)
     section, after = body.split(end)
-    return before.rstrip(), section.strip(), after.lstrip("\n")
+    return before.rstrip(), compact_section(section.strip()), after.lstrip("\n")
 
 
 # Only remove ASCII spaces next to punctuation on a single line. Keep
@@ -121,6 +130,10 @@ def render() -> str:
       </div>
       {example}
     </section>
+    <details class="notes-start">
+      <summary>Read a saved decision</summary>
+      <p>Try <strong>Clarification</strong> above. History counts all updates. The decision version identifies the rule that applied then. Open a newer scoped record from the CLI first, then add an earlier one for the same question and scope. Check the latest decision with its owner.</p>
+    </details>
     {session}
     <details class="notes-start" id="notes">
       <summary>Reopen a review and check the original files</summary>

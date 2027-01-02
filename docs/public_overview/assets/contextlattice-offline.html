@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-8qPRnDSAhvJ+nMW1HpoD8eyFzzSU0V1SNWKHs1sPtMQ='; script-src 'sha256-1PvJ5umlFN7KBfhbNdT1EYVOUOIY5NY6gIZ62n6W/Sk=' 'sha256-E172US0kUCWK9LUVpkdBi6lD4LigBfUxIRRINoLx1SE=' 'sha256-4GYs6bqJZeab7J26jXQgMjDGaiapt7R16kTBBm7hIjk='" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-5cV6Dv1DGe5uvn03B4stF1QQyvFYzPH4aMMx/mbLxVU='; script-src 'sha256-1PvJ5umlFN7KBfhbNdT1EYVOUOIY5NY6gIZ62n6W/Sk=' 'sha256-E172US0kUCWK9LUVpkdBi6lD4LigBfUxIRRINoLx1SE=' 'sha256-YH49GDaIMERtHxCSWr8QnBX0TdYvvcbOsXoD8Hz0afY='" />
   <meta name="referrer" content="no-referrer" />
   <title>ContextLattice · Offline review</title>
   <link rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHJlY3Qgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiByeD0iNCIgZmlsbD0iIzEwMTAwZiIvPjxwYXRoIGQ9Im0yIDcgMTAtNSAxMCA1LTEwIDV6TTIgMTJsMTAgNSAxMC01TTIgMTdsMTAgNSAxMC01IiBmaWxsPSJub25lIiBzdHJva2U9IiNjN2ZmNGEiIHN0cm9rZS13aWR0aD0iMiIvPjwvc3ZnPg==" />
@@ -408,6 +408,7 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
 #decision { background: #1c1d16; }
 #decision .entry p { font: .82rem/1.5 var(--mono); margin-top: .6rem; }
 #decision blockquote { unicode-bidi: plaintext; }
+#decision .entry p.addition { color: var(--lime); }
 </style>
 </head>
 <body>
@@ -418,95 +419,96 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
       <span class="local"><span aria-hidden="true">●</span> Offline edition</span>
     </header>
     <section id="review" tabindex="-1" aria-labelledby="title">
-      <div class="heading">
-        <div>
-          <h1 id="title">Review a handoff</h1>
-          <div class="review-intro" id="write">
-            <p id="fallback">Search needs JavaScript. Read the example below or <a href="#start">follow the local setup steps</a>.</p>
-            <p id="introduction" aria-hidden="true">Write a note, search files or compare two handoffs. Your notes stay in this tab.</p>
-          </div>
-        </div>
-        <div id="search" class="review-actions">
-          <button type="button" id="write-now" class="primary" disabled>Write a note</button>
-          <button type="button" id="revise" class="primary" hidden>Compare newer notes</button>
-          <button type="button" id="find" disabled>Search notes</button>
-          <button type="button" id="open" disabled>Open handoff <span aria-hidden="true">↗</span></button>
-        </div>
-      </div>
-      <div id="workbench" translate="no">
-        <div class="bar">
-          <div class="example" id="sample-controls" role="group" aria-label="Example handoffs">
-            <span class="eyebrow">Example</span>
-            <button type="button" aria-pressed="true" data-demo="change" disabled>Correction</button>
-            <button type="button" aria-pressed="false" data-demo="conflict" disabled>Conflict</button>
-            <button type="button" aria-pressed="false" data-demo="empty" disabled>No source</button>
-          </div>
-          <div class="example" id="file-controls" hidden>
-            <span class="eyebrow">Your handoff</span>
-            <button type="button" id="compare">Add earlier handoff</button>
-            <button type="button" id="remove" hidden>Remove earlier</button>
-            <button type="button" id="reset">Clear files</button>
-          </div>
-          <span class="local"><span aria-hidden="true">●</span> Local to this tab</span>
-        </div>
-        <div class="canvas">
-          <div class="record">
-            <div class="question">
-              <div class="record-top">
-                <div class="eyebrow" id="project">handoff-demo</div>
-                <a id="jump" href="#summary" data-severity="verify">Verify first ↓</a>
-              </div>
-              <h2 id="question" translate="no" tabindex="-1">What is the archive publication decision?</h2>
-              <p id="delta">1 difference</p>
-            </div>
-            <div id="evidence" translate="no">
-              <article>
-                <div class="item-header">
-                  <h3>notes/archive.md</h3>
-                  <span class="marker">Excerpt changed</span>
-                </div>
-                <div class="stream">
-                  <div class="entry">
-                    <div class="phase">Earlier</div>
-                    <blockquote>Compare the restored files with the originals before publication.</blockquote>
-                    <details class="details">
-                      <summary>Source details</summary>
-                      <p>Support · supported</p>
-                      <p>Time status · current</p>
-                    </details>
-                  </div>
-                  <div class="entry current">
-                    <div class="phase">Current</div>
-                    <blockquote>Pause archive publication pending review.</blockquote>
-                    <details class="details">
-                      <summary>Source details</summary>
-                      <p>Support · supported</p>
-                      <p>Time status · current</p>
-                    </details>
-                  </div>
-                </div>
-              </article>
-            </div>
-          </div>
-          <aside id="summary" tabindex="-1" aria-label="Review summary">
-            <div class="rail">
-              <div class="eyebrow">Review</div>
-              <h2 id="verdict" data-severity="verify">Verify first</h2>
-              <ul id="reasons"><li>Check the cited source for the latest decision before proceeding.</li></ul>
-              <dl id="stats">
-                <div><dt>Current sources</dt><dd>1</dd></div>
-                <div><dt>Excerpts</dt><dd>1</dd></div>
-                <div><dt>Coverage</dt><dd>Reported complete</dd></div>
-              </dl>
-              <button id="preview" class="secondary" type="button" disabled>Preview brief <span aria-hidden="true">→</span></button>
-              <p id="export-note">Check the current excerpts before saving or copying.</p>
-            </div>
-          </aside>
-        </div>
-        <p class="privacy">Notes stay in this tab until you clear the review, replace it or leave. Save any text you need first. The viewer can’t authenticate a file or refresh its sources.</p>
-      </div>
-      <p id="feedback" class="sr" role="status"></p>
-    </section>
+<div class="heading">
+<div>
+<h1 id="title">Review a handoff</h1>
+<div class="review-intro" id="write">
+<p id="fallback">Search needs JavaScript. Read the example below or <a href="#start">follow the local setup steps</a>.</p>
+<p id="introduction" aria-hidden="true">Write a note, search files or compare two handoffs. Your notes stay in this tab.</p>
+</div>
+</div>
+<div id="search" class="review-actions">
+<button type="button" id="write-now" class="primary" disabled>Write a note</button>
+<button type="button" id="revise" class="primary" hidden>Compare newer notes</button>
+<button type="button" id="find" disabled>Search notes</button>
+<button type="button" id="open" disabled>Open handoff <span aria-hidden="true">↗</span></button>
+</div>
+</div>
+<div id="workbench" translate="no">
+<div class="bar">
+<div class="example" id="sample-controls" role="group" aria-label="Example handoffs">
+<span class="eyebrow">Example</span>
+<button type="button" aria-pressed="true" data-demo="change" disabled>Correction</button>
+<button type="button" aria-pressed="false" data-demo="detail" disabled>Clarification</button>
+<button type="button" aria-pressed="false" data-demo="conflict" disabled>Conflict</button>
+<button type="button" aria-pressed="false" data-demo="empty" disabled>No source</button>
+</div>
+<div class="example" id="file-controls" hidden>
+<span class="eyebrow">Your handoff</span>
+<button type="button" id="compare">Add earlier handoff</button>
+<button type="button" id="remove" hidden>Remove earlier</button>
+<button type="button" id="reset">Clear files</button>
+</div>
+<span class="local"><span aria-hidden="true">●</span> Local to this tab</span>
+</div>
+<div class="canvas">
+<div class="record">
+<div class="question">
+<div class="record-top">
+<div class="eyebrow" id="project">handoff-demo</div>
+<a id="jump" href="#summary" data-severity="verify">Verify first ↓</a>
+</div>
+<h2 id="question" translate="no" tabindex="-1">What is the archive publication decision?</h2>
+<p id="delta">1 difference</p>
+</div>
+<div id="evidence" translate="no">
+<article>
+<div class="item-header">
+<h3>notes/archive.md</h3>
+<span class="marker">Excerpt changed</span>
+</div>
+<div class="stream">
+<div class="entry">
+<div class="phase">Earlier</div>
+<blockquote>Compare the restored files with the originals before publication.</blockquote>
+<details class="details">
+<summary>Source details</summary>
+<p>Support · supported</p>
+<p>Time status · current</p>
+</details>
+</div>
+<div class="entry current">
+<div class="phase">Current</div>
+<blockquote>Pause archive publication pending review.</blockquote>
+<details class="details">
+<summary>Source details</summary>
+<p>Support · supported</p>
+<p>Time status · current</p>
+</details>
+</div>
+</div>
+</article>
+</div>
+</div>
+<aside id="summary" tabindex="-1" aria-label="Review summary">
+<div class="rail">
+<div class="eyebrow">Review</div>
+<h2 id="verdict" data-severity="verify">Verify first</h2>
+<ul id="reasons"><li>Check the cited source for the latest decision before proceeding.</li></ul>
+<dl id="stats">
+<div><dt>Current sources</dt><dd>1</dd></div>
+<div><dt>Excerpts</dt><dd>1</dd></div>
+<div><dt>Coverage</dt><dd>Reported complete</dd></div>
+</dl>
+<button id="preview" class="secondary" type="button" disabled>Preview brief <span aria-hidden="true">→</span></button>
+<p id="export-note">Check the current excerpts before saving or copying.</p>
+</div>
+</aside>
+</div>
+<p class="privacy">Notes stay in this tab until you clear the review, replace it or leave. Save any text you need first. The viewer can’t authenticate a file or refresh its sources.</p>
+</div>
+<p id="feedback" class="sr" role="status"></p>
+</section>
     <section class="section" id="start" aria-labelledby="start-title">
       <div>
         <div class="eyebrow">One file · Works offline</div>
@@ -516,127 +518,131 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
         <p>Already use the CLI? Substitute your own project and question in this example. Paste the resulting JSON into <strong>Open handoff</strong>.</p>
       </div>
       <div class="command">
-        <div class="command-top"><span class="eyebrow">Terminal</span><button type="button" id="copy-command" disabled>Copy command</button></div>
-        <code id="command">contextlattice context "What is the archive publication decision?" --project handoff-demo --no-auto-session</code>
-        <p id="command-status" role="status"></p>
-      </div>
+<div class="command-top"><span class="eyebrow">Terminal</span><button type="button" id="copy-command" disabled>Copy command</button></div>
+<code id="command">contextlattice context "What is the archive publication decision?" --project handoff-demo --no-auto-session</code>
+<p id="command-status" role="status"></p>
+</div>
     </section>
-    <details class="notes-start" id="session">
-      <summary>Compare saved Git sessions</summary>
-      <p>Open a Continuity Zero JSON file to read the saved decision, next step and recent events. Use <strong>Compare with your Git checkout</strong> to check the owner, branch and commit you enter. Everything stays in this tab.</p>
-      <button type="button" class="primary" id="open-session" disabled>Open saved session</button>
-      <p>To see a correction, open the newer export first. Choose <strong>Add earlier handoff</strong> for a file from the same project, repository, branch, session and agent. You can compare different commits. Confirm the current session separately before acting.</p>
-      <p>Use a running gateway and a CLI whose <code>contextlattice remember --help</code> lists <code>--next-action</code>. Older builds can ignore the option. Run both commands in the same Git directory on a branch with a commit. Replace the example values and choose an unused export name outside the repository.</p>
-      <p>The first command saves a note. It can start a session and updates the default checkpoint file. For separate notes choose a distinct <code>--file</code>.</p>
-      <code>contextlattice remember "The owner paused the export." --project harbor --objective "Review the harbor manifest." --next-action "Check the revised delivery date."</code>
-      <code>contextlattice continuity-zero --project harbor --output "$HOME/harbor-handoff.json"</code>
-      <p>Keep this file private. Read the decision even when the CLI saved the file successfully. A matching fingerprint cannot prove the origin or age of a decision.</p>
+    <details class="notes-start">
+      <summary>Read a saved decision</summary>
+      <p>Try <strong>Clarification</strong> above. History counts all updates. The decision version identifies the rule that applied then. Open a newer scoped record from the CLI first, then add an earlier one for the same question and scope. Check the latest decision with its owner.</p>
     </details>
+    <details class="notes-start" id="session">
+<summary>Compare saved Git sessions</summary>
+<p>Open a Continuity Zero JSON file to read the saved decision, next step and recent events. Use <strong>Compare with your Git checkout</strong> to check the owner, branch and commit you enter. Everything stays in this tab.</p>
+<button type="button" class="primary" id="open-session" disabled>Open saved session</button>
+<p>To see a correction, open the newer export first. Choose <strong>Add earlier handoff</strong> for a file from the same project, repository, branch, session and agent. You can compare different commits. Confirm the current session separately before acting.</p>
+<p>Use a running gateway and a CLI whose <code>contextlattice remember --help</code> lists <code>--next-action</code>. Older builds can ignore the option. Run both commands in the same Git directory on a branch with a commit. Replace the example values and choose an unused export name outside the repository.</p>
+<p>The first command saves a note. It can start a session and updates the default checkpoint file. For separate notes choose a distinct <code>--file</code>.</p>
+<code>contextlattice remember "The owner paused the export." --project harbor --objective "Review the harbor manifest." --next-action "Check the revised delivery date."</code>
+<code>contextlattice continuity-zero --project harbor --output "$HOME/harbor-handoff.json"</code>
+<p>Keep this file private. Read the decision even when the CLI saved the file successfully. A matching fingerprint cannot prove the origin or age of a decision.</p>
+</details>
     <details class="notes-start" id="notes">
       <summary>Reopen a review and check the original files</summary>
       <p>Choose <strong>Open handoff</strong> and select your saved review JSON. Reopened excerpts start unchecked. Repeat the question against all the originals, including files without quotes. The brief records which checks you made.</p>
       <p>You can also use the local CLI if it includes <code>contextlattice notes --help</code>. Replace the example paths with your own files.</p>
       <button type="button" id="links" hidden>Follow sample links</button>
-      <code>contextlattice notes plan --project harbor --file Decisions.md --file meetings/Review.md</code>
-      <p>Check the file list and skipped blocks. Then run the query and paste the full JSON from this second command into <strong>Open handoff</strong>.</p>
-      <code>contextlattice notes ask --project harbor --file Decisions.md --file meetings/Review.md --query "parcel 1048"</code>
-      <p>When you reopen a saved review, choose all the original files to repeat the question on this device. Include any files without quotes. You can compare changes and keep the earlier review in view.</p>
-      <p>Use <strong>Check original file</strong> under a quote for a single file. For folder paths, use this command if your CLI lists <code>notes verify</code>. Replace the file names and question with your own.</p>
-      <code>contextlattice notes verify --review Saved.json --project harbor --file Decisions.md --file meetings/Review.md --query "parcel 1048"</code>
+<code>contextlattice notes plan --project harbor --file Decisions.md --file meetings/Review.md</code>
+<p>Check the file list and skipped blocks. Then run the query and paste the full JSON from this second command into <strong>Open handoff</strong>.</p>
+<code>contextlattice notes ask --project harbor --file Decisions.md --file meetings/Review.md --query "parcel 1048"</code>
+<p>When you reopen a saved review, choose all the original files to repeat the question on this device. Include any files without quotes. You can compare changes and keep the earlier review in view.</p>
+<p>Use <strong>Check original file</strong> under a quote for a single file. For folder paths, use this command if your CLI lists <code>notes verify</code>. Replace the file names and question with your own.</p>
+<code>contextlattice notes verify --review Saved.json --project harbor --file Decisions.md --file meetings/Review.md --query "parcel 1048"</code>
     </details>
     <p class="privacy">The app keeps no history. Save any brief you need before closing. Downloaded files stay on your device until you remove them.</p>
   </main>
   <dialog id="finder" aria-labelledby="find-title" aria-describedby="find-help">
-    <div class="dialog-heading">
-      <h2 id="find-title">Search your notes</h2>
-      <button type="button" data-close>Close</button>
-    </div>
-    <div id="discard-prompt" role="group" aria-labelledby="discard-title" hidden>
-      <p id="discard-title">Discard your changes to Decision.md?</p>
-      <div class="draft-actions">
-        <button type="button" id="keep-note">Keep editing</button>
-        <button type="button" id="discard-note">Discard edits</button>
-      </div>
-    </div>
-    <p id="find-help">Find a passage or follow links between .md files. No uploads.</p>
-    <section id="note-links" aria-label="Links between selected notes" hidden></section>
-    <form id="find-form" autocomplete="off" novalidate>
-      <label for="note-query">Question or keywords</label>
-      <input id="note-query" type="text" placeholder="Try parcel 1048" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" translate="no" required />
-      <details id="note-editor">
-        <summary><span id="editor-caption">Write or paste a note</span><span id="draft-state"></span></summary>
-        <label id="draft-filename" for="note-text" translate="no">Decision.md</label>
-        <textarea id="note-text" rows="3" autocorrect="off" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no" aria-describedby="draft-help draft-size edit-summary" placeholder="Hold parcel 1048 until the next inspection."></textarea>
-        <div id="edit-details" hidden>
-          <span id="edit-summary"></span>
-          <button type="button" id="first-change" hidden>Go to change</button>
-        </div>
-        <div class="draft-actions">
-          <span id="draft-size"></span>
-          <button type="button" id="save-note" disabled>Save Decision.md</button>
-        </div>
-        <p id="draft-help">Save includes the full note, even text skipped by search.</p>
-      </details>
-      <div class="note-controls" id="note-controls">
-        <label class="file-picker" for="note-files">
-          <span id="picker-label">Choose .md files</span>
-          <input type="file" id="note-files" accept=".md,text/markdown" multiple aria-describedby="limits" />
-        </label>
-        <button type="button" id="note-sample">Try sample notes</button>
-      </div>
-      <p id="limits">32 files · 256 KiB each · 2 MiB total</p>
-      <p id="selection-count" role="status"></p>
-      <ul id="file-list" aria-label="Selected files" translate="no"></ul>
-      <button type="button" id="explore" hidden>Explore links <span aria-hidden="true">→</span></button>
-      <div id="copy-actions" hidden>
-        <button type="button" id="edit-copy">Edit a copy</button>
-        <span>Compare edits with the selected file.</span>
-      </div>
-      <details id="project-label">
-        <summary>Project label <span id="name-hint"></span></summary>
-        <label for="note-project">Use the same label when comparing reviews.</label>
-        <input type="text" id="note-project" value="local-notes" maxlength="80" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" translate="no" required />
-      </details>
-      <p id="find-error" role="alert"></p>
-      <div class="dialog-buttons">
-        <button type="button" id="discard-files">Clear selection</button>
-        <button type="submit" id="ask" class="primary">Find excerpts <span aria-hidden="true">→</span></button>
-      </div>
-    </form>
-  </dialog>
+<div class="dialog-heading">
+<h2 id="find-title">Search your notes</h2>
+<button type="button" data-close>Close</button>
+</div>
+<div id="discard-prompt" role="group" aria-labelledby="discard-title" hidden>
+<p id="discard-title">Discard your changes to Decision.md?</p>
+<div class="draft-actions">
+<button type="button" id="keep-note">Keep editing</button>
+<button type="button" id="discard-note">Discard edits</button>
+</div>
+</div>
+<p id="find-help">Find a passage or follow links between .md files. No uploads.</p>
+<section id="note-links" aria-label="Links between selected notes" hidden></section>
+<form id="find-form" autocomplete="off" novalidate>
+<label for="note-query">Question or keywords</label>
+<input id="note-query" type="text" placeholder="Try parcel 1048" maxlength="512" autocomplete="off" spellcheck="false" autocapitalize="none" autocorrect="off" translate="no" required />
+<details id="note-editor">
+<summary><span id="editor-caption">Write or paste a note</span><span id="draft-state"></span></summary>
+<label id="draft-filename" for="note-text" translate="no">Decision.md</label>
+<textarea id="note-text" rows="3" autocorrect="off" spellcheck="false" autocomplete="off" autocapitalize="off" translate="no" aria-describedby="draft-help draft-size edit-summary" placeholder="Hold parcel 1048 until the next inspection."></textarea>
+<div id="edit-details" hidden>
+<span id="edit-summary"></span>
+<button type="button" id="first-change" hidden>Go to change</button>
+</div>
+<div class="draft-actions">
+<span id="draft-size"></span>
+<button type="button" id="save-note" disabled>Save Decision.md</button>
+</div>
+<p id="draft-help">Save includes the full note, even text skipped by search.</p>
+</details>
+<div class="note-controls" id="note-controls">
+<label class="file-picker" for="note-files">
+<span id="picker-label">Choose .md files</span>
+<input type="file" id="note-files" accept=".md,text/markdown" multiple aria-describedby="limits" />
+</label>
+<button type="button" id="note-sample">Try sample notes</button>
+</div>
+<p id="limits">32 files · 256 KiB each · 2 MiB total</p>
+<p id="selection-count" role="status"></p>
+<ul id="file-list" aria-label="Selected files" translate="no"></ul>
+<button type="button" id="explore" hidden>Explore links <span aria-hidden="true">→</span></button>
+<div id="copy-actions" hidden>
+<button type="button" id="edit-copy">Edit a copy</button>
+<span>Compare edits with the selected file.</span>
+</div>
+<details id="project-label">
+<summary>Project label <span id="name-hint"></span></summary>
+<label for="note-project">Use the same label when comparing reviews.</label>
+<input type="text" id="note-project" value="local-notes" maxlength="80" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" translate="no" required />
+</details>
+<p id="find-error" role="alert"></p>
+<div class="dialog-buttons">
+<button type="button" id="discard-files">Clear selection</button>
+<button type="submit" id="ask" class="primary">Find excerpts <span aria-hidden="true">→</span></button>
+</div>
+</form>
+</dialog>
 
-  <dialog id="import-dialog" aria-labelledby="import-title" aria-describedby="import-help">
-    <div class="dialog-heading">
-      <h2 id="import-title">Open handoff</h2>
-      <button type="button" data-close>Close</button>
-    </div>
-    <p id="import-help"></p>
-    <label for="file">Choose a JSON file</label>
-    <input type="file" id="file" accept=".json,application/json,text/plain" />
-    <label for="paste">Or paste the JSON</label>
-    <textarea rows="6" id="paste" spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="off" maxlength="262145" placeholder="Paste the complete JSON result"></textarea>
-    <p class="hint">Use <code>context</code>, <code>notes ask</code> or <code>continuity-zero</code> from the CLI. Up to 256 KiB. The file stays in your browser.</p>
-    <p id="import-error" role="alert"></p>
-    <div class="dialog-buttons">
-      <a href="#start" id="show-cli">Get a handoff</a>
-      <button class="primary" type="button" id="read">Review JSON</button>
-    </div>
-  </dialog>
+<dialog id="import-dialog" aria-labelledby="import-title" aria-describedby="import-help">
+<div class="dialog-heading">
+<h2 id="import-title">Open handoff</h2>
+<button type="button" data-close>Close</button>
+</div>
+<p id="import-help"></p>
+<label for="file">Choose a JSON file</label>
+<input type="file" id="file" accept=".json,application/json,text/plain" />
+<label for="paste">Or paste the JSON</label>
+<textarea rows="6" id="paste" spellcheck="false" autocorrect="off" autocomplete="off" autocapitalize="off" maxlength="262145" placeholder="Paste the complete JSON result"></textarea>
+<p class="hint">Use <code>context</code>, <code>notes ask</code> or <code>continuity-zero</code> from the CLI. Up to 256 KiB. The file stays in your browser.</p>
+<p id="import-error" role="alert"></p>
+<div class="dialog-buttons">
+<a href="#start" id="show-cli">Get a handoff</a>
+<button class="primary" type="button" id="read">Review JSON</button>
+</div>
+</dialog>
 
-  <dialog id="brief-dialog" aria-labelledby="brief-title" aria-describedby="brief-help">
-    <div class="dialog-heading">
-      <h2 id="brief-title">Review your brief</h2>
-      <button type="button" data-close>Close</button>
-    </div>
-    <p id="brief-help">Check for private information before sharing. This includes only the current handoff and its review notes.</p>
-    <textarea readonly rows="12" id="brief" aria-label="Cited handoff brief" autocomplete="off" spellcheck="false"></textarea>
-    <p id="brief-status" role="status"></p>
-    <div class="dialog-buttons">
-      <button type="button" id="download-review" hidden>Save review JSON</button>
-      <button type="button" id="save">Save text file</button>
-      <button type="button" id="copy" class="primary">Copy brief</button>
-    </div>
-  </dialog>
+<dialog id="brief-dialog" aria-labelledby="brief-title" aria-describedby="brief-help">
+<div class="dialog-heading">
+<h2 id="brief-title">Review your brief</h2>
+<button type="button" data-close>Close</button>
+</div>
+<p id="brief-help">Check for private information before sharing. This includes only the current handoff and its review notes.</p>
+<textarea readonly rows="12" id="brief" aria-label="Cited handoff brief" autocomplete="off" spellcheck="false"></textarea>
+<p id="brief-status" role="status"></p>
+<div class="dialog-buttons">
+<button type="button" id="download-review" hidden>Save review JSON</button>
+<button type="button" id="save">Save text file</button>
+<button type="button" id="copy" class="primary">Copy brief</button>
+</div>
+</dialog>
   <script>
 
 
@@ -1266,6 +1272,21 @@ const after=kind==="empty" ? packet([],"abstain"):kind==="conflict" ?
 packet([row(pause, "contested", [{ ref_id: "notes/release.md", status: "active" }]),
 row("The archive is cleared for publication.", "contested", [{ ref_id: citation, status: "active" }], "notes/release.md")]) :
 packet([row(pause,"supported")]);
+if(kind==="detail"){
+const topic_path = "archive/review";
+const sample=(n,body)=> readDecision({
+schema_id:"cli_scoped_recall.v1",
+context:{...after,topic_path,agent_id:"reviewer",session_id:"example",
+continuation:{status:"succeeded",result_state:"ready",pending_sources:[],token:""}},
+named_decision:{project:after.project,topic_path,decision_id:"publication",scope:"public",
+agent_id:"reviewer",session_id:"example",source:"temporal_decision_context.v1",
+as_of:"2026-10-0" + n + "T09:00:00Z",status:"needs_source_check",
+current_version:1,receipt_version:n,...body},
+});
+const details=[{version:2,value:"Keep testing the restore in private. Leave the public download closed."}];
+return{demo:kind,earlier:sample(1,{recorded_value:pause}),
+current:sample(2,{qualified_guidance:{value:pause,details}})};
+}
 return{earlier:readPacket(before),current:readPacket(after),demo:kind};
 }
 
@@ -1505,7 +1526,7 @@ head.append(node("h3",d.decision_id + " · " +(d.scope || "Default scope")),
 node("span",now.label,"marker attention"));
 const stream=node("div","","stream");
 el.append(head,node("p",d.agent_id ? "Agent · " + d.agent_id:"No actor recorded"),stream);
-for(const row of[earlier,now].filter(Boolean)){
+for(const row of[now,earlier].filter(Boolean)){
 const old=row !==now,r=row.d;
 const entry=node("div","",old ? "entry":"entry current");
 entry.append(node("div",(old ? "Earlier":"At export")+
@@ -1513,7 +1534,9 @@ entry.append(node("div",(old ? "Earlier":"At export")+
 if(r.as_of)entry.append(node("p",moment(r.as_of)));
 if(row.quotes.length && now.quotes.length){
 row.quotes.forEach((q,i)=>{
-entry.append(node("p",(i ? "Detail":"Decision")+ " v" + q.v),node("blockquote",q.value));
+const added=i && !old && earlier && q.v > earlier.d.receipt_version;
+entry.append(node("p",(added ? "Added detail":i ? "Detail":"Decision")+ " v" + q.v,
+added ? "addition":""),node("blockquote",q.value));
 });
 }else if(old)entry.append(node("p",row.label + " · Earlier text withheld"));
 stream.append(entry);
@@ -2992,6 +3015,7 @@ byId("note-sample").click();
 explore.click();
 };
 
+if(location.hash==="#clarification")render(example("detail"));
 const routes=["#search","#write","#links"];
 if(reader && routes.includes(location.hash)){
 window.addEventListener("load",()=> requestAnimationFrame(()=>{

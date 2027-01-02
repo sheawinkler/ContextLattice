@@ -886,6 +886,13 @@ class PublicProductTruthTests(unittest.TestCase):
             digest = base64.b64encode(hashlib.sha256(source.encode()).digest()).decode()
             self.assertEqual(bundle.count(f"'sha256-{digest}'"), 1)
 
+    def test_offline_markup_preserves_literal_whitespace(self) -> None:
+        compact = runpy.run_path(str(ROOT / "scripts/build_offline_review.py"))["compact_section"]
+        self.assertEqual(compact('  <div>\n  <p> A  B</p>\n </div>'), '<div>\n<p> A  B</p>\n</div>')
+        for text in ('  <pre>say\n  <b>yes</b></pre>', '  <textarea>\n  <b>draft</b></textarea>',
+                     '  <p title="example\n  <value>">Hi</p>', '  <code>one\n  <b>two</b></code>'):
+            self.assertEqual(compact(text), text)
+
     def test_offline_script_preserves_literal_whitespace(self) -> None:
         asset = runpy.run_path(str(ROOT / "scripts/build_offline_review.py"))["asset"]
         regular = "  // First line\n  //! Notice\n  work('   text'); // keep\n\tmore();\n"

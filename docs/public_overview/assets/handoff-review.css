@@ -398,3 +398,4 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
 #decision { background: #1c1d16; }
 #decision .entry p { font: .82rem/1.5 var(--mono); margin-top: .6rem; }
 #decision blockquote { unicode-bidi: plaintext; }
+#decision .entry p.addition { color: var(--lime); }
