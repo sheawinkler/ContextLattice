@@ -182,6 +182,133 @@
     return true;
   }
 
+  // A saved decision is an observation. Keep it separate from the
+  // evidence list, never add its words to a transferable brief.
+  const wrongDecision = "Use the original scoped handoff, including its decision and context.";
+  const wrongHistory = "Use an earlier record of the same decision, scope and actor.";
+  const held = {
+    pending: "Pending", expired: "Expired", retracted: "Retracted", unresolved_contradiction: "Conflicting decisions",
+    warming_or_unavailable: "Incomplete search", unavailable: "Unavailable",
+  };
+
+  function readDecision(file) {
+    const p = file.context, d = file.named_decision;
+    const view = readPacket(p);
+    const resume = p.surface === "session_resume";
+    const check = (ok) => { if (!ok) fail(wrongDecision); };
+    const address = (v) => bounded(v, 240) && /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(v);
+    check(Object.keys(file).length === 3 && record(d) && d.source === "temporal_decision_context.v1" &&
+      d.project === p.project && d.project === view.project && bounded(d.project, 128) &&
+      (d.topic_path === p.topic_path || resume && p.topic_path === "") && address(d.topic_path) &&
+      (d.scope === "" || address(d.scope) && d.scope.length <= 120) &&
+      bounded(d.decision_id, 128) && /^[\w.:-]+$/.test(d.decision_id));
+    if (resume) {
+      const session = p.session;
+      check(record(session) && session.id === p.session_id && session.agent_id === p.agent_id &&
+        session.project === p.project && [session, p.session_rollup].every((r) => !r?.topic_path || r.topic_path === d.topic_path));
+      view.topic = d.topic_path;
+    }
+    const { status, current_version: active, receipt_version: latest, as_of: at } = d;
+    const named = status === "needs_source_check";
+    check(named || typeof status === "string" && Object.hasOwn(held, status));
+    let fields = 6, time = "";
+    if (status !== "unavailable") {
+      check(between(latest, 1, 32) && bounded(at, 32) &&
+        /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?Z$/.test(at) &&
+        Number.isFinite(Date.parse(at)) && new Date(at).toISOString().startsWith(at.slice(0, 19)));
+      time = at.slice(0, 19) + at.slice(19, -1).slice(1).padEnd(9, "0");
+      fields += 2;
+      if ("agent_id" in d || "session_id" in d) {
+        check(bounded(d.agent_id, 120) && d.agent_id === p.agent_id &&
+          bounded(d.session_id, 160) && d.session_id === p.session_id);
+        fields += 2;
+      }
+    }
+    if (named || status === "warming_or_unavailable") {
+      check(between(active, 1, latest));
+      fields++;
+    }
+    const quotes = [];
+    let bytes = 0, last = 0;
+    function quote(value, v) {
+      check(bounded(value, 600) && !/[\t\n\ud800-\udfff]/u.test(value));
+      bytes += new TextEncoder().encode(value).length;
+      check(bytes <= 600);
+      quotes.push({ v, value });
+    }
+    if (named && "recorded_value" in d) {
+      quote(d.recorded_value, active);
+      fields++;
+    } else if (named && "qualified_guidance" in d) {
+      const q = d.qualified_guidance;
+      check(record(q) && Object.keys(q).length === 2 && list(q.details).length);
+      quote(q.value, active);
+      for (const part of q.details) {
+        check(record(part) && Object.keys(part).length === 2 && part.version !== active &&
+          between(part.version, last + 1, latest));
+        last = part.version;
+        quote(part.value, last);
+      }
+      fields++;
+    }
+    check(Object.keys(d).length === fields);
+    const c = p.continuation;
+    const ready = c && c.token === "" && Array.isArray(c.pending_sources) && !c.pending_sources.length &&
+      (c.status === "succeeded" ? c.result_state === "ready" :
+        ["none", "complete", "completed", "ready"].includes(c.status) &&
+        ["", "ready", "complete", "completed", "final"].includes(c.result_state));
+    if (!ready || p.decision_gate.refusal !== false || !["act", "verify"].includes(p.decision_gate.decision) ||
+        (p.decision_gate.contradiction_count ?? (resume ? 0 : null)) !== 0 ||
+        view.shortened || !resume && view.severity === "stop" ||
+        view.rows.some((r) => r.status === "contested" || r.opposed.length)) quotes.length = 0;
+    const label = named ? quotes.length ? "Recorded" : "Text withheld" : held[status];
+    view.decision = { d, time, quotes, label };
+    view.canShare = false;
+    view.reasons.unshift("Check the latest decision with its owner. This file is a snapshot.");
+    if (!quotes.length) {
+      view.verdict = label;
+      view.severity = "stop";
+    }
+    return view;
+  }
+
+  function decisionChange(next, before) {
+    if (!next && !before) return "";
+    if (!next || !before || !before.time || before.time > next.time ||
+        before.d.receipt_version > next.d.receipt_version ||
+        ["scope", "agent_id", "decision_id"].some((k) => next.d[k] !== before.d[k])) fail(wrongHistory);
+    for (const q of next.quotes) {
+      if (before.quotes.some((old) => old.v === q.v && old.value !== q.value)) fail(wrongHistory);
+    }
+    if (next.label !== before.label) return before.label + " → " + next.label;
+    if (next.d.current_version !== before.d.current_version) return "Applicable version changed";
+    if (JSON.stringify(next.quotes) !== JSON.stringify(before.quotes)) return "Details changed";
+    return next.d.receipt_version === before.d.receipt_version ? "Same decision record" : "History advanced";
+  }
+
+  function decisionArticle(now, earlier) {
+    const el = node("article"), head = node("div", "", "item-header"), d = now.d;
+    el.id = "decision";
+    head.append(node("h3", d.decision_id + " · " + (d.scope || "Default scope")),
+      node("span", now.label, "marker attention"));
+    const stream = node("div", "", "stream");
+    el.append(head, node("p", d.agent_id ? "Agent · " + d.agent_id : "No actor recorded"), stream);
+    for (const row of [earlier, now].filter(Boolean)) {
+      const old = row !== now, r = row.d;
+      const entry = node("div", "", old ? "entry" : "entry current");
+      entry.append(node("div", (old ? "Earlier" : "At export") +
+        (r.receipt_version ? " · History v" + r.receipt_version : ""), "phase"));
+      if (r.as_of) entry.append(node("p", moment(r.as_of)));
+      if (row.quotes.length && now.quotes.length) {
+        row.quotes.forEach((q, i) => {
+          entry.append(node("p", (i ? "Detail" : "Decision") + " v" + q.v), node("blockquote", q.value));
+        });
+      } else if (old) entry.append(node("p", row.label + " · Earlier text withheld"));
+      stream.append(entry);
+    }
+    return el;
+  }
+
   function readNoteReview(p, direct = false) {
     if (p.mode !== "ask" || !bounded(p.project, 80) || !bounded(p.query, 512) ||
         !/^[\p{L}\p{Nd}][\p{L}\p{Nd}_.-]*$/u.test(p.project) || /[\t\n]/.test(p.query) ||
@@ -789,6 +916,7 @@
     if (earlier && Boolean(saved) !== Boolean(earlier.saved)) fail(wrongKind);
     const fields = saved && earlier ? sessions.compare(saved, earlier.saved) : [];
     const pairs = saved ? [] : compare(current, earlier);
+    const history = earlier ? decisionChange(current.decision, earlier.decision) : "";
     const changed = pairs.filter(({ label }) => label && label !== "Unchanged");
     const evidence = byId("evidence");
     const stats = byId("stats");
@@ -799,7 +927,8 @@
       ? "Changed · " + fields.join(" / ") : "No change to the recorded decision")
       : "Saved " + moment(saved.generated_at)) : earlier ? [
       changed.length ? changed.length + (changed.length === 1 ? " difference" : " differences") : "Same evidence",
-      earlier.verdict !== current.verdict ? earlier.verdict + " → " + current.verdict : "",
+      history,
+      !history && earlier.verdict !== current.verdict ? earlier.verdict + " → " + current.verdict : "",
       earlier.coverage !== current.coverage ? "Coverage changed" : "",
       earlier.snapshot !== current.snapshot ? "Snapshot changed" : "",
       pairs.some((p) => !p.row) ? "Earlier citations may be outside this result." : "",
@@ -810,6 +939,7 @@
     byId("verify-set")?.remove();
     if (current.review && reader?.verify) evidence.before(selectionControl(current));
     evidence.replaceChildren();
+    if (current.decision) evidence.append(decisionArticle(current.decision, earlier?.decision));
     if (saved) sessionEvidence(evidence, saved, earlier?.saved, fields);
     else if (!current.rows.length) {
       const blank = node("div", undefined, "blank");
@@ -855,7 +985,8 @@
       stats.append(group);
     }
     updatePreview(current);
-    byId("preview").hidden = Boolean(saved);
+    byId("preview").hidden = Boolean(saved || current.decision);
+    if (current.decision) byId("export-note").textContent = "Decision records are for review only.";
     byId("compare").hidden = Boolean(saved?.held);
     if (saved) byId("export-note").textContent = "A matching fingerprint checks the contents of the file. It cannot prove who made it or whether the session is current.";
     byId("revise").hidden = !reader || !current.selection || current.sample ||
@@ -1472,8 +1603,9 @@
     byId("import-help").textContent = earlier
       ? state.current.saved ? "Choose an older export from this session, agent, repository and branch." :
         state.current.selection ? "Use the same project, question and selected paths. You decide which review came first." :
+        state.current.decision ? "Use the same question, project, topic, decision, scope and actor." :
         "Choose the same project, topic and question. You decide which file came first."
-      : "Open a context query, notes review or saved Git session. A successful import replaces this view.";
+      : "Open a context query, named decision, notes review or saved Git session. A successful import replaces this view.";
     show(loader);
   }
 
@@ -1487,7 +1619,10 @@
     }
     if (packet?.schema_id === "contextlattice.notes.v1" && !uniqueReviewFields(raw)) fail(wrongNote);
     let parsed;
-    if (packet?.schema_id === "continuity_zero.v1") {
+    if (packet?.schema_id === "cli_scoped_recall.v1") {
+      if (!uniqueReviewFields(raw)) fail(wrongDecision);
+      parsed = readDecision(packet);
+    } else if (packet?.schema_id === "continuity_zero.v1") {
       if (!sessions) fail(unavailable);
       parsed = sessionView(await sessions.inspect(packet));
     } else {
@@ -1500,7 +1635,7 @@
   }
 
   function showError(error) {
-    const expected = [sizeError, malformed, compareError, reasonForMismatch, wrongNote, wrongPair, wrongKind, unavailable];
+    const expected = [sizeError, malformed, compareError, reasonForMismatch, wrongNote, wrongPair, wrongKind, wrongDecision, wrongHistory, unavailable];
     byId("import-error").textContent = expected.includes(error.message) ? error.message : sessions?.advice(error) || malformed;
   }
 
