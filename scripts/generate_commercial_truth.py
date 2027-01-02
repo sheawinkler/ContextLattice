@@ -778,13 +778,13 @@ PRICING_COPY: dict[str, tuple[str, str]] = {
     ),
     "frontier_aggregate_signal": (
         "Local statistics",
-        "Preview a queue of limited statistics locally and opt out. Small groups are suppressed. Raw "
-        "notes and prompts stay local.",
+        "Preview Aggregate Signal locally or opt out. Small groups are suppressed. Raw notes and "
+        "prompts stay local.",
     ),
     "frontier_private_aggregate_learning": (
         "Learning from group statistics",
-        "Review controls for learning within a workspace. Production use requires independent privacy "
-        "and usefulness reviews.",
+        "Review how a workspace learns from group statistics. Production use is blocked until "
+        "independent privacy and utility reviews pass.",
     ),
 }
 

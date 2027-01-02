@@ -633,6 +633,40 @@ async function auditHandoffReview(page, prefix, failures) {
   }
 }
 
+async function auditPlanComparison(page, prefix, failures) {
+  const control = (id) => page.locator("#compare-" + id);
+  const labels = page.locator("#compare-features strong");
+  if (!(await page.locator("#plan-comparison").isVisible())) {
+    failures.push(prefix + " plan comparison did not load");
+    return;
+  }
+  await control("from").selectOption("team");
+  await control("to").selectOption("operator");
+  const summary = await control("summary").innerText();
+  const cost = await control("cost").innerText();
+  if (!summary.includes("4 fewer seats") || !summary.includes("2 features removed") ||
+      !cost.includes("$200 more") || !cost.includes("$2,000 more") ||
+      !(await labels.allTextContents()).slice(0, 2).includes("Shared decision reviews")) {
+    failures.push(prefix + " missing seat, feature or price differences");
+  }
+  await control("swap").click();
+  if (!(await control("cost").innerText()).includes("$200 less") ||
+      await control("view").getAttribute("href") !== "#plan-team") {
+    failures.push(prefix + " plan swap did not reverse the comparison");
+  }
+  await control("query").fill("local statistics");
+  if (await labels.count()) failures.push(prefix + " unchanged preview listed as a difference");
+  await control("reset").click();
+  await control("query").fill("local statistics");
+  if (await labels.count() !== 1 || await page.locator("#compare-features .is-preview").count() !== 2) {
+    failures.push(prefix + " missing preview labels");
+  }
+  await control("query").fill("");
+  await control("changes").check();
+  await control("from").selectOption("free");
+  await control("to").selectOption("starter");
+}
+
 async function auditPlanGuide(page, prefix, failures) {
   if (!await page.locator("#plan-guide").isVisible()) {
     failures.push(`${prefix}: the interactive plan guide is unavailable`);
@@ -1047,7 +1081,10 @@ async function audit() {
           }
           await auditHandoffReview(page, prefix, failures);
         }
-        if (route === "/premium.html") await auditPlanGuide(page, prefix, failures);
+        if (route === "/premium.html") {
+          await auditPlanGuide(page, prefix, failures);
+          await auditPlanComparison(page, prefix, failures);
+        }
         captures.push({
           route,
           profile,

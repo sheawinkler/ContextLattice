@@ -71,6 +71,7 @@ class PricingPlanLinkTests(unittest.TestCase):
                 else:
                     expected = "Included" if len(paid) == len(plans) - 1 else ", ".join(paid)
                 self.assertIn(f"<span>Premium</span><strong>{escape(expected)}</strong>", row)
+        self.assertIn("Production use is blocked until independent privacy and utility reviews pass.", rows)
         self.assertEqual(generator["public_payload"](contract), before)
 
     def test_comparison_tracks_a_change_in_availability_and_membership(self):
