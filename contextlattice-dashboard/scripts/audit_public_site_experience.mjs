@@ -853,7 +853,17 @@ async function audit() {
           docsSearchResultCount = await page.evaluate(() => {
             const input = document.querySelector("#docs-search");
             const results = document.querySelector("#docs-search-results");
-            if (!input || !results) return -1;
+            if (!input || !results || !input.getClientRects().length) return -1;
+            for (const [query, section] of [
+              ["--preset export", "/docs/cli/#advanced-packets-and-traces"],
+              ["local-lite Qdrant rollups", "/docs/concepts/#local-first-storage-posture"],
+              ["HTTP 401", "/docs/troubleshooting/#http-returns-401"],
+            ]) {
+              input.value = query;
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+              const first = results.querySelector("a[href]");
+              if (!first || first.pathname + first.hash !== section) return -1;
+            }
             input.value = "continuation";
             input.dispatchEvent(new Event("input", { bubbles: true }));
             const count = results.querySelectorAll("a[href]").length;
