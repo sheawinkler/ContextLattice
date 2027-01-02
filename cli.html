@@ -37,19 +37,14 @@
     <section class="section">
       <article class="card">
         <div class="kicker">Install</div>
-        <h3>Clone + bootstrap</h3>
-<pre><code>git clone https://github.com/sheawinkler/ContextLattice.git
-cd ContextLattice
-BOOTSTRAP=1 scripts/first_run.sh</code></pre>
-      </article>
-    </section>
-
-    <section class="section">
-      <article class="card">
-        <div class="kicker">Launch</div>
-        <h3>Guided quickstart</h3>
-<pre><code>gmake quickstart</code></pre>
-        <p class="muted-note">`quickstart` now shows resource guidance and lets users choose the best profile for their machine.</p>
+        <h3>Install from source</h3>
+        <p>Check the <a href="installation.html#install-prereq">requirements</a> first. Start in a parent directory with no existing <code>ContextLattice</code> checkout. If cloning fails, stop and check the destination. Keep any existing <code>.env</code> and local work. For an existing install, follow the <a href="docs/releases/#install-or-upgrade">upgrade guide</a>.</p>
+<pre><code>git clone https://github.com/sheawinkler/ContextLattice.git &amp;&amp;
+cd ./ContextLattice &amp;&amp;
+gmake quickstart</code></pre>
+        <p>When setup finishes, open a new terminal or use the following commands to check the CLI in this one.</p>
+<pre><code>export PATH="${CONTEXTLATTICE_GLOBAL_HOME:-$HOME/.contextlattice}/bin:$PATH"
+contextlattice doctor --pretty</code></pre>
       </article>
     </section>
 
@@ -102,12 +97,12 @@ contextlattice remember "checkpoint summary" --project contextlattice --pretty
 contextlattice correct "retrieval was useful" --category useful --project contextlattice --pretty
 contextlattice finish "verified result" --success --project contextlattice --pretty
 
-# advanced integration and operator surfaces
+# Advanced integration and operator commands
 contextlattice_search -h
 contextlattice_write -h
 contextlattice_adopt status --pretty
-contextlattice_adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid --pretty
-contextlattice_adopt integrate --repo . --agents codex,claude-code,opencode,hermes-agent,hermes-ultra,omp,mercury-agent,pi,droid --check --pretty
+# Preview one installed profile without writing files
+contextlattice_adopt integrate --repo . --agents codex --dry-run --pretty
 contextlattice_doctor --repo . --agents codex --skip-provider-smoke --pretty
 contextlattice_doctor --agents claude-code --skip-provider-smoke --pretty
 contextlattice_doctor --agents opencode --skip-provider-smoke --pretty
