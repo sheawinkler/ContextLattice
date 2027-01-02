@@ -308,6 +308,14 @@ try {
     check("expanded results fit 320px at " + percent + "%", await page.evaluate(() =>
       innerWidth === 320 && document.documentElement.scrollWidth <= innerWidth + 1 &&
       document.querySelector(".cl-passage-matches summary").getBoundingClientRect().height >= 44));
+    check("keyboard outline clears both neighbors at " + percent + "%", await inspect.evaluate((button) => {
+      const style = getComputedStyle(button);
+      const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+      const box = button.getBoundingClientRect();
+      return button.matches(":focus-visible") && ring > 0 &&
+        box.top - ring > button.parentElement.previousElementSibling.getBoundingClientRect().bottom &&
+        box.bottom + ring < button.nextElementSibling.getBoundingClientRect().top;
+    }));
   }
   await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
   await preview.click();
