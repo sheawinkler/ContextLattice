@@ -2,10 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-ipqQWGg0m33ZXwF53oZGAeJIKLjWet7vNl+H+l6EVl8='; script-src 'sha256-odbnYPN00260KiAYixbYK0zZmBRxYzmjBP56VQ5kDi0='" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; style-src 'sha256-KF9LdZbNmQPyO6FoezJkLBT25vtdkHDm6Y9pyl+e5wE='; script-src 'sha256-1+w66faCghirD32FoFRdBGJwVG6fk4niFjDQiojqJrc='" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="referrer" content="no-referrer" />
-  <meta name="description" content="Test a ContextLattice handoff in two local projects. Compare the decision, citation and empty result without uploading your replies." />
+  <meta name="description" content="Test a handoff, change the decision and check the citation again. Compare two projects without uploading your replies." />
   <title>Handoff check · ContextLattice</title>
   <link rel="canonical" href="https://contextlattice.io/pilot.html" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%2310100f'/%3E%3Cpath d='m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5' stroke='%23c7ff4a' stroke-width='2' fill='none'/%3E%3C/svg%3E" />
@@ -92,6 +92,12 @@
     }
     textarea::placeholder { color: var(--muted); }
     textarea[aria-invalid=true] { border-color: var(--red); }
+    .next-round { border-left: 2px solid var(--lime); margin-top: 1.25rem; padding-left: 1rem; }
+    .next-round p { margin: .35rem 0 .8rem; }
+    #again { margin-bottom: .75rem; font-size: .9rem; }
+    .past { margin: .75rem 0; color: var(--muted); }
+    .past strong { color: var(--lime); }
+    #steps-title { scroll-margin-top: 1.5rem; }
     .message[data-state=match], #report[data-state=match] strong { color: var(--lime); }
     .message[data-state=issue] { color: var(--red); }
     #name-hint, #report strong, #copy-status { display: block; margin: .85rem 0 .25rem; color: var(--amber); }
@@ -110,7 +116,7 @@
       nav { width: 100%; }
     }
     @media print {
-      textarea, .picker, button, nav, footer, #copy-status, #name-hint { display: none !important; }
+      textarea, .picker, button, nav, footer, .next-round, #copy-status, #name-hint { display: none !important; }
       body { color-scheme: light; --ink: #111; --bg: #fff; --face: #fff; --muted: #333; --lime: #222; --red: #222; }
       .layout { display: block; }
     }
@@ -130,21 +136,23 @@
       <div>
         <div class="eyebrow">Local trial · Two projects</div>
         <h1>Check a handoff</h1>
-        <p>Can a second terminal find your decision and cite the note? Check that the same question comes up empty in a different project.</p>
+        <p>Can a second terminal find your decision and cite the note? Ask an empty project too. Then change the decision and check again.</p>
       </div>
       <a href="#results" class="jump">I have both replies ↓</a>
     </div>
     <div class="layout">
     <section aria-labelledby="steps-title" class="steps">
-      <div class="actions"><h2 id="steps-title">Run the trial</h2><button id="names" type="button" hidden>Use fresh names</button></div>
-      <p>Use the same local gateway in both terminals and two unused projects. Only the first command writes a sample note.</p>
+      <div class="actions"><h2 id="steps-title" tabindex="-1">Run the trial</h2><button id="names" type="button" hidden>Use fresh names</button></div>
+      <button type="button" id="again" hidden>Back to first check</button>
+      <p class="past" id="past" hidden><strong>First pair matched.</strong> The archive was on hold pending review. Now cancel publication.</p>
+      <p id="instructions">Use the same local gateway in both terminals and two unused projects. Only the first command writes a sample note.</p>
       <p id="name-hint" role="status"></p>
       <article class="step">
         <div class="index" aria-hidden="true">01</div>
         <div>
-          <div class="step-header"><h3>Save the decision</h3><button type="button" class="copy" data-copy="cmd-1" aria-label="Copy command 1" disabled>Copy</button></div>
+          <div class="step-header"><h3 id="write-title">Save the decision</h3><button type="button" class="copy" data-copy="cmd-1" aria-label="Copy command 1" disabled>Copy</button></div>
           <code translate="no" class="command" id="cmd-1">contextlattice remember "Decision: pause archive publication pending review." --project handoff-demo --file notes/archive.md</code>
-          <p>Wait for a successful save. Keep the receipt separate.</p>
+          <p id="receipt-help">Wait for a successful save. Keep the receipt separate.</p>
         </div>
       </article>
       <article class="step">
@@ -167,7 +175,7 @@
     </section>
     <section id="results" aria-labelledby="result-title" tabindex="-1">
       <div class="actions"><h2 id="result-title">Compare replies</h2><button type="button" id="reset" disabled>Clear both</button></div>
-      <p>Paste or choose each compact JSON reply, up to 256 KiB. This page checks the replies on your device.</p>
+      <p id="format-help">Paste or choose each compact JSON reply, up to 256 KiB. This page checks the replies on your device.</p>
       <noscript><p>Enable JavaScript to compare the replies, or check each result against the criteria below.</p></noscript>
       <div class="reply" id="reply-0">
         <div class="input-row">
@@ -188,6 +196,11 @@
       <button type="button" class="primary" id="check" disabled>Check both replies</button>
       <div id="report" role="status" aria-atomic="true"></div>
       <button type="button" id="export" hidden>Save summary ↓</button>
+      <div id="next-round" class="next-round" hidden>
+        <h3>What if the decision changes?</h3>
+        <p id="change-help">Clear these replies and prepare a correction for the same sample note. You run the commands.</p>
+        <button type="button" id="correct" aria-describedby="change-help">Check a correction →</button>
+      </div>
       <p class="limits">This checks one example. A saved reply cannot prove isolation, establish that a decision is current or authorize an action.</p>
     </section>
     </div>
@@ -201,11 +214,17 @@
   (() => {
     "use strict";
     const at = id => document.getElementById(id);
-    const note = "Decision: pause archive publication pending review.";
+    const first = "Decision: pause archive publication pending review.";
+    const correction = "Decision: cancel archive publication and keep the archive private.";
+    let note = first;
+
     const question = "What is the archive publication decision?";
     const roots = ["handoff-demo", "handoff-empty"];
     const limit = 256 * 1024;
     const large = "Choose one compact JSON reply up to 256 KiB.";
+    const again = at("again");
+    const nextRound = at("next-round");
+    const freshNames = Boolean(globalThis.crypto?.getRandomValues);
     const report = at("report");
     const save = at("export");
     const run = at("check");
@@ -228,6 +247,22 @@
         }
       }
       return true;
+    }
+
+    // Extra fields can carry stale sample text even when the first citation is correct.
+    // Walk iteratively so deeply nested input cannot exhaust the call stack.
+    function containsSample(packet, sentence) {
+      const pending = [packet];
+      const target = sentence.toLowerCase().slice("decision: ".length, -1);
+      while (pending.length) {
+        const value = pending.pop();
+        if (typeof value === "string") {
+          if (value.toLowerCase().replace(/\s+/g, " ").includes(target)) return true;
+        } else if (value && typeof value === "object") {
+          for (const item of Object.values(value)) pending.push(item);
+        }
+      }
+      return false;
     }
 
     function check(raw, project, empty) {
@@ -279,6 +314,14 @@
           gate?.contradiction_count !== 0 || gate.claim_support_rate !== (empty ? 0 : 1)) {
         return "The source counts, coverage or conflicts need review. Repeat the lookup with the default settings.";
       }
+      if (note === correction) {
+        if (!empty && evidence[0]?.text === first) {
+          return "This still shows the pause. Confirm the new save, then run command 2 again.";
+        }
+        if (containsSample(packet, first) || (empty && containsSample(packet, correction))) {
+          return "A sample decision appears where it should be absent. Inspect the full reply and rerun the lookup.";
+        }
+      }
       if (empty) {
         if (gate.decision !== "abstain" || gate.refusal !== true ||
             uncertainty.status !== "insufficient_evidence") {
@@ -289,7 +332,9 @@
       if (evidence.length !== 1) return "Several results came back. Start again with two unused names.";
       const row = evidence[0];
       if (row?.kind !== "decision" || row.rank !== 1 || row.text !== note) {
-        return "The decision differs. Use the full sample sentence including the review condition.";
+        return note === correction ?
+          "The correction differs. Look for the cancellation and the instruction to keep the archive private." :
+          "The decision differs. Use the full sample sentence including the review condition.";
       }
       const proof = row.proof;
       const parts = typeof row.citation === "string" ? row.citation.split(" / ") : [];
@@ -326,6 +371,7 @@
       report.replaceChildren();
       delete report.dataset.state;
       save.hidden = true;
+      nextRound.hidden = true;
       at("copy-status").textContent = "";
       for (const slot of replies) {
         slot.input.removeAttribute("aria-invalid");
@@ -405,11 +451,44 @@
       at("name-hint").textContent = suffix ? "Keep this tab open. The project names below now include " + suffix.slice(1) + "." : "";
     }
 
-    names.hidden = !globalThis.crypto?.getRandomValues;
+    const correctionText = {
+      "steps-title": "Check a correction",
+      "instructions": "Use the same two projects. Command 1 updates only the sample in notes/archive.md. Run both lookups again.",
+      "write-title": "Replace the sample decision",
+      "receipt-help": "Wait for the updated save to succeed before asking again.",
+      "result-title": "Compare new replies",
+      "format-help": "Use two freshly run replies, up to 256 KiB each. A saved reply alone cannot prove when the lookup ran.",
+    };
+    const initialText = Object.fromEntries(Object.keys(correctionText).map(id => [id, at(id).textContent]));
+    const initialHint = replies[0].hint;
+
+    function switchRound(changed) {
+      note = changed ? correction : first;
+      names.hidden = changed || !freshNames;
+      again.hidden = at("past").hidden = !changed;
+      for (const [id, text] of Object.entries(changed ? correctionText : initialText)) at(id).textContent = text;
+      replies[0].hint = changed ? "Expect cancellation, a private archive and notes/archive.md." : initialHint;
+      setCommands();
+      clear();
+    }
+
+    at("correct").addEventListener("click", () => {
+      if (nextRound.hidden || report.dataset.state !== "match" || note !== first) return;
+      switchRound(true);
+      at("steps-title").focus();
+    });
+
+    again.addEventListener("click", () => {
+      switchRound(false);
+      at("steps-title").focus();
+    });
+
+    names.hidden = !freshNames;
     names.addEventListener("click", () => {
+      if (note === correction) return;
       suffix = suffix ? "" : "-" + crypto.getRandomValues(new Uint32Array(1))[0].toString(16).padStart(8, "0");
       setCommands();
-      resetReport();
+      clear();
     });
 
     run.addEventListener("click", () => {
@@ -422,36 +501,49 @@
         else {
           hits++;
           slot.message.dataset.state = "match";
-          slot.message.textContent = slot.index === 0 ?
-            "Match · Pause pending review, cited to notes/archive.md. Verify before acting." :
-            "Match · No evidence. The gateway abstained.";
+          if (slot.index === 1) slot.message.textContent = "Match · No evidence. The gateway abstained.";
+          else slot.message.textContent = note === correction ?
+            "Match · Publication canceled and archive private, cited to notes/archive.md. Verify before acting." :
+            "Match · Pause pending review, cited to notes/archive.md. Verify before acting.";
         }
       }
       const title = document.createElement("strong");
       const summary = document.createElement("p");
       report.dataset.state = hits === 2 ? "match" : "issue";
-      title.textContent = hits + " of 2 match" + (hits === 2 ? " · Both replies fit this trial" : " · Check the marked replies");
-      summary.textContent = hits === 2 ?
-        "The summary contains only the example and the two checks. It leaves out your files and identifiers." :
-        "Check the project names and the notes beside each input. Rerun the affected lookup if needed.";
+      const success = note === correction ? "Both rounds matched" : "Both replies fit this trial";
+      title.textContent = hits + " of 2 match · " + (hits === 2 ? success : "Check the marked replies");
+      summary.textContent = hits !== 2 ?
+        "Check the project names and the notes beside each input. Rerun the affected lookup if needed." :
+        note === correction ?
+          "The first pair showed the pause. This pair shows the cancellation. The comparison project abstained both times." :
+          "The summary contains only the example and the two checks. It leaves out your files and identifiers.";
       report.replaceChildren(title, summary);
       save.hidden = hits !== 2;
+      save.textContent = note === correction ? "Save both rounds ↓" : "Save summary ↓";
+      nextRound.hidden = hits !== 2 || note === correction;
     });
 
     save.addEventListener("click", () => {
       if (save.hidden || report.dataset.state !== "match") return;
       const summary = [
         "ContextLattice sample handoff check", "",
-        "The two supplied replies matched this example in a local browser check.",
-        note, "The decision cited notes/archive.md and requested verification.",
-        "The second project returned no evidence and abstained.", "",
+        ...(note === correction ? [
+          "Two pairs of supplied replies matched the example in a local browser check.",
+          "First check", first, "Correction", correction,
+          "Both decisions cited notes/archive.md and requested verification.",
+          "The second project returned no evidence and abstained in both checks.",
+        ] : [
+          "The two supplied replies matched this example in a local browser check.",
+          first, "The decision cited notes/archive.md and requested verification.",
+          "The second project returned no evidence and abstained.",
+        ]), "",
         "This compares supplied JSON only. It cannot verify the origin of the replies,",
         "isolation across workspaces, the current decision or permission to act.", "",
       ].join("\n");
       const url = URL.createObjectURL(new Blob([summary], { type: "text/plain;charset=utf-8" }));
       const link = document.createElement("a");
       link.href = url;
-      link.download = "ContextLattice-sample-check.txt";
+      link.download = note === correction ? "ContextLattice-correction-check.txt" : "ContextLattice-sample-check.txt";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
     });
@@ -481,8 +573,8 @@
       clear();
       replies[0].input.focus();
     });
-    window.addEventListener("pagehide", clear);
-    window.addEventListener("pageshow", event => { if (event.persisted) clear(); });
+    window.addEventListener("pagehide", () => switchRound(false));
+    window.addEventListener("pageshow", event => { if (event.persisted) switchRound(false); });
     clear();
   })();
   </script>

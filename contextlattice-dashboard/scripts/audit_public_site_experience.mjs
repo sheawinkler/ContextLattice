@@ -112,6 +112,70 @@ async function auditInstallerComparison(page, prefix, failures) {
   }
 }
 
+async function auditCorrection(page, prefix, failures) {
+  const saved = await page.locator("#label-0").textContent();
+  const comparison = await page.locator("#label-1").textContent();
+  const before = "Decision: pause archive publication pending review.";
+  const after = "Decision: cancel archive publication and keep the archive private.";
+  const next = page.locator("#correct");
+  const download = page.locator("#export");
+  const commands = await page.locator(".command").allTextContents();
+  const sample = (project, note) => {
+    const count = note ? 1 : 0;
+    const citation = project + " / notes/archive.md / topic_rollups / example";
+    const proof = {
+      status: "supported", temporal_state: "current", opposition: [], missing_proof: [],
+      support_omitted: 0, opposition_omitted: 0, missing_proof_omitted: 0,
+      support: [{ kind: "decision", ref_id: citation, excerpt: note }],
+    };
+    return {
+      schema_id: "agent_packet.v1", version: 1, ok: true, surface: "synthesis_pack_v2",
+      project, query: "What is the archive publication decision?", topic_path: "",
+      evidence: note ? [{ kind: "decision", text: note, rank: 1, citation, proof }] : [],
+      uncertainty: { source_complete: true, status: note ? "grounded" : "insufficient_evidence" },
+      decision_gate: { decision: note ? "verify" : "abstain", refusal: !note, contradiction_count: 0, claim_support_rate: count },
+      provenance: {
+        sources: ["topic_rollups"], source_count: 1, citation_count: count,
+        proof_claim_candidates: count, proof_claims_returned: count, proof_claims_omitted: 0,
+      },
+      continuation: { pending_sources: [], status: "succeeded", result_state: note ? "ready" : "empty" },
+      format_contract: {
+        schema_id: "agent_packet.v1", contract_valid: true, truncated: false,
+        validation: { status: "passed", errors: [] },
+      },
+      token_impact: { project, selected_evidence_count: count, returned_source_count: count, omitted_high_value_count: 0 },
+      token_budget: { within_hard_limit: true, query_shortened: false },
+    };
+  };
+  const compare = async (decision, control, expected) => {
+    await page.locator("#input-0").fill(JSON.stringify(decision));
+    await page.locator("#input-1").fill(JSON.stringify(control));
+    await page.locator("#check").click();
+    if (await download.isVisible() !== expected) failures.push(`${prefix}: unexpected correction result`);
+  };
+  const empty = sample(comparison, null);
+  if (await next.isVisible()) failures.push(`${prefix}: correction offered without a first pair`);
+  await compare(sample(saved, before), empty, true);
+  await next.click();
+  const updated = await page.locator(".command").allTextContents();
+  if (updated[0] !== commands[0].replace(before, after) || updated[1] !== commands[1] ||
+      updated[2] !== commands[2] || await page.locator("textarea").evaluateAll(inputs => inputs.some(el => el.value)) ||
+      await page.locator("#names").isVisible() || await download.isVisible() ||
+      !(await page.locator("#steps-title").evaluate(el => el === document.activeElement))) {
+    failures.push(`${prefix}: could not keep the projects and discard the first pair for the correction`);
+  }
+  await compare(sample(saved, before), empty, false);
+  await compare({ ...sample(saved, after), prompt: before }, empty, false);
+  await compare(sample(saved, after), sample(comparison, after), false);
+  await compare(sample(saved, after), empty, true);
+  if (await next.isVisible()) failures.push(`${prefix}: correction offered repeatedly`);
+  await page.locator("#again").click();
+  if (await download.isVisible() || await page.locator("#report").textContent() ||
+      await page.locator("#cmd-1").textContent() !== commands[0]) {
+    failures.push(`${prefix}: returning to the first check left a stale result`);
+  }
+}
+
 async function auditHandoff(page, prefix, failures) {
   const trial = page.locator('.hero-actions a[href="#handoff"]');
   const controls = page.locator('#handoff input[type="radio"]');
@@ -1161,6 +1225,7 @@ async function audit() {
               await page.locator("#report").textContent()) {
             failures.push(`${prefix}: unable to start a fresh trial`);
           }
+          await auditCorrection(page, prefix, failures);
         }
         if (route === "/app.html") {
           const download = page.locator('a[download="ContextLattice.html"]');
