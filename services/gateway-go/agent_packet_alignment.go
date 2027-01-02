@@ -107,7 +107,12 @@ func agentPacketEvidenceAlignment(evidence []any, query string) packetAlignment 
 	complete := false
 	for _, raw := range evidence {
 		item := anyMap(raw)
-		text := strings.Join([]string{anyToString(item["text"]), anyToString(item["file"]), anyToString(item["topic_path"]), anyToString(item["project"])}, " ")
+		text := anyToString(item["text"])
+		// A proof is aligned by its statement. Scope labels repeat the user's
+		// filter and cannot establish missing facts or identifiers.
+		if len(anyMap(item["proof"])) == 0 {
+			text = strings.Join([]string{text, anyToString(item["file"]), anyToString(item["topic_path"]), anyToString(item["project"])}, " ")
+		}
 		hit := matchPacketTerms(terms, text)
 		complete = complete || !hit.missingIdentifier
 		relevance := min(hit.score, lexicalEvidenceAlignment(legacy, text))

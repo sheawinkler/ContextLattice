@@ -6,7 +6,8 @@ import (
 )
 
 // Project existing v2 proof only; do not infer new claims or fetch more evidence.
-func agentPacketProofEvidence(claims []any) []any {
+func agentPacketProofEvidence(claims []any, scope agentPacketTopic) ([]any, int) {
+	excluded := 0
 	out := []any{}
 	seen := map[string]bool{}
 	for _, raw := range claims[:minInt(len(claims), 64)] {
@@ -38,17 +39,27 @@ func agentPacketProofEvidence(claims []any) []any {
 		if temporal := anyToString(anyMap(claim["temporal"])["state"]); temporal != "" {
 			proof["temporal_state"] = clipText(temporal, 48)
 		}
-		out = append(out, map[string]any{"kind": clipText(anyToString(claim["claim_type"]), 48), "text": statement,
-			"score":    anyToFloat(anyMap(claim["confidence"])["final"]),
-			"citation": firstNonEmptyStrings(anyToString(anyMap(support[0])["ref_id"]), anyToString(anyMap(support[0])["ref_id_sha256"])), "_packet_proof": proof})
 		seen[id] = true
+		if scope.active() && !scope.acceptsClaim(claim) {
+			excluded++
+			continue
+		}
+		row := map[string]any{"kind": clipText(anyToString(claim["claim_type"]), 48), "text": statement,
+			"score":    anyToFloat(anyMap(claim["confidence"])["final"]),
+			"citation": firstNonEmptyStrings(anyToString(anyMap(support[0])["ref_id"]), anyToString(anyMap(support[0])["ref_id_sha256"])), "_packet_proof": proof}
+		if scope.active() {
+			first := anyMap(contextPackAnyList(claim["support"])[0])
+			row["project"] = first["project"]
+			row["topic_path"] = first["topic_path"]
+		}
+		out = append(out, row)
 	}
 	// Reserve material counterevidence before expendable supported summaries.
 	priority := func(i int) int { return agentPacketProofPriority(anyMap(anyMap(out[i])["_packet_proof"])) }
 	sort.SliceStable(out, func(i, j int) bool {
 		return priority(i) < priority(j)
 	})
-	return out
+	return out, excluded
 }
 
 func agentPacketProofPriority(proof map[string]any) int {
