@@ -57,7 +57,34 @@ contextlattice notes plan --project harbor \
 Look for two files, two passages and a link from the first file to the
 second. Each file has a byte count, a SHA-256 digest of the original bytes,
 and up to eight starting lines and reasons for skipped blocks. No paragraph
-text appears in a plan. File names and link targets are visible.
+text appears in a plan. Only names in the selection appear as link targets.
+
+### Trace a decision in either direction
+
+In the example, open the second source's `backlinks` to see which note
+points to it. On the first source, look up that target in `link_sites`.
+The `line` is its first mention and `mentions` counts every occurrence.
+Both names refer to the revisions in this plan. The `links` and
+`backlinks` lists are sorted, with at most one entry per other file.
+Use the cited line to read the original. A reference establishes neither
+agreement nor permission to act. References never boost the search rank.
+
+- `[[Review#Status|check]]` and `![[Review]]` count as references to a
+  unique selected name. The reader never inlines an embed. A wiki path
+  like `[[meetings/Review]]` starts at the selection root.
+- A simple Markdown link like `[check](Review%20Day.md#Status)` points
+  to a file relative to the referring note. Use a literal `.md` name or
+  a percent-encoded name within that folder or its subfolders.
+- The plan counts unresolved and ambiguous mentions in
+  `unresolved_links` and `ambiguous_links`, without printing those
+  names. An omitted field means zero. Add the correct file explicitly
+  or give a full wiki path and repeat the plan.
+- Only supported, single-line references in reviewed paragraphs count.
+  Self-references, code spans, escaped brackets, headings, skipped blocks,
+  Markdown images and external destinations are excluded. An unclosed
+  backtick span hides the rest of its paragraph from link detection.
+  Use plain labels and paths without nested brackets, titles or parentheses.
+  A link to a document does not confirm a heading or the text at its target.
 
 To retrieve the evidence, repeat the same selection and ask a question.
 

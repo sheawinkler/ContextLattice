@@ -192,6 +192,7 @@ func TestNotesLeavesOutSensitiveAndAmbiguousMaterial(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	plan.indexLinks(rows)
 	if plan.Omitted != 3 || strings.Join(plan.Sources[2].Links, ",") != "A/Log.md" {
 		t.Fatalf("ambiguous or excluded rows: %+v", plan)
 	}
