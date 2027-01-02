@@ -17,7 +17,7 @@ Replaces the shell-hook seed retrieval with the native MemoryProvider lifecycle:
 
 Failure mode: CL unreachable => explicit DEGRADED line, never silent empty recall.
 MEMORY.md / USER.md (built-in) stay local and always loaded.
-Config (config.yaml memory.contextlattice): url, project, limit, mode, timeout,
+Config (config.yaml memory.contextlattice): url, project, prefetch_scope, limit, mode, timeout,
   delegation_recall, delegation_tokens, delegation_limit, delegation_max_chars,
   drain_seconds, reconcile_hours.
 Env: CONTEXTLATTICE_ORCHESTRATOR_URL overrides url.
@@ -56,6 +56,7 @@ logger = logging.getLogger(__name__)
 _DEFAULTS: Dict[str, Any] = {
     "url": "http://127.0.0.1:8075",
     "project": "hermes-agent",
+    "prefetch_scope": "all",
     "limit": 5,
     "mode": "fast",
     "timeout": 6.0,
@@ -134,11 +135,17 @@ def _load_config() -> Dict[str, Any]:
     cfg = dict(_DEFAULTS)
     try:
         from hermes_cli.config import load_config_readonly
-        block = (load_config_readonly().get("memory") or {}).get("contextlattice") or {}
+        block = (load_config_readonly().get("memory") or {}).get("contextlattice", {})
         if isinstance(block, dict):
             cfg.update({k: v for k, v in block.items() if v not in (None, "")})
+            if "prefetch_scope" in block:
+                cfg["prefetch_scope"] = block["prefetch_scope"]
+            if cfg["prefetch_scope"] == "project" and "project" in block and not block["project"]:
+                cfg["prefetch_scope"] = None
+        else:
+            cfg["prefetch_scope"] = None
     except Exception:
-        pass
+        cfg["prefetch_scope"] = None
     if os.environ.get("CONTEXTLATTICE_ORCHESTRATOR_URL"):
         cfg["url"] = os.environ["CONTEXTLATTICE_ORCHESTRATOR_URL"]
     return cfg
@@ -491,14 +498,17 @@ class ContextLatticeProvider(MemoryProvider):
             if not isinstance(r, dict):
                 continue
             f = r.get("file") or r.get("topic_path") or "?"
-            key = r.get("content_hash") or f
-            if key in seen:
+            # Shared names such as notes/decision.md identify different work
+            # in different projects. Match the explicit search tool's identity.
+            key = _search_row_identity(r)
+            if key is not None and key in seen:
                 merge_signal = _public_merge_conflict(r.get("merge_conflict"))
                 if merge_signal:
                     out.append(f"  - [{r.get('project') or '?'}] {f}: producer merge signal {merge_signal} "
                                "(duplicate exclusion, not a semantic conflict)")
                 continue
-            seen.add(key)
+            if key is not None:
+                seen.add(key)
             body = " ".join(str(r.get("summary") or r.get("content") or "").split())[:220]
             try:
                 sc = " score=%.3f" % float(r.get("score"))
@@ -607,17 +617,48 @@ class ContextLatticeProvider(MemoryProvider):
             return None, "write hash mismatch"
         return row, "write hash matched" if pinned_digest else "unpinned search result"
 
+    @staticmethod
+    def _project_prefetch(result: Any, project: str) -> Dict[str, Any]:
+        """Only render hits explicitly assigned to this project. Aliases may veto, never supply it."""
+        def agrees(value: Any) -> bool:
+            if not isinstance(value, dict):
+                return False
+            payload = value.get("payload")
+            if payload is not None and not isinstance(payload, dict):
+                return False
+            return all(carrier.get(key) in (None, "", project) for carrier in (value, payload or {})
+                       for key in ("project", "projectName", "project_name"))
+
+        if not agrees(result) or not isinstance(result.get("results"), list):
+            return {"results": [], "degraded": True}
+        rows = [row for row in result["results"] if agrees(row) and row.get("project") == project]
+        safe = dict(result, results=rows)
+        if len(rows) != len(result["results"]):
+            safe["degraded"] = True
+        if not isinstance(safe.get("continuation_async", {}), dict):
+            safe.pop("continuation_async", None)
+            safe["degraded"] = True
+        return safe
+
     def prefetch(self, query: str, *, session_id: str = "", model: Any = None,
                  reasoning_effort: Any = None) -> str:
         if not query or not query.strip() or not self._scope_active():
             return ""
-        jobs = {
-            "MEMORY ARCHIVE (hermes-agent)": dict(project=self._cfg["project"], topic_path="memory"),
-            "CROSS-PROJECT RECALL": dict(),
-        }
+        scope = self._cfg.get("prefetch_scope", "all")
+        target = self._cfg.get("project")
+        if scope not in ("all", "project") or not (
+                isinstance(target, str) and target and target == target.strip() and target.isprintable()
+                and target not in (".", "..", "*") and "/" not in target and "\\" not in target):
+            self._last_status = "degraded"
+            return "CONTEXTLATTICE DEGRADED: invalid prefetch_scope or project. No automatic recall requested."
+        archive = f"MEMORY ARCHIVE ({target})"
+        recall = "PROJECT RECALL" if scope == "project" else "CROSS-PROJECT RECALL"
         with self._lock:
-            jobs["MEMORY ARCHIVE (hermes-agent)"]["caller_attribution"] = self._invocation_attribution_locked(
-                session_id, model, reasoning_effort)
+            attribution = self._invocation_attribution_locked(session_id, model, reasoning_effort)
+            jobs = {
+                archive: dict(project=target, topic_path="memory", caller_attribution=attribution),
+                recall: dict(project=target, caller_attribution=attribution) if scope == "project" else {},
+            }
             handoff = ((self._handoff_generation, self._handoff_project, self._parent_session_id,
                         self._session_id) if self._pending_handoff else None)
             handoff_error = self._handoff_parent_error
@@ -646,9 +687,12 @@ class ContextLatticeProvider(MemoryProvider):
                     results[label] = fut.result()
                 except Exception as exc:  # network/HTTP: surface, never silent
                     errors.append(f"{label}: {type(exc).__name__}")
+        if scope == "project":
+            for label in jobs:
+                if label in results:
+                    results[label] = self._project_prefetch(results[label], target)
         scoped_conflict = _public_conflict_source_check(
-            (results.get("MEMORY ARCHIVE (hermes-agent)") or {}).get("conflict_source_check"),
-            self._cfg["project"], "memory")
+            (results.get(archive) or {}).get("conflict_source_check"), target, "memory")
         reported_errors = list(errors)
         for label, result in results.items():
             if result.get("error") or result.get("degraded"):
@@ -664,6 +708,10 @@ class ContextLatticeProvider(MemoryProvider):
         # Linearize rendering and consumption with switch/reset and concurrent prefetches.
         # A generation check also rejects A -> B -> A transitions with identical native IDs.
         with self._lock:
+            if (scope != self._cfg.get("prefetch_scope", "all") or target != self._cfg.get("project")
+                    or not self._scope_active()):
+                self._last_status = "degraded"
+                return "CONTEXTLATTICE DEGRADED: recall scope changed. Automatic results withheld."
             seen: set = set()
             handoff_rendered = False
             lines = ["SEED RECALL (ContextLattice provider, fast mode - UNVERIFIED until you read the source):"]
@@ -680,7 +728,7 @@ class ContextLatticeProvider(MemoryProvider):
                     handoff_rendered = True
                 else:
                     lines.append(f"COMPACTION HANDOFF UNAVAILABLE ({handoff_error}); continuity remains pending.")
-            for label in ("MEMORY ARCHIVE (hermes-agent)", "CROSS-PROJECT RECALL"):
+            for label in (archive, recall):
                 if label in results:
                     lines += self._fmt_hits(label, results[label], seen)
             if scoped_conflict:

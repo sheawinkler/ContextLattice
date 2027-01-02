@@ -364,6 +364,111 @@ class AttributionTests(Base):
         self.assertFalse(posted["metadata"]["independent_verification"])
 
 
+class ProjectPrefetchTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.p._cfg.update(prefetch_scope="project", project="acorn")
+        self.hit = {"project": "acorn", "summary": "release postponed", "file": "review.md"}
+        self.cl.search_handler = lambda body: {"results": [] if body.get("topic_path") else [self.hit]}
+
+    def test_archive_and_general_search_use_the_same_project_and_caller(self):
+        text = self.p.prefetch("release", session_id="s1", model="vendor/model")
+        bodies = [body for _, path, body in self.cl.calls if path == "/memory/search"]
+        self.assertCountEqual([b.get("topic_path") for b in bodies], [None, "memory"])
+        self.assertTrue(all(b["project"] == "acorn" and b["agent_id"] == "hermes_agent" for b in bodies))
+        self.assertEqual(bodies[0]["caller_attribution"], bodies[1]["caller_attribution"])
+        self.assertTrue(bodies[0]["caller_attribution"]["model_known"])
+        self.assertIn("PROJECT RECALL:", text)
+        self.assertNotIn("CROSS-PROJECT", text)
+        self.assertIn("release postponed", text)
+        self.assertNotIn("DEGRADED", text)
+
+    def test_broad_search_keeps_each_projects_evidence_despite_matching_paths(self):
+        self.p._cfg["prefetch_scope"] = "all"
+        for digest in (None, plugin._text_digest("shared file bytes")):
+            with self.subTest(hash_present=bool(digest)):
+                note = dict(self.hit, content_hash=digest)
+                other = dict(note, project="birch", summary="publish approved")
+                self.cl.search_handler = lambda body: {"results": [note] if body.get("project") else [note, other]}
+                text = self.p.prefetch("release")
+                self.assertEqual(text.count("release postponed"), 1)
+                self.assertEqual(text.count("publish approved"), 1)
+                self.assertIn("[acorn] review.md", text)
+                self.assertIn("[birch] review.md", text)
+
+    def test_default_still_sends_one_unscoped_search(self):
+        self.p._cfg["prefetch_scope"] = plugin._DEFAULTS["prefetch_scope"]
+        text = self.p.prefetch("release")
+        unscoped = [b for _, _, b in self.cl.calls if not b.get("project")]
+        self.assertEqual(len(unscoped), 1)
+        self.assertNotIn("caller_attribution", unscoped[0])
+        self.assertIn("CROSS-PROJECT RECALL:", text)
+
+    def test_unverified_hits_are_withheld_before_dedup_in_both_searches(self):
+        wrong = dict(self.hit, summary="publish immediately")
+        rows = [None, {"payload": wrong, "summary": wrong["summary"]}, dict(wrong, project="Acorn"),
+                dict(wrong, project=""), dict(wrong, projectName="birch"), dict(wrong, project_name="birch"),
+                dict(wrong, payload={"project": "birch"}), dict(wrong, payload={"projectName": "acorn "}),
+                dict(wrong, payload={"project_name": "birch"}), dict(wrong, payload=[])]
+        self.cl.search_handler = lambda body: {"results": rows + [self.hit]}
+        text = self.p.prefetch("release")
+        self.assertIn("MEMORY ARCHIVE (acorn)", text)
+        self.assertEqual(text.count("release postponed"), 1)
+        self.assertNotIn("publish immediately", text)
+        self.assertIn("PARTIAL", text)
+        self.assertEqual(self.p._last_status, "degraded")
+
+    def test_malformed_or_misdirected_response_cannot_claim_empty(self):
+        for response in (None, [], {}, {"results": {}}, {"results": [self.hit], "project": "birch"},
+                         {"results": [self.hit], "payload": {"projectName": "birch"}}):
+            with self.subTest(response=response), patch.object(self.p, "_search", return_value=response):
+                text = self.p.prefetch("release")
+                self.assertNotIn("release postponed", text)
+                self.assertNotIn("EMPTY", text)
+                self.assertIn("DEGRADED", text)
+
+    def test_missing_results_do_not_hide_valid_warming_signal(self):
+        self.cl.search_handler = lambda body: {"results": [], "continuation_async": {"status": "running"}}
+        text = self.p.prefetch("release")
+        self.assertIn("WARMING", text)
+        self.assertNotIn("EMPTY", text)
+
+    def test_bad_configuration_does_not_silently_restore_cross_project_search(self):
+        def config(block):
+            return {"memory": {"contextlattice": block}}
+        module = types.ModuleType("hermes_cli.config")
+        with patch.dict(sys.modules, {"hermes_cli.config": module}):
+            for setting in ("typo", False, None, "", [], {}):
+                module.load_config_readonly = lambda: config({"prefetch_scope": setting})
+                self.p._cfg = plugin._load_config()
+                self.p._cfg["url"] = self.cl.url
+                self.assertIn("DEGRADED", self.p.prefetch("release"))
+            for value in ("", " ", None, 12, [], " acorn", "*", "a/b", "a\\b", "a\nb"):
+                module.load_config_readonly = lambda: config({"prefetch_scope": "project", "project": value})
+                self.p._cfg = plugin._load_config()
+                self.p._cfg["url"] = self.cl.url
+                self.assertIn("DEGRADED", self.p.prefetch("release"))
+            module.load_config_readonly = lambda: config({"prefetch_scope": "project", "project": "acorn"})
+            self.assertEqual(plugin._load_config()["prefetch_scope"], "project")
+            module.load_config_readonly = lambda: {}
+            self.assertEqual(plugin._load_config()["prefetch_scope"], "all")
+            with patch.object(module, "load_config_readonly", side_effect=ValueError):
+                self.p._cfg = plugin._load_config()
+                self.p._cfg["url"] = self.cl.url
+                self.assertIn("DEGRADED", self.p.prefetch("release"))
+        self.assertEqual(self.cl.calls, [])
+
+    def test_late_response_for_previous_project_is_withheld(self):
+        def switched(*args, **kwargs):
+            self.p._cfg["project"] = "birch"
+            return {"results": [self.hit]}
+
+        with patch.object(self.p, "_search", side_effect=switched):
+            text = self.p.prefetch("release")
+        self.assertIn("DEGRADED", text)
+        self.assertNotIn("release postponed", text)
+
+
 class PrefetchTests(Base):
     def test_profile_context_reaches_prefetch_and_delegate_threads(self):
         profile = contextvars.ContextVar("profile", default="wrong-profile")
@@ -775,6 +880,21 @@ class HandoffTests(Base):
         self.assertIn("session mismatch", out)
         self.assertNotIn("intended checkpoint", out)
         self.assertEqual(self.handoff_calls(), [])
+
+    def test_project_scope_retains_native_parent_receipt_rules(self):
+        self.p._cfg["prefetch_scope"] = "project"
+        self.switch()
+        self.response = {"project": "birch", "results": [self.row()]}
+        first = self.p.prefetch("release", session_id="child")
+        self.assertIn("UNAVAILABLE", first)
+        self.assertTrue(self.p._pending_handoff)
+        self.assertNotIn("intended checkpoint", first)
+        self.response = {"results": [self.row()]}
+        self.assertIn("intended checkpoint", self.p.prefetch("release", session_id="child"))
+        self.assertFalse(self.p._pending_handoff)
+        self.assertEqual(len(self.handoff_calls()), 2)
+        self.assertTrue(all(b.get("project") == "hermes-agent" for _, path, b in self.cl.calls
+                            if path == "/memory/search"))
 
     def test_late_completion_cancelled_by_reset_aba_and_project_change(self):
         for change in ("reset", "aba", "project", "session"):

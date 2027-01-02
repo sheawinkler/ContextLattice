@@ -7,7 +7,7 @@ with the Hermes memory lifecycle.
 
 | Hook | Behavior |
 |---|---|
-| `prefetch` | Two parallel scoped `/memory/search` calls (project archive + cross-project), injected into the user message so the cached system prompt is untouched |
+| `prefetch` | Two parallel `/memory/search` calls (project archive and a configurable second search), injected into the user message so the cached system prompt is untouched |
 | `on_pre_compress` | Writes a handoff checkpoint to `runbooks/context-compaction-handoff` before the lossy summary rewrite |
 | `on_session_switch` | Next prefetch searches the exact native parent's handoff file in the configured project; reset cancels continuity |
 | `on_memory_write` | Mirrors built-in memory changes (primary agent only); replace/remove retires the prior file identity using the native `/memory/write` lifecycle field. Replace needs `metadata.previous_content`; otherwise retirement is explicitly blocked. Failed writes are queued in the bounded local outbox. |
@@ -151,6 +151,7 @@ memory:
   contextlattice:
     url: http://127.0.0.1:8075
     project: hermes-agent
+    prefetch_scope: all   # or project for both searches
     mode: fast
     limit: 5
     timeout: 6.0
@@ -166,6 +167,23 @@ If a shell `pre_llm_call` hook also seeds recall, gate it off when this provider
 is active to avoid double injection.
 
 Rollback: `hermes config set memory.provider <previous>`.
+
+### Keep automatic recall in one project
+
+Set `prefetch_scope: project` under `memory.contextlattice` and set
+`project` to the exact project you work in. Start a new Hermes session.
+Each turn searches the memory archive and all topics in that project.
+Both calls carry the same invocation attribution. A note needs its own
+matching project identity to appear. A conflicting response or unverified
+hit marks recall incomplete. Invalid scope settings suspend automatic
+recall. Use `prefetch_scope: all` (the default) to restore the second,
+cross-project query. Broad results for the same file name in different
+projects retain separate citations and excerpts.
+
+This controls the provider's automatic seed. Explicit `cl_search` calls,
+delegation, built-in memory and separate shell hooks keep their own
+behavior. The gateway still controls access. Compaction still requires the
+exact native parent in the configured project.
 
 ## Evidence Limits
 
