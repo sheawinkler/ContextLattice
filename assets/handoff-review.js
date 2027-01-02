@@ -985,6 +985,7 @@
     byId("draft-state").textContent = draft.value ? " · " + (over ? "Too large" : editBase ? "Copy" : noteName) : "";
     byId("save-note").disabled = Boolean(work) || over || !draft.value.trim();
     byId("note-sample").disabled = Boolean(work) || Boolean(draft.value);
+    explore.hidden = revising || Boolean(selectionError) || !reader?.links || (!chosen.length && !draft.value.trim());
     editor.hidden = sample;
     byId("discard-files").textContent = selectionError ? "Clear selection" : draft.value ? "Clear files only" : "Clear selection";
   }
@@ -1015,6 +1016,195 @@
     if (copy.size <= MAX_BYTES) saveBlob(copy, copyName());
   });
 
+  const trail = byId("note-links"), explore = byId("explore");
+  const closeSearch = finder.querySelector("[data-close]");
+  function leaveLinks() {
+    if (trail.hidden) return;
+    work?.abort();
+    work = undefined;
+    trail.replaceChildren();
+    trail.hidden = true;
+    byId("find-form").hidden = byId("find-help").hidden = false;
+    byId("find-title").textContent = trail.dataset.title;
+    closeSearch.textContent = "Close";
+    setBusy(false);
+    explore.focus();
+  }
+
+  function displayLinks(data, files, label) {
+    const sources = data.sources, history = [];
+    const byFile = (file) => sources.find((s) => s.file === file);
+    const control = (title, run) => {
+      const button = node("button", title);
+      button.type = "button";
+      button.onclick = run;
+      return button;
+    };
+    const menu = node("select");
+    menu.setAttribute("aria-label", "Choose a note");
+    menu.translate = false;
+    menu.append(new Option("Switch note", ""));
+    menu.options[0].disabled = true;
+    for (const item of sources) menu.append(new Option(item.file, item.file));
+    menu.hidden = sources.length < 2;
+    const previous = control("← Previous note", () => render(history.pop()));
+    const body = node("div");
+    const bar = node("div", undefined, "trail-bar");
+    bar.append(menu, previous);
+    trail.replaceChildren(bar, body);
+    closeSearch.textContent = "Back to search";
+    trail.dataset.title = byId("find-title").textContent;
+    byId("find-title").textContent = sample ? "Sample links" : "Note links";
+    byId("find-form").hidden = byId("find-help").hidden = true;
+    trail.hidden = false;
+
+    function render(view) {
+      const { source, quote, reason } = view;
+      const move = (next) => {
+        if (work) return;
+        if (history.length === 32) history.shift();
+        history.push(view);
+        render(next);
+      };
+      menu.value = "";
+      menu.onchange = () => { if (menu.value) move(start(byFile(menu.value))); };
+      previous.hidden = !history.length;
+      const title = node("h3", source.file);
+      title.tabIndex = -1;
+      title.translate = false;
+      const intro = node("div", undefined, "trail-quote");
+      const detail = node("p", reason);
+      detail.translate = false;
+      body.replaceChildren(detail, title, intro);
+      if (quote) {
+        const ref = quote.file + ":" + quote.line_start +
+          (quote.line_end === quote.line_start ? "" : "–" + quote.line_end);
+        const citation = ref + (quote.heading ? " · " + quote.heading : "");
+        const cite = node("code", citation);
+        cite.translate = false;
+        const text = node("blockquote", quote.text);
+        text.translate = false;
+        const status = node("p");
+        status.setAttribute("role", "status");
+        const button = control("Copy with source", async () => {
+          if (work) return;
+          const job = work = new AbortController();
+          for (const el of trail.querySelectorAll("button, select")) el.disabled = true;
+          status.textContent = "Checking all selected files…";
+          try {
+            const fresh = await reader.links(files, label, job.signal);
+            if (job.signal.aborted) return;
+            if (fresh.snapshot_sha256 !== data.snapshot_sha256) throw new Error();
+            const field = node("textarea");
+            field.readOnly = true;
+            field.rows = 6;
+            field.translate = false;
+            field.setAttribute("aria-label", "Excerpt with source");
+            field.value = (sample ? "Sample · " : "") + citation + "\n" + quote.text +
+              "\nSHA-256 " + quote.sha256 + "\nSelected copy. Verify before acting." +
+              (source.omissions ? "\nSkipped blocks in this file · " + source.omissions : "");
+            field.hidden = true;
+            intro.append(field);
+            await copy(field, status);
+            if (field.hidden) field.remove();
+            else button.hidden = true;
+          } catch {
+            if (!job.signal.aborted) {
+              const warning = node("p", "Could not recheck these files. Return to search and choose them again.");
+              warning.setAttribute("role", "alert");
+              trail.replaceChildren(warning);
+              closeSearch.focus();
+            }
+          } finally {
+            if (work === job) {
+              work = undefined;
+              for (const el of trail.querySelectorAll("button, select")) el.disabled = false;
+              if (button.isConnected && !button.hidden) button.focus({ preventScroll: true });
+            }
+          }
+        });
+        intro.append(cite, text, button, status);
+      } else {
+        intro.append(node("p", source.first ? "This section has no unique reviewed passage." :
+          "No reviewed passage in this note."));
+      }
+      function group(back) {
+        const files = back ? source.backlinks : source.links;
+        if (!files.length) return;
+        const heading = node("h4", (back ? "Linked from" : "Links to") + " · " + files.length);
+        body.append(heading);
+        for (const file of files) {
+          const next = byFile(file);
+          const origin = back ? next : source;
+          const site = origin.link_sites.find((s) => s.target === (back ? source.file : file));
+          const location = origin.file + ":" + site.line;
+          const button = control("", () => move(back ?
+            { source: next, quote: site.passage, reason: "Refers to " + source.file + " here" } :
+            { source: next, quote: site.section ? next.sections.get(site.section) : next.first,
+              reason: "From " + location + (site.section ? " · linked section" : " · first passage") }));
+          button.className = "trail-step";
+          const name = node("bdi", file);
+          name.translate = false;
+          button.append(name, node("span", "Line " + site.line +
+            (site.mentions > 1 ? " · " + site.mentions + " mentions" : "") + " →"));
+          body.append(button);
+        }
+      }
+      group(false);
+      group(true);
+      if (!source.links.length && !source.backlinks.length) {
+        body.append(node("p", "No links to other selected notes. Use [[Name]] or [label](Name.md) in a paragraph."));
+      }
+      if (source.unresolved_links) {
+        body.append(node("p", "Unresolved references here · " + source.unresolved_links + ". Choose the linked notes too."));
+      }
+      if (source.omissions) {
+        const skipped = node("details");
+        skipped.append(node("summary", "Skipped " + source.omissions +
+          (source.omissions === 1 ? " block" : " blocks") + " · first lines"));
+        for (const entry of source.skipped) skipped.append(node("p", entry));
+        if (source.skipped.some((v) => v.endsWith("withheld"))) {
+          skipped.append(node("p", "The text filter can also withhold ordinary language. Check those lines in your original."));
+        }
+        body.append(skipped);
+      }
+      body.append(node("p", "Links show references between selected copies. Check the decision before acting."));
+      title.focus({ preventScroll: true });
+      finder.scrollTop = 0;
+    }
+    const start = (source) => ({ source, quote: source.first, reason: "First reviewed passage" });
+    render(start(sources.find((s) => s.links.length) || sources[0]));
+  }
+
+  explore.addEventListener("click", async () => {
+    if (work || selectionError) return;
+    let note;
+    try { note = writtenNote(); } catch (error) {
+      notice.textContent = error.message;
+      return;
+    }
+    const files = note ? [...chosen, note] : chosen;
+    const job = work = new AbortController();
+    setBusy(true);
+    notice.textContent = "";
+    try {
+      const label = project.value.trim();
+      const data = await reader.links(files, label, job.signal);
+      if (!job.signal.aborted && finder.open) displayLinks(data, files, label);
+    } catch (error) {
+      if (!job.signal.aborted) {
+        notice.textContent = reader.advice(error);
+        if (notice.textContent.includes("project name")) byId("project-label").open = true;
+        notice.scrollIntoView({ block: "nearest" });
+      }
+    } finally {
+      if (work === job) {
+        work = undefined;
+        setBusy(false);
+      }
+    }
+  });
+
   function setBusy(busy) {
     finder.setAttribute("aria-busy", String(busy));
     for (const control of finder.querySelectorAll("form button, input, textarea")) control.disabled = busy;
@@ -1023,6 +1213,7 @@
   }
 
   function resetFinder() {
+    leaveLinks();
     work?.abort();
     work = undefined;
     chosen = [];
@@ -1075,9 +1266,9 @@
     refreshEditor();
   }
 
-  function openFinder(compare, writing = false) {
+  function openFinder(compare, writing = false, demonstration = false) {
     resetFinder();
-    const current = state.current;
+    const current = demonstration ? {} : state.current;
     revising = compare;
     const blank = writing && !current.local?.draft;
     draft.value = cleanText = current.local?.draft || "";
@@ -1090,7 +1281,7 @@
       "Edit your note below. Keep the same question and file names to compare both versions." :
       compare ? "Choose the same file names from the newer version. This review will become the earlier one." :
       writing && blank ? "Type or paste a note. To edit a saved copy, choose one Markdown file below." :
-      "Search by word, date or ID. No uploads.";
+      "Find a passage or follow links between .md files. No uploads.";
     byId("note-sample").hidden = compare;
     project.value = !blank && current.selection ? current.project : "local-notes";
     byId("name-hint").textContent = " · " + project.value;
@@ -1242,7 +1433,9 @@
   };
   const closeFinder = (event) => {
     event.preventDefault();
-    if (!discard.hidden) {
+    if (!trail.hidden) {
+      leaveLinks();
+    } else if (!discard.hidden) {
       keepEditing();
     } else if (draft.value !== cleanText) {
       work?.abort();
@@ -1365,6 +1558,7 @@
       status.textContent = "Copied to the clipboard.";
     } catch {
       if (source.select) {
+        source.hidden = false;
         source.focus();
         source.select();
       } else {
@@ -1441,12 +1635,22 @@
     if (fallback.contains(document.activeElement)) fallback.addEventListener("focusout", introduce, { once: true });
     else introduce();
   }
+  // Open the same in-memory example from the guide and a shared fragment.
+  // No file names or note contents come from the address.
+  const demo = byId("links");
+  demo.hidden = !reader?.links;
+  demo.onclick = () => {
+    openFinder(false, false, true);
+    byId("note-sample").click();
+    explore.click();
+  };
   // Wait until the browser has placed focus for the fragment target.
-  if (reader && ["#search", "#write"].includes(location.hash)) {
+  const routes = ["#search", "#write", "#links"];
+  if (reader && routes.includes(location.hash)) {
     window.addEventListener("load", () => requestAnimationFrame(() => {
-      if (["#search", "#write"].includes(location.hash) && !document.querySelector("dialog[open]")) {
-        openFinder(false, location.hash === "#write");
-      }
+      if (!routes.includes(location.hash) || document.querySelector("dialog[open]")) return;
+      if (location.hash === "#links") demo.click();
+      else openFinder(false, location.hash === "#write");
     }), { once: true });
   }
 })();

@@ -362,3 +362,35 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
   .canvas, .canvas * { color: black !important; background: white !important; }
   .entry, article { break-inside: avoid; }
 }
+
+#explore { width: 100%; justify-content: space-between; color: var(--lime); margin-bottom: .65rem; }
+#note-links p { font-size: .9rem; }
+.trail-bar, .trail-step { display: flex; flex-wrap: wrap; gap: .62rem; }
+.trail-bar { margin-top: 1rem; }
+.trail-bar select {
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  padding: .45rem;
+  font: inherit;
+  min-width: 0;
+  flex: 1 1 11rem;
+  min-height: 44px;
+}
+.trail-bar button { max-width: 100%; }
+.trail-quote {
+  margin-top: .8rem;
+  border-inline-start: 2px solid var(--lime);
+  background: var(--bg);
+  padding: .85rem;
+}
+.trail-quote code { color: var(--lime); font-size: .83rem; unicode-bidi: plaintext; }
+.trail-quote blockquote { margin: .65rem 0 1rem; white-space: pre-wrap; unicode-bidi: plaintext; }
+.trail-quote button { max-width: 100%; font-size: .92rem; }
+#note-links h4 { margin: 1.25rem 0 .65rem; font-size: 1rem; }
+.trail-step { width: 100%; justify-content: space-between; text-align: start; margin-bottom: .85rem; }
+.trail-step span { font: .82rem/1.45 var(--mono); color: var(--lime); }
+.trail-quote textarea { margin-top: .75rem; }
+#note-links details { margin: .75rem 0; }
+#note-links details summary { color: var(--amber); }
+#links { margin-block: .8rem; max-width: 100%; color: var(--lime); }
