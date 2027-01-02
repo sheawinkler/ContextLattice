@@ -36,6 +36,14 @@ function response(project, query) {
       status: "contested", opposition: [{ ref_id: "notes/opposition.md" }], missing_proof: ["Final date"],
     };
   }
+  if (query === "passage") {
+    const lines = ["Wait for the phone.", "Tablet passed. Wait for the phone.", "Tablet passed."];
+    packet.evidence = lines.map((text, index) => ({
+      text, citation: source, relevance: [0.84, 0.65, 0.41][index],
+      proof: { status: "supported_with_limits", claim_id: "check-" + index,
+        support: [{ ref_id: source, excerpt: text }], missing_proof: ["phone result"] },
+    }));
+  }
   if (query === "wide") {
     packet.evidence[0].text = "x".repeat(340);
     packet.evidence[0].citation = "atlas / " + "m".repeat(200);
@@ -282,6 +290,32 @@ try {
   });
   check("opening or closing a topic respects the next focus change", followsFocus);
   check("topic actions only post on submit", posts.length === 16 && posts.every((p) => p === "/api/memory/agent-packet"));
+  await project.fill("atlas");
+  await page.setViewportSize({ width: 320, height: 800 });
+  await run("passage");
+  const items = result.locator(".cl-passage-matches li");
+  const inspect = result.getByText("Review 3 matches", { exact: true });
+  check("one passage keeps the warning in view", await result.locator(".cl-packet-evidence-row").count() === 1 &&
+    await result.getByText(/Missing evidence for phone result/).isVisible() && !await items.first().isVisible());
+  await inspect.focus();
+  await page.keyboard.press("Enter");
+  await items.first().waitFor();
+  check("keyboard reveals the original ranks and percentages", await items.count() === 3 &&
+    (await items.first().innerText()).includes("84% word match") &&
+    (await items.last().innerText()).includes("Result 3") && (await items.last().innerText()).includes("Tablet passed."));
+  for (const percent of [100, 200]) {
+    await page.evaluate((size) => { document.documentElement.style.fontSize = size + "%"; }, percent);
+    check("expanded results fit 320px at " + percent + "%", await page.evaluate(() =>
+      innerWidth === 320 && document.documentElement.scrollWidth <= innerWidth + 1 &&
+      document.querySelector(".cl-passage-matches summary").getBoundingClientRect().height >= 44));
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = ""; });
+  await preview.click();
+  const single = await handoff.inputValue();
+  check("handoff shows one complete quote and the review limit", single.includes("Tablet passed. Wait for the phone.") &&
+    single.split("Wait for the phone.").length === 2 && single.includes("phone result") && single.includes("Verification required"));
+  await ask.fill("new question");
+  check("edits remove the expanded results", !await items.count() && posts.length === 17);
   assert.deepEqual(errors, []);
   console.log("PASS no page errors");
 } catch (error) {

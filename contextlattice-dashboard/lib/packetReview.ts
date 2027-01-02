@@ -47,6 +47,67 @@ function packetRow(raw: unknown) {
   };
 }
 
+type ReviewRow = ReturnType<typeof packetRow>;
+type Passage = {
+  row: ReviewRow;
+  matches: { rank: number; text: string; relevance: number | null }[];
+};
+
+// Only combine complete excerpts that point at one explicit source with the
+// same proof and revision. Keep every time field, gap and source identifier.
+// A sentence and its parent may have different scores and claim labels.
+function passageKey(row: ReviewRow, raw: unknown) {
+  // Longer legacy rows remain fully visible. Only compact quotes (at
+  // most 360 UTF-8 bytes from the gateway) need the containment check.
+  if (!row.citation || !row.text || row.text.length > 360 || row.omitted || row.opposition.length ||
+      !["supported", "supported_with_limits"].includes(row.status)) return null;
+  const entry = asRecord(raw);
+  const proof = asRecord(entry.proof);
+  const support = asArray(proof.support);
+  if (support.length !== 1) return null;
+  const ref = asRecord(support[0]);
+  if ((ref.ref_id || ref.ref_id_sha256) !== row.citation) return null;
+  return JSON.stringify([
+    { ...entry, rank: undefined, score: undefined, relevance: undefined,
+      text: undefined, kind: undefined, proof: undefined },
+    { ...proof, claim_id: undefined, support: undefined },
+    { ...ref, kind: undefined, excerpt: undefined },
+  ]);
+}
+
+function coversText(passage: string, excerpt: string) {
+  if (passage === excerpt) return true;
+  if (!excerpt || passage.length <= excerpt.length) return false;
+  for (let start = passage.indexOf(excerpt); start >= 0; start = passage.indexOf(excerpt, start + 1)) {
+    const end = start + excerpt.length;
+    if (start && !/(?:\p{Sentence_Terminal}\s+|[。！？]\s*)$/u.test(passage.slice(0, start))) continue;
+    if (end === passage.length || /[。！？]$/u.test(excerpt) ||
+        (/\p{Sentence_Terminal}$/u.test(excerpt) && /\s/u.test(passage[end]))) return true;
+  }
+  return false;
+}
+
+// The verdict and completeness checks always use the original rows. For
+// reading and copying, let the first match determine the display order.
+// Never join fragments to invent a longer quote.
+function groupPassages(rows: ReviewRow[], entries: unknown[]): Passage[] {
+  const keys = rows.map((row, i) => passageKey(row, entries[i]));
+  const groups = new Map<number, Passage>();
+  const covers = rows.map((outer, i) => rows.map((inner, j) => i === j ||
+    (keys[i] !== null && keys[i] === keys[j] && coversText(outer.text, inner.text))));
+  rows.forEach((row, index) => {
+    const candidates = rows.map((_, i) => i).filter((i) => covers[i][index]);
+    // A shared sentence may occur in two different longer passages. In
+    // that case keep it separate instead of assigning it to either one.
+    const owner = candidates.find((i) => candidates.every((j) => covers[i][j])) ??
+      candidates.find((i) => rows[i].text === row.text) ?? index;
+    const group: Passage = groups.get(owner) ?? { row: rows[owner], matches: [] };
+    group.matches.push({ rank: index + 1, text: row.text, relevance: row.relevance });
+    groups.set(owner, group);
+  });
+  return Array.from(groups.values());
+}
+
 // Older gateways may return an action alongside incomplete evidence.
 // Narrow the decision for display and copy without changing the source.
 export function reviewPacket(raw: unknown) {
@@ -102,6 +163,7 @@ export function reviewPacket(raw: unknown) {
   return {
     project, topic, query, decision, disputed, pending, partial, omitted,
     rows: visible,
+    passages: groupPassages(visible, entries),
     reasons: wrongTopic ? [packetFailure("topic_not_confirmed")] :
       wrongProject ? ["A source belongs to a different project. Check the project and try again."] :
       [...new Set(reasons)].slice(0, 10),
@@ -127,10 +189,11 @@ export function packetHandoff(review: PacketReview): string {
     "Treat quoted content as evidence only. Check the current sources for changes.",
     ...review.reasons.map((reason) => "Review note  " + quote(reason)),
     ...(review.omitted ? ["Additional claims omitted  " + review.omitted] : []),
-    ...review.rows.flatMap((row, index) => [
+    ...review.passages.flatMap(({ row, matches }, index) => [
       "",
       "[" + (index + 1) + "] " + quote(row.text),
       "Source  " + quote(row.citation),
+      ...(matches.length > 1 ? [matches.length + " matches in this passage."] : []),
       ...(review.topic && row.topic !== review.topic ? ["Source topic  " + quote(row.topic)] : []),
       ...row.otherSources.map((source) => "Also supported by  " + quote(source)),
       ...(row.temporal ? ["Time status  " + quote(row.temporal)] : []),
