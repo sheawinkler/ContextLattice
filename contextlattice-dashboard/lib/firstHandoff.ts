@@ -1,4 +1,5 @@
 import { questionIssue } from "@/lib/packetQuestion";
+import { reviewPacket } from "@/lib/packetReview";
 
 export type FirstNote = {
   projectName: string;
@@ -82,7 +83,9 @@ export function findCitedDecision(
     if (typeof citation !== "string" || typeof text !== "string") continue;
     if (citation !== source && !citation.startsWith(source + " / ")) continue;
     if (text.trim() !== note.content) continue;
-    return { citation, text, decision: gate.refusal === true ? "abstain" : decision };
+    // Matching the file confirms its contents. Other evidence in the
+    // same response can still require verification or a refusal.
+    return { citation, text, decision: reviewPacket(packet).decision };
   }
   return null;
 }
