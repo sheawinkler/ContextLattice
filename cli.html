@@ -81,6 +81,17 @@ curl -fsS -H "content-type: application/json" -H "x-api-key: ${ORCH_KEY}" \
 
     <section class="section">
       <article class="card">
+        <div class="kicker">Saved Git session</div>
+        <h3>Pick up a decision after a new commit</h3>
+        <p>From your project directory, export a handoff to a private file outside the repository. Use the project name you used when recording the decision.</p>
+<pre><code>contextlattice continuity-zero --project harbor --output "$HOME/harbor-handoff.json"</code></pre>
+        <p>The export can report an unresolved decision. Read the result before acting. To record a checkpoint and next step, check that <code>contextlattice remember --help</code> lists <code>--next-action</code>.</p>
+        <a class="cta secondary" href="app.html#session">Review a saved session</a>
+      </article>
+    </section>
+
+    <section class="section">
+      <article class="card">
         <div class="kicker">Global helpers</div>
         <h3>Installed wrappers for agents/operators</h3>
 <pre><code># prescribed task lifecycle

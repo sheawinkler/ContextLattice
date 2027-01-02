@@ -187,6 +187,16 @@ dd { font: 500 .84rem var(--mono); text-align: right; }
   scroll-margin-top: 16px;
 }
 .section .eyebrow { margin-bottom: .75rem; color: var(--lime); }
+.check-git summary { color: var(--lime); }
+.check-git input { font: 1rem/1.4 var(--mono); margin-top: .4rem; }
+.check-git code { display: block; padding-block: .2rem; }
+.check-git button { margin-block: .55rem; }
+.check-git p, .gateway blockquote { font-family: inherit; font-size: .93rem; line-height: 1.55; }
+.gateway blockquote { white-space: pre-wrap; unicode-bidi: plaintext; }
+.gateway h3 { margin-top: 1rem; }
+#session > code { margin-bottom: .65rem; white-space: pre-wrap; }
+#session > .primary { margin-bottom: .5rem; }
+#stats dd { min-width: 0; max-width: 65%; }
 .section p { margin: .9rem 0; }
 .command { align-self: start; border: 1px solid var(--rule); border-radius: 3px; }
 .command-top { padding: .25rem 1rem; background: var(--face); }
@@ -202,6 +212,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .78); }
 dialog h2 { font-size: 1.65rem; }
 dialog p { margin: .85rem 0; }
 p:empty { display: none; }
+.check-git [role="status"] { display: block; min-height: 1.55em; }
 label { display: block; font-weight: 600; font-size: .9rem; margin: 1.25rem 0 .5rem; }
 textarea, input { border: 1px solid var(--edge); border-radius: 3px; background: var(--bg); padding: .75rem; line-height: 1.5; resize: vertical; width: 100%; display: block; }
 input[type="file"] { padding: .25rem .5rem; font-size: .9rem; }
@@ -278,9 +289,9 @@ input::file-selector-button { color: inherit; background: var(--face); border: 0
 #discard-prompt .draft-actions { gap: .5rem; }
 #discard-prompt button { flex: 1 auto; }
 #discard-prompt:not([hidden]) ~ #find-form, #discard-prompt:not([hidden]) ~ #find-help { display: none; }
-#team-next { padding-top: .65rem; border-top: 1px solid var(--rule); margin-top: 1.4rem; }
-#team-next a { display: inline-flex; gap: .45rem; min-height: 44px; align-items: center; color: var(--lime); font-weight: 600; }
-#team-next p { font-size: .84rem; margin-top: .15rem; }
+#team-next, #session-next { padding-top: .65rem; border-top: 1px solid var(--rule); margin-top: 1.4rem; }
+#team-next a, #session-next a { display: inline-flex; gap: .45rem; min-height: 44px; align-items: center; color: var(--lime); font-weight: 600; }
+#team-next p, #session-next p { font-size: .84rem; margin-top: .15rem; }
 #finder [role="alert"] { color: var(--red); }
 #finder p:empty, #file-list:empty { display: none; }
 #finder input[readonly] { color: var(--muted); }
